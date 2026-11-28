@@ -11,6 +11,7 @@ import {
   Search,
 } from 'lucide-react'
 import { TableSkeleton } from '@/components/table-skeleton'
+import { ExDividendWindowCard } from '@/components/ex-dividend-window-card'
 import { WorkspaceBackLink } from '@/components/workspace-back-link'
 import { searchStocks, StockCandidateList, type StockCandidate } from '@/components/stock-search'
 import { headTrClass, tableClass } from '@/lib/table-typography'
@@ -969,6 +970,9 @@ export default function DividendRefillPage() {
               </div>
             )}
           </section>
+
+          {/* 除權息前後窗口報酬統計（#168） */}
+          <ExDividendWindowCard symbol={data.symbol} locale={locale} />
 
           {/* 免責四件套 */}
           <footer className="rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)]/50 p-4 text-xs leading-relaxed text-[var(--text-muted)]">

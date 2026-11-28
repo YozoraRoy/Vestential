@@ -8,6 +8,7 @@ import {
   type DividendLookbackYears,
   type RollingDividendRates,
 } from '@/lib/dividend-payback'
+import { calcNetDividendYield, type TwTaxScenario } from '@/lib/net-dividend'
 import type { HealthVerdict } from '@/lib/portfolio-health'
 
 interface DividendPaybackCardProps {
@@ -55,6 +56,8 @@ export function DividendPaybackCard({
 }: DividendPaybackCardProps) {
   const [lookback, setLookback] = useState<DividendLookbackYears>(1)
   const [receivedInput, setReceivedInput] = useState('')
+  const [showTwNetTax, setShowTwNetTax] = useState(false)
+  const [taxScenario, setTaxScenario] = useState<TwTaxScenario>('combined')
 
   const effectiveTaxRate = taxRate ?? (market === 'us' ? 0.3 : 0)
   const receivedSoFar = Math.max(0, Number(receivedInput) || 0)
@@ -75,6 +78,19 @@ export function DividendPaybackCard({
         receivedDividendsSoFar: receivedSoFar,
       }),
     [shares, cost, currentPrice, picked.rate, effectiveTaxRate, receivedSoFar],
+  )
+
+  const twNetResult = useMemo(
+    () =>
+      market === 'tw'
+        ? calcNetDividendYield({
+            shares,
+            grossDivPerShare: picked.rate ?? 0,
+            price: currentPrice > 0 ? currentPrice : cost,
+            taxScenario,
+          })
+        : null,
+    [market, shares, picked.rate, currentPrice, cost, taxScenario],
   )
 
   const showRiskWarning =
@@ -179,6 +195,79 @@ export function DividendPaybackCard({
               </div>
             </div>
           </div>
+
+          {market === 'tw' && twNetResult && twNetResult.grossTotal != null && (
+            <div className="rounded-lg border border-white/10 bg-black/25 p-3 space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowTwNetTax((v) => !v)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition ${
+                    showTwNetTax
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                      : 'bg-white/5 text-[var(--text-secondary)] border-white/10 hover:text-white'
+                  }`}
+                >
+                  {showTwNetTax ? '✓ 稅後實拿比較（已展開）' : '查看稅後實拿與兩軌比較'}
+                </button>
+                {twNetResult.netYieldPct != null && (
+                  <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+                    稅前毛殖利率 {twNetResult.grossYieldPct?.toFixed(2)}% → 稅後實拿{' '}
+                    <span className="text-emerald-300 font-semibold">
+                      {twNetResult.netYieldPct.toFixed(2)}%
+                    </span>
+                  </span>
+                )}
+              </div>
+
+              {showTwNetTax && (
+                <div className="space-y-2 pt-1 border-t border-white/5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      {(['combined', 'separate'] as const).map((sc) => (
+                        <button
+                          key={sc}
+                          type="button"
+                          onClick={() => setTaxScenario(sc)}
+                          className={`px-2 py-0.5 rounded text-[11px] border transition ${
+                            taxScenario === sc
+                              ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                              : 'bg-white/5 text-[var(--text-secondary)] border-white/10'
+                          }`}
+                        >
+                          {sc === 'combined' ? '合併計稅 (8.5% 抵減)' : '分開計稅 (28%)'}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+                      二代健保 (2.11%)：
+                      {twNetResult.singlePaymentTriggered
+                        ? `NT$${twNetResult.surchargeAmount.toLocaleString()}（單筆 ≥ 2 萬）`
+                        : 'NT$0（未達 2 萬門檻）'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] tabular-nums">
+                    <div className="rounded bg-white/5 px-2.5 py-2 flex items-center justify-between">
+                      <span className="text-[var(--text-secondary)]">合併計稅淨領</span>
+                      <span className="font-mono font-semibold text-emerald-300">
+                        NT${(twNetResult.combinedNetTotal ?? 0).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="rounded bg-white/5 px-2.5 py-2 flex items-center justify-between">
+                      <span className="text-[var(--text-secondary)]">分開計稅淨領</span>
+                      <span className="font-mono font-semibold text-sky-300">
+                        NT${(twNetResult.separateNetTotal ?? 0).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-[var(--text-secondary)]">
+                    兩軌差額約 NT${(twNetResult.scenarioGap ?? 0).toLocaleString()}（未計個人綜所稅級距差異，僅供估算非報稅建議）。
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
 
           {showRiskWarning && (
             <div className="flex items-start gap-2 rounded-lg bg-rose-500/15 border border-rose-500/30 px-3 py-2 text-[11px] text-rose-200">
