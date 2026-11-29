@@ -131,18 +131,20 @@ jobs:
 
           SCM_URL="https://stock-platform-roy.scm.azurewebsites.net"
 
-          echo "Uploading deploy.zip (with retry for transient SCM restart 502/503)..."
+          echo "Uploading deploy.zip via async zipdeploy (avoids 230s proxy 504)..."
           SUCCESS=0
+          STATUS_URL=""
           for attempt in 1 2 3 4; do
-            HTTP=$(curl -s -o /tmp/deploy_resp.txt -w "%{http_code}" \
-              --max-time 900 \
+            HTTP=$(curl -s -D /tmp/deploy_hdr.txt -o /tmp/deploy_resp.txt -w "%{http_code}" \
+              --max-time 300 \
               --connect-timeout 60 \
               -u "$USER:$PASS" \
               -H "Content-Type: application/zip" \
               --data-binary @./deploy.zip \
-              "$SCM_URL/api/zipdeploy?clean=true" 2>/dev/null || echo "000")
+              "$SCM_URL/api/zipdeploy?clean=true&isAsync=true" 2>/dev/null || echo "000")
             echo "Attempt $attempt: zipdeploy HTTP $HTTP"
             if [ "$HTTP" = "200" ] || [ "$HTTP" = "201" ] || [ "$HTTP" = "202" ]; then
+              STATUS_URL=$(grep -i '^location:' /tmp/deploy_hdr.txt | awk '{print $2}' | tr -d '\r\n' || true)
               SUCCESS=1
               break
             fi
@@ -156,7 +158,32 @@ jobs:
             az webapp start --name stock-platform-roy --resource-group rg-yuzora_roy_ai || true
             exit 1
           fi
-          echo "Upload accepted. Restarting app so it runs the freshly uploaded build..."
+
+          if [ -n "$STATUS_URL" ]; then
+            echo "Polling Kudu deployment status: $STATUS_URL"
+            DEPLOY_DONE=0
+            for p in $(seq 1 60); do
+              STAT_JSON=$(curl -s --max-time 15 -u "$USER:$PASS" "$STATUS_URL" || echo "{}")
+              COMPLETE=$(echo "$STAT_JSON" | jq -r '.complete // false' 2>/dev/null || echo "false")
+              KUDU_STATUS=$(echo "$STAT_JSON" | jq -r '.status // 0' 2>/dev/null || echo "0")
+              if [ "$COMPLETE" = "true" ]; then
+                echo "Kudu deploy finished with status=$KUDU_STATUS"
+                if [ "$KUDU_STATUS" = "4" ]; then
+                  DEPLOY_DONE=1
+                  break
+                fi
+                echo "::error::Kudu zipdeploy failed: $STAT_JSON"
+                exit 1
+              fi
+              sleep 10
+            done
+            if [ "$DEPLOY_DONE" != "1" ]; then
+              echo "::error::Kudu zipdeploy polling timed out"
+              exit 1
+            fi
+          fi
+
+          echo "Upload & extraction verified. Restarting app so it runs the freshly uploaded build..."
           az webapp restart --name stock-platform-roy --resource-group rg-yuzora_roy_ai
 
       - name: Check app health
