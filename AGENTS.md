@@ -170,3 +170,8 @@ Canonical triage roles mapped to GitHub labels (`needs-triage`, `needs-info`, `r
 ### Domain docs
 
 Single-context layout (`GLOSSARY.md` at root and `docs/adr/`). See `docs/agents/domain.md`.
+
+## 必要紅線規則：所有 Gemini / DeepSeek API 呼叫必須上報用量至 AI Control Center
+
+1. **禁止繞過統一 LLM Client**：所有 Gemini / DeepSeek 呼叫必須掛載 `attachLlmUsageRecorder`（[llm-usage.ts](apps/web/src/lib/llm-usage.ts)），線上直寫共用 Azure SQL，本地開發（無 `DATABASE_URL`）時自動上報至 `https://ai.vestential.com/api/usage/report`（`project: "vestential"`，並於 `agent` 加 `[local] ` 前綴）。
+2. **金鑰來源**：`AI_CONTROL_INTERNAL_API_KEY` 一律自 Azure Key Vault `kv-aicontrol-roy` 取得，禁止硬編碼。
