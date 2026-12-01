@@ -12,6 +12,11 @@ import {
   type WeightRow,
   type SectorSlice,
 } from './portfolio-risk'
+import {
+  computeCorrelationPairs,
+  type CorrelationResult,
+  type PricePoint,
+} from './portfolio-correlation'
 
 function toFinite(n: unknown): number | null {
   const v = typeof n === 'number' ? n : Number(n)
@@ -78,6 +83,42 @@ export interface RiskGroupSnapshot {
   sectors: SectorSlice[]
   sectorWeightSumPct: number
   scenarios: StressScenarioResult[]
+  /** Issue #195：兩兩相關性（樣本不足或抓取失敗為 null，不以假資料補齊）。 */
+  correlation: CorrelationResult | null
+}
+
+/** Issue #195：抓單檔近 ~210 日曆日收盤（供相關性計算；best-effort，失敗回空陣列）。 */
+async function fetchCloses(symbol: string, market: RiskMarket): Promise<PricePoint[]> {
+  const end = new Date()
+  const start = new Date(end.getTime() - 210 * 86_400_000)
+  const fmt = (d: Date) => d.toISOString().slice(0, 10)
+  const upper = symbol.trim().toUpperCase()
+  const candidates =
+    market === 'tw' ? (/\.(TW|TWO)$/i.test(upper) ? [upper] : [`${upper}.TW`, `${upper}.TWO`]) : [upper]
+  for (const c of candidates) {
+    try {
+      const hist = await withTimeout(
+        yahooFinanceProvider.getHistory(c, market === 'tw' ? 'TW' : 'US', fmt(start), fmt(end)),
+        6000,
+      )
+      if (hist && hist.length > 0) {
+        const map = new Map<string, number>()
+        for (const h of hist) {
+          if (Number.isFinite(h.close) && h.close > 0) {
+            map.set(new Date(h.timestamp).toISOString().slice(0, 10), h.close)
+          }
+        }
+        if (map.size > 0) {
+          return [...map.entries()]
+            .map(([date, close]) => ({ date, close }))
+            .sort((a, b) => a.date.localeCompare(b.date))
+        }
+      }
+    } catch {
+      // 試下一個候選；全滅回空陣列
+    }
+  }
+  return []
 }
 
 export interface RiskSnapshot {
@@ -141,6 +182,26 @@ export async function loadRiskSnapshot(
   const concentrations = (['tw', 'us'] as RiskMarket[]).map((market) =>
     computeConcentration(holdings.filter((h) => h.market === market)),
   )
+
+  // Issue #195：相關性——每組取權重前 20 檔抓歷史收盤（上限避免打爆 upstream），
+  // 任一環節失敗該組 correlation 為 null（UI 明示資料不足，不假造）。
+  const correlations: (CorrelationResult | null)[] = await Promise.all(
+    concentrations.map(async (concentration, i) => {
+      const market = (['tw', 'us'] as RiskMarket[])[i]!
+      const symbols = [...concentration.weights]
+        .sort((a, b) => b.marketValue - a.marketValue)
+        .slice(0, 20)
+        .map((w) => w.symbol)
+      if (symbols.length < 2) return null
+      const series = await Promise.all(symbols.map((s) => fetchCloses(s, market)))
+      const seriesMap = new Map<string, PricePoint[]>()
+      symbols.forEach((s, idx) => {
+        if (series[idx] && series[idx]!.length > 0) seriesMap.set(s, series[idx]!)
+      })
+      return computeCorrelationPairs(seriesMap)
+    }),
+  )
+
   const groups: RiskGroupSnapshot[] = (['tw', 'us'] as RiskMarket[]).map((market, i) => {
     const concentration = concentrations[i]
     return {
@@ -154,6 +215,7 @@ export async function loadRiskSnapshot(
       sectors: concentration.sectors,
       sectorWeightSumPct: concentration.sectorWeightSumPct,
       scenarios: computeStress(concentration),
+      correlation: correlations[i] ?? null,
     }
   })
 

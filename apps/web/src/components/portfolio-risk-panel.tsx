@@ -17,6 +17,10 @@ type PortfolioDict = {
   riskSectorTitle: string
   riskStressTitle: string
   riskStressFormula: string
+  riskCorrelationTitle: string
+  riskCorrelationHigh: string
+  riskCorrelationNone: string
+  riskCorrelationInsufficient: string
   riskScenarioM10: string
   riskScenarioM20: string
   riskScenarioSector: string
@@ -67,6 +71,13 @@ interface ScenarioResult {
   excluded: Array<{ symbol: string; symbolName?: string | null; reason: string }>
 }
 
+interface CorrelationPairRow {
+  a: string
+  b: string
+  correlation: number
+  days: number
+}
+
 interface RiskGroup {
   market: 'tw' | 'us'
   totalMarketValue: number
@@ -78,6 +89,12 @@ interface RiskGroup {
   sectors: SectorSlice[]
   sectorWeightSumPct: number
   scenarios: ScenarioResult[]
+  /** Issue #195：相關性（舊資料或資料不足時可能缺席／為 null）。 */
+  correlation?: {
+    pairs: CorrelationPairRow[]
+    highPairs: CorrelationPairRow[]
+    symbolsUsed: string[]
+  } | null
 }
 
 interface RiskData {
@@ -320,6 +337,35 @@ export default function PortfolioRiskPanel({ ui, isLoggedIn, summary, summarySta
               })}
             </div>
           </div>
+
+          {/* Issue #195：漲跌同步度——高相關配對＝名稱不同但同一種風險 */}
+          {g.includedCount >= 2 && (
+            <div>
+              <p className="text-xs font-medium text-[var(--text-secondary)] mb-2">{ui.riskCorrelationTitle}</p>
+              {!g.correlation ? (
+                <p className="text-[11px] text-[var(--text-secondary)]">{ui.riskCorrelationInsufficient}</p>
+              ) : (g.correlation.highPairs ?? []).length === 0 ? (
+                <p className="text-[11px] text-emerald-400">{ui.riskCorrelationNone}</p>
+              ) : (
+                <>
+                  <p className="text-[11px] text-amber-400 mb-1.5">{ui.riskCorrelationHigh}</p>
+                  <ul className="space-y-1">
+                    {(g.correlation.highPairs ?? []).map((p) => (
+                      <li
+                        key={`${p.a}-${p.b}`}
+                        className="flex items-center justify-between rounded-lg border border-white/10 bg-[var(--bg-secondary)]/50 px-3 py-1.5 text-xs"
+                      >
+                        <span className="font-medium">
+                          {p.a} × {p.b}
+                        </span>
+                        <span className="font-bold text-amber-400">{p.correlation.toFixed(2)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          )}
         </div>
       ))}
 

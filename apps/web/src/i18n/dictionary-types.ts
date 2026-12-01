@@ -919,6 +919,10 @@ export interface Dict {
     riskSectorTitle: string
     riskStressTitle: string
     riskStressFormula: string
+    riskCorrelationTitle: string
+    riskCorrelationHigh: string
+    riskCorrelationNone: string
+    riskCorrelationInsufficient: string
     riskScenarioM10: string
     riskScenarioM20: string
     riskScenarioSector: string
