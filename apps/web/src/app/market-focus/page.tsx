@@ -174,6 +174,8 @@ export default async function MarketFocusPage() {
         }}
       />
 
+      <p className="mb-10 -mt-6 text-xs leading-relaxed text-[var(--text-secondary)]">{dict.marketFocus.newsletterRevampNote}</p>
+
       {/* 精選新聞 */}
       <section aria-labelledby="market-news" className="mb-10">
         <SectionHeading id="market-news" title={dict.marketFocus.selectedTitle} badge={dict.marketFocus.selectedBadge} />
