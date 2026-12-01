@@ -12,7 +12,6 @@ import {
   Gauge,
   Gift,
   Newspaper,
-  PieChart,
   ShieldCheck,
   Sparkles,
   Wallet,
@@ -149,6 +148,11 @@ const HOME_COPY: Record<
     focusSourcePrefix: string
     focusDisclaimer: string
     focusExpand: string
+    methodTitle: string
+    methodDesc: string
+    methodCta: string
+    toolLevel: string
+    toolLevelSub: string
     trust1Title: string
     trust1Desc: string
     trust2Title: string
@@ -229,6 +233,11 @@ const HOME_COPY: Record<
     focusSourcePrefix: '資料來源：',
     focusDisclaimer: 'AI 影響推論僅供研究參考',
     focusExpand: '展開完整分析 →',
+    methodTitle: '我們的方法：季線乖離＋水位分位',
+    methodDesc: '不猜漲跌。我們用加權指數的本益比歷史分位判斷水位高低，用季線乖離率判斷個股相對位置，所有訊號都附過去 5–15 年的回測勝率、報酬與最大回撤。回測是歷史統計，不保證未來績效；它的用途是讓你在進場前先知道這套紀律過去值多少信任。',
+    methodCta: '自己驗證一次 →',
+    toolLevel: '大盤水位儀表板',
+    toolLevelSub: 'PE/PBR 歷史分位與五段燈號',
     trust1Title: '權威公開數據源',
     trust1Desc: '串接 TWSE 證交所公開資訊、FinMind 與主流財經媒體',
     trust2Title: '事實與推論透明分離',
@@ -308,6 +317,11 @@ const HOME_COPY: Record<
     focusSourcePrefix: 'Source: ',
     focusDisclaimer: 'AI impact inference for research reference only',
     focusExpand: 'Read Full Analysis →',
+    methodTitle: 'Our Method: MA60 Deviation + Valuation Percentiles',
+    methodDesc: 'No predictions. We gauge market level with TAIEX PE percentiles and individual positions with quarterly-line deviation, and every signal ships with 5–15 years of backtested win rate, return and max drawdown. Backtests are historical statistics, not a promise of future results.',
+    methodCta: 'Verify it yourself →',
+    toolLevel: 'Market Level Dashboard',
+    toolLevelSub: 'PE/PBR percentiles & 5-stage gauge',
     trust1Title: 'Authoritative Data',
     trust1Desc: 'Powered by official TWSE disclosures, FinMind, and major financial news outlets',
     trust2Title: 'Fact vs. AI Separation',
@@ -387,6 +401,11 @@ const HOME_COPY: Record<
     focusSourcePrefix: '出典：',
     focusDisclaimer: 'AI推論は研究参考用であり投資助言ではありません',
     focusExpand: '詳細分析を展開 →',
+    methodTitle: '私たちの手法：季線乖離＋水準分位',
+    methodDesc: '予測はしません。加権指数のPER歴史分位で水準を判断し、季線乖離率で銘柄の位置を測ります。すべてのシグナルに過去5–15年のバックテスト（勝率・リターン・最大ドローダウン）を添えます。バックテストは過去の統計であり、将来の成果を保証するものではありません。',
+    methodCta: '自分で検証する →',
+    toolLevel: '市場水準ダッシュボード',
+    toolLevelSub: 'PER/PBR 分位と5段階ゲージ',
     trust1Title: '信頼性の高い公開データ',
     trust1Desc: 'TWSE台湾証取の公式開示データ・FinMind・主要経済メディアと連携',
     trust2Title: '事実とAI推論の明確な分離',
@@ -515,14 +534,14 @@ export default async function Home() {
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <Link
-              href={localizePath(locale, '/market-level')}
+              href={`${localizePath(locale, '/market-level')}?utm_source=home&utm_medium=hero_cta`}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow hover:opacity-90 transition"
             >
               <Gauge className="w-4 h-4" />
               <span>{t.heroCtaLevel}</span>
             </Link>
             <Link
-              href={localizePath(locale, '/portfolio')}
+              href={`${localizePath(locale, '/portfolio')}?utm_source=home&utm_medium=hero_cta`}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)]/50 bg-[var(--accent)]/10 px-4 py-2.5 text-sm font-bold text-[var(--accent)] hover:bg-[var(--accent)]/20 transition"
             >
               <span>{t.heroCtaPortfolio}</span>
@@ -660,7 +679,7 @@ export default async function Home() {
           ].map((step) => (
             <Link
               key={step.href}
-              href={localizePath(locale, step.href)}
+              href={`${localizePath(locale, step.href)}?utm_source=home&utm_medium=steps`}
               className="group rounded-2xl border border-white/10 bg-[var(--bg-card)] p-5 hover:border-[var(--accent)]/50 transition"
             >
               <div className="text-base font-bold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition">
@@ -782,14 +801,14 @@ export default async function Home() {
 
               <div className="grid grid-cols-2 gap-2.5">
                 <Link
-                  href={localizePath(locale, '/odd-lot')}
+                  href={localizePath(locale, '/market-level')}
                   className="group rounded-xl border border-white/5 bg-white/[0.03] hover:bg-white/[0.07] hover:border-[var(--accent)]/40 p-2.5 transition"
                 >
                   <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)] group-hover:text-[var(--accent)]">
-                    <PieChart className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span className="truncate">{t.toolOddLot}</span>
+                    <Gauge className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="truncate">{t.toolLevel}</span>
                   </div>
-                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">{t.toolOddLotSub}</div>
+                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">{t.toolLevelSub}</div>
                 </Link>
 
                 <Link
@@ -841,7 +860,7 @@ export default async function Home() {
           <div className="rounded-2xl border border-white/10 bg-[var(--bg-card)] p-5">
             <div className="flex items-center justify-between mb-3">
               <span className="text-sm font-bold text-[var(--text-primary)]">{t.calExTitle}</span>
-              <Link href={localizePath(locale, '/ex-dividend')} className="text-xs text-[var(--accent)] hover:underline">
+              <Link href={`${localizePath(locale, '/ex-dividend')}?utm_source=home&utm_medium=calendar`} className="text-xs text-[var(--accent)] hover:underline">
                 {t.focusViewAll} →
               </Link>
             </div>
@@ -866,7 +885,7 @@ export default async function Home() {
           <div className="rounded-2xl border border-white/10 bg-[var(--bg-card)] p-5">
             <div className="flex items-center justify-between mb-3">
               <span className="text-sm font-bold text-[var(--text-primary)]">{t.calGiftTitle}</span>
-              <Link href={localizePath(locale, '/gift-map')} className="text-xs text-[var(--accent)] hover:underline">
+              <Link href={`${localizePath(locale, '/gift-map')}?utm_source=home&utm_medium=calendar`} className="text-xs text-[var(--accent)] hover:underline">
                 {t.focusViewAll} →
               </Link>
             </div>
@@ -1003,6 +1022,22 @@ export default async function Home() {
         ) : (
           <p className="text-sm text-[var(--text-secondary)]">{dict.home.marketFocusEmpty}</p>
         )}
+      </section>
+
+      {/* ═══════════════════════════════════════════════════════════════
+          第 4.5 層：方法論（Methodology）
+         ═══════════════════════════════════════════════════════════════ */}
+      <section aria-labelledby="methodology" className="rounded-2xl border border-white/10 bg-[var(--bg-card)] p-6 space-y-2.5">
+        <h2 id="methodology" className="text-lg md:text-xl font-bold text-[var(--text-primary)]">
+          {t.methodTitle}
+        </h2>
+        <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{t.methodDesc}</p>
+        <Link
+          href={`${localizePath(locale, '/backtest')}?utm_source=home&utm_medium=method`}
+          className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--accent)] hover:underline"
+        >
+          {t.methodCta}
+        </Link>
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════
