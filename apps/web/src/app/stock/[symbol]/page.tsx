@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isSeoSymbol, seoNeighbors } from '@/lib/seo-symbols'
 import { getStockPageData } from '@/lib/stock-page-data'
+import { DividendRecoveryCard } from '@/components/dividend-recovery-card'
 
 export const revalidate = 3600
 
@@ -175,6 +176,7 @@ export default async function StockPage({ params }: { params: Promise<{ symbol: 
               </Link>
             </p>
           )}
+          <DividendRecoveryCard symbol={symbol} />
         </section>
 
         {data.gift && (
