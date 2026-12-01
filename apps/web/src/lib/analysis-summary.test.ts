@@ -183,3 +183,35 @@ describe('正式站第二輪形狀回歸（PR #255 上線後實測）', () => {
     }
   })
 })
+
+describe('正式站第三輪形狀回歸（PR #258 上線後實測）', () => {
+  it('數據標籤行與英文標題式章節名不得當作結論；情緒方向值要保留', () => {
+    const s = buildAnalysisSummary(
+      makeRecord({
+        summary: 'Investment Thesis: 技術面與籌碼面同步轉強，趨勢偏多延續。',
+        full_report_json: JSON.stringify({
+          status: 'completed',
+          jobId: 43,
+          signal: 'Overweight',
+          decision: 'Investment Thesis: 技術面與籌碼面同步轉強，趨勢偏多延續。',
+          reports: {
+            market:
+              'Technical Analysis Report: 0050.TW\nDate: 2026-08-18\nCurrent Price: $104.90\n均線多頭排列，量能回溫，短線偏多看待。',
+            sentiment: 'Sentiment Analysis for 0050.TW\nOverall Sentiment Direction:\nMixed (with a short-term bearish tilt)',
+            news: '0050.TW is the largest and most liquid ETF tracking the TAIEX Index, with strong institutional inflows.',
+            fundamentals:
+              'Fundamental Analysis: 0050.TW\nRevenue Growth & Profitability Trends\n成分股營收年增雙位數，獲利能力持續改善。',
+          },
+          enabledAgents: ['Market Analyst', 'Sentiment Analyst', 'News Analyst', 'Fundamentals Analyst'],
+        }),
+      }),
+      null,
+    )
+    expect(s).not.toBeNull()
+    const byKey = Object.fromEntries(s!.agents.map((a) => [a.key, a.conclusion]))
+    expect(byKey['Market Analyst']).toBe('均線多頭排列，量能回溫，短線偏多看待。')
+    expect(byKey['Sentiment Analyst']).toBe('Mixed (with a short-term bearish tilt)')
+    expect(byKey['News Analyst']).toContain('largest and most liquid ETF')
+    expect(byKey['Fundamentals Analyst']).toBe('成分股營收年增雙位數，獲利能力持續改善。')
+  })
+})

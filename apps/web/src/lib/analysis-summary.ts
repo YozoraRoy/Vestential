@@ -84,6 +84,28 @@ function isMetaLine(line: string): boolean {
   return META_LINE_RE.test(line) || AS_OF_LINE_RE.test(line)
 }
 
+/** 數據標籤行：「Current Price: $104.90」——是數據點不是結論。 */
+const DATA_LABEL_LINE_RE =
+  /^(current price|price|close|closing price|open|high|low|volume|market cap|pe ratio|p\/e|52[- ]week|目前股價|收盤價|成交量|股價)\s*[:：]/i
+
+/** 無冒號的裸欄位名行（如單獨一行的「Executive Summary」）。 */
+function isBareFieldName(line: string): boolean {
+  return FIELD_NAMES.includes(line.trim().toLowerCase())
+}
+
+/**
+ * 英文標題式章節名：「Revenue Growth & Profitability Trends」——
+ * 3+ 個詞、全詞首字大寫（或 &／數字）、無句末標點、無中文。
+ * 真正的英文結論句必含小寫功能詞，不會被誤殺；中文行直接豁免。
+ */
+function isHeadingLine(line: string): boolean {
+  if (/[\u4e00-\u9fff]/.test(line)) return false
+  if (line.length > 70 || /[.!?。！？]$/.test(line)) return false
+  const words = line.split(/\s+/).filter(Boolean)
+  if (words.length < 3) return false
+  return words.every((w) => /^[A-Z]/.test(w) || w === '&' || /^[\d.,%$]+$/.test(w))
+}
+
 /** 標題行：如「Technical Analysis Report: 0050.TW」——含報告字樣、無句末標點、長度短。 */
 function isTitleLine(line: string): boolean {
   return (
@@ -151,6 +173,9 @@ export function firstConclusion(content: string | null | undefined, maxLen = 140
     .filter((l) => !STRUCT_FIELD_LINE_RE.test(l))
     .filter((l) => !isLabelOnlyLine(l))
     .filter((l) => !isMetaLine(l))
+    .filter((l) => !DATA_LABEL_LINE_RE.test(l))
+    .filter((l) => !isBareFieldName(l))
+    .filter((l) => !isHeadingLine(l))
     .map((l) =>
       l
         .replace(
