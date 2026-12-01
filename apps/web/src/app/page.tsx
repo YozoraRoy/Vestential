@@ -28,8 +28,11 @@ import {
   getLatestCycleEntryMeta,
   getLatestMarketLevel,
   getMarketFocus,
+  getTwseDividendsByYear,
   type MarketFocusItem,
 } from '@stock/database'
+import { getGiftCalendarData } from '@/lib/gift-map'
+import { taipeiTodayStr } from '@/lib/twse-calendar'
 import { resolveStockName } from '@stock/cycle-entry'
 import { HomeHeroSearch } from '@/components/home-hero-search'
 
@@ -124,6 +127,19 @@ const HOME_COPY: Record<
     toolExDivSub: string
     toolGift: string
     toolGiftSub: string
+    stepsTitle: string
+    step1Title: string
+    step1Desc: string
+    step2Title: string
+    step2Desc: string
+    step3Title: string
+    step3Desc: string
+    calTitle: string
+    calExTitle: string
+    calGiftTitle: string
+    calEmpty: string
+    calDaysLeft: string
+    calToday: string
     focusTitle: string
     focusSub: string
     focusViewAll: string
@@ -191,6 +207,19 @@ const HOME_COPY: Record<
     toolExDivSub: '歷年填息天數與最後買進提醒',
     toolGift: '🎁 股東會紀念品地圖',
     toolGiftSub: '零股可領門檻與最後買進日',
+    stepsTitle: '每週 10 分鐘，三步驟就好',
+    step1Title: '1. 看水位',
+    step1Desc: '大盤現在貴還是便宜？先看燈號，再決定本週要不要加碼。',
+    step2Title: '2. 照紀律扣款',
+    step2Desc: '把你的定期定額策略丟進回測，確認它在過去 10 年真的有效。',
+    step3Title: '3. 追蹤真報酬',
+    step3Desc: '上傳券商截圖，扣完手續費、稅與健保費的真實損益一目了然。',
+    calTitle: '本週小資行事曆',
+    calExTitle: '即將除息',
+    calGiftTitle: '紀念品最後買進倒數',
+    calEmpty: '本週暫無資料',
+    calDaysLeft: '剩 {d} 天',
+    calToday: '就是今天',
     focusTitle: '精選 AI 市場焦點',
     focusSub: '嚴選 3 則具明確產業連動之高純度情報，嚴格區分新聞事實與 AI 推論',
     focusViewAll: '查看全部焦點',
@@ -257,6 +286,19 @@ const HOME_COPY: Record<
     toolExDivSub: 'Historical fill days & buy reminders',
     toolGift: '🎁 Shareholder Gift Map',
     toolGiftSub: 'Odd-lot eligibility & last buy dates',
+    stepsTitle: '10 Minutes a Week, Three Steps',
+    step1Title: '1. Check the Level',
+    step1Desc: 'Is the market expensive or cheap right now? See the gauge before you add.',
+    step2Title: '2. Invest on Discipline',
+    step2Desc: 'Backtest your DCA plan and confirm it actually worked over the past 10 years.',
+    step3Title: '3. Track Real Returns',
+    step3Desc: 'Upload a broker screenshot and see P&L net of fees, taxes and NHI surcharges.',
+    calTitle: "This Week's Small-Investor Calendar",
+    calExTitle: 'Going Ex-Dividend Soon',
+    calGiftTitle: 'Gift Last-Buy Countdown',
+    calEmpty: 'No data this week',
+    calDaysLeft: '{d} days left',
+    calToday: 'Today',
     focusTitle: 'Curated AI Market Focus',
     focusSub: 'Top 3 sector-relevant briefings with clear separation between source facts and AI inference',
     focusViewAll: 'View All Focus',
@@ -323,6 +365,19 @@ const HOME_COPY: Record<
     toolExDivSub: '過去の配当埋め日数と通知',
     toolGift: '🎁 株主優待マップ',
     toolGiftSub: '1株優待条件と最終買付日',
+    stepsTitle: '週10分、3ステップだけ',
+    step1Title: '1. 水準を見る',
+    step1Desc: '市場は割高か割安か。シグナルを見てから今週の積立を決めます。',
+    step2Title: '2. 規律どおり積立',
+    step2Desc: '積立プランをバックテストし、過去10年で有効だったか確認します。',
+    step3Title: '3. 実質リターンを追う',
+    step3Desc: '証券口座のスクショをアップし、手数料・税金控除後の損益を確認します。',
+    calTitle: '今週の少額投資カレンダー',
+    calExTitle: 'まもなく配当落ち',
+    calGiftTitle: '記念品・最終購入カウントダウン',
+    calEmpty: '今週のデータはありません',
+    calDaysLeft: 'あと{d}日',
+    calToday: '本日',
     focusTitle: '厳選 AI 市場フォーカス',
     focusSub: 'セクター連動性の高い3件を厳選し、事実とAI推論を明確に区分',
     focusViewAll: 'すべて見る',
@@ -351,11 +406,29 @@ export default async function Home() {
   const t = HOME_COPY[locale] ?? HOME_COPY['zh-TW']
 
   // 並行讀取首頁第 2、3、4 層所需的真實動態數據（含安全 fallback）
-  const [rawFocus, latestMarketLevel, cycleMeta] = await Promise.all([
+  const [rawFocus, latestMarketLevel, cycleMeta, giftCal, divRows] = await Promise.all([
     getMarketFocus(15).catch(() => [] as MarketFocusItem[]),
     getLatestMarketLevel().catch(() => null),
     getLatestCycleEntryMeta().catch(() => null),
+    getGiftCalendarData({ view: 'active', limit: 200 }).catch(() => null),
+    getTwseDividendsByYear(taipeiTodayStr().slice(0, 4)).catch(() => []),
   ])
+
+  const todayStr = taipeiTodayStr()
+  const calExList = (divRows ?? [])
+    .filter((r) => r.ex_date >= todayStr)
+    .sort((a, b) => a.ex_date.localeCompare(b.ex_date))
+    .slice(0, 3)
+    .map((r) => ({
+      symbol: r.symbol,
+      name: resolveStockName(r.symbol, r.symbol),
+      exDate: r.ex_date,
+      cash: r.cash_dividend,
+    }))
+  const calGiftList = (giftCal?.items ?? [])
+    .filter((g) => g.daysLeft !== null && g.daysLeft >= 0)
+    .sort((a, b) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0))
+    .slice(0, 3)
 
   const focusList = selectTopMarketFocus(rawFocus, 3)
 
@@ -573,6 +646,33 @@ export default async function Home() {
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════
+          第 2.5 層：三步驟（新定位主軸：看水位 → 照紀律扣款 → 追蹤真報酬）
+         ═══════════════════════════════════════════════════════════════ */}
+      <section aria-labelledby="three-steps" className="space-y-4">
+        <h2 id="three-steps" className="text-xl md:text-2xl font-bold text-[var(--text-primary)]">
+          {t.stepsTitle}
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {[
+            { title: t.step1Title, desc: t.step1Desc, href: '/market-level' },
+            { title: t.step2Title, desc: t.step2Desc, href: '/backtest' },
+            { title: t.step3Title, desc: t.step3Desc, href: '/portfolio' },
+          ].map((step) => (
+            <Link
+              key={step.href}
+              href={localizePath(locale, step.href)}
+              className="group rounded-2xl border border-white/10 bg-[var(--bg-card)] p-5 hover:border-[var(--accent)]/50 transition"
+            >
+              <div className="text-base font-bold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition">
+                {step.title}
+              </div>
+              <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed mt-1.5">{step.desc}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* ═══════════════════════════════════════════════════════════════
           第 3 層：三大情境 Bento Grid（看持股 Portfolio P&L / 找標的 AI×競技場 / 算現金流 2x2 工具箱）
          ═══════════════════════════════════════════════════════════════ */}
       <section aria-labelledby="bento-workflows" className="space-y-4">
@@ -726,6 +826,68 @@ export default async function Home() {
                 </Link>
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ═══════════════════════════════════════════════════════════════
+          第 3.5 層：本週小資行事曆（即將除息＋紀念品最後買進倒數）
+         ═══════════════════════════════════════════════════════════════ */}
+      <section aria-labelledby="weekly-calendar" className="space-y-4">
+        <h2 id="weekly-calendar" className="text-xl md:text-2xl font-bold text-[var(--text-primary)]">
+          {t.calTitle}
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="rounded-2xl border border-white/10 bg-[var(--bg-card)] p-5">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-sm font-bold text-[var(--text-primary)]">{t.calExTitle}</span>
+              <Link href={localizePath(locale, '/ex-dividend')} className="text-xs text-[var(--accent)] hover:underline">
+                {t.focusViewAll} →
+              </Link>
+            </div>
+            {calExList.length > 0 ? (
+              <div className="space-y-2">
+                {calExList.map((item) => (
+                  <div key={item.symbol + item.exDate} className="flex items-center justify-between text-xs sm:text-sm">
+                    <span className="min-w-0 truncate">
+                      <span className="font-mono font-bold text-[var(--accent)]">{item.symbol}</span>{' '}
+                      <span className="text-[var(--text-primary)]">{item.name}</span>
+                    </span>
+                    <span className="shrink-0 text-[var(--text-secondary)]">
+                      {item.exDate.slice(5)} · NT${item.cash}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--text-secondary)]">{t.calEmpty}</p>
+            )}
+          </div>
+          <div className="rounded-2xl border border-white/10 bg-[var(--bg-card)] p-5">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-sm font-bold text-[var(--text-primary)]">{t.calGiftTitle}</span>
+              <Link href={localizePath(locale, '/gift-map')} className="text-xs text-[var(--accent)] hover:underline">
+                {t.focusViewAll} →
+              </Link>
+            </div>
+            {calGiftList.length > 0 ? (
+              <div className="space-y-2">
+                {calGiftList.map((g) => (
+                  <div key={g.id} className="flex items-center justify-between text-xs sm:text-sm">
+                    <span className="min-w-0 truncate">
+                      <span className="font-mono font-bold text-[var(--accent)]">{g.stockId}</span>{' '}
+                      <span className="text-[var(--text-primary)]">{g.stockName}</span>
+                      <span className="text-[var(--text-secondary)]"> · {g.giftName}</span>
+                    </span>
+                    <span className="shrink-0 font-semibold text-amber-300">
+                      {g.daysLeft === 0 ? t.calToday : t.calDaysLeft.replace('{d}', String(g.daysLeft))}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--text-secondary)]">{t.calEmpty}</p>
+            )}
           </div>
         </div>
       </section>
