@@ -1285,6 +1285,65 @@ export interface Dict {
     saveFailed: string
     deleteFailed: string
   }
+  dcaCheck: {
+    metaTitle: string
+    metaDesc: string
+    title: string
+    subtitle: string
+    backToDca: string
+    labelSymbol: string
+    placeholderSymbol: string
+    labelStartDate: string
+    labelEndDate: string
+    labelMonthly: string
+    labelFeeDiscount: string
+    labelDivMode: string
+    reinvest: string
+    cashOut: string
+    labelIncludeFees: string
+    withFees: string
+    noFees: string
+    runBtn: string
+    running: string
+    errSymbol: string
+    errDates: string
+    errMonthly: string
+    errDiscount: string
+    errFetch: string
+    cardXirrTitle: string
+    cardXirrNull: string
+    cardXirrSub: string
+    cardLumpSumTitle: string
+    cardLumpSumSub: string
+    cardSavingsTitle: string
+    cardSavingsSub: string
+    cardFeeDragTitle: string
+    cardFeeDragSub: string
+    compareTitle: string
+    colStrategy: string
+    colInvested: string
+    colFinalValue: string
+    colAnnualized: string
+    colDiffNote: string
+    rowDca: string
+    rowLumpSum: string
+    rowSavings: string
+    rowCagrRef: string
+    feeDetailTitle: string
+    feeBuy: string
+    feeSell: string
+    feeTax: string
+    feeTotal: string
+    divBonusLabel: string
+    warningsTitle: string
+    warningNoDividend: string
+    warningNoRoot: string
+    disclaimerTitle: string
+    disclaimerBody: string
+    disclaimerSource: string
+    disclaimerNotAdvice: string
+    termsLink: string
+  }
 }
 
 export type LocaleDict = Record<Locale, Dict>
