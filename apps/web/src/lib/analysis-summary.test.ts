@@ -90,3 +90,56 @@ describe('buildAnalysisSummary', () => {
     expect(buildAnalysisSummary(makeRecord({ full_report_json: '{broken' }), null)).toBeNull()
   })
 })
+
+describe('正式站資料形狀回歸（#232 上線後實測）', () => {
+  it('record.summary 為 PM 欄位原文時，萃取 Investment Thesis 內容而非整段標頭', () => {
+    const s = buildAnalysisSummary(
+      makeRecord({
+        summary:
+          '**Rating**: Overweight\n**Executive Summary**: \n**Investment Thesis**: 0050 成分股涵蓋台股龍頭，長期跟隨大盤成長。\n**Time Horizon**: Medium-term',
+      }),
+      null,
+    )
+    expect(s).not.toBeNull()
+    expect(s!.thesis).toBe('0050 成分股涵蓋台股龍頭，長期跟隨大盤成長。')
+    expect(s!.thesis).not.toContain('Rating')
+  })
+
+  it('Investment Thesis 為空時退回 Executive Summary 區段內容（可跨行）', () => {
+    const s = buildAnalysisSummary(
+      makeRecord({
+        summary:
+          '**Rating**: Hold\n**Executive Summary**: 法人買盤縮手，短線震盪整理。\n量能未放大前以區間看待。\n**Investment Thesis**: \n**Time Horizon**: Short-term',
+      }),
+      null,
+    )
+    expect(s!.thesis).toContain('法人買盤縮手')
+    expect(s!.thesis).toContain('量能未放大前以區間看待')
+  })
+
+  it('agent 結論跳過報告標題行，取內文第一句', () => {
+    const s = buildAnalysisSummary(
+      makeRecord({
+        full_report_json: JSON.stringify({
+          status: 'completed',
+          jobId: 42,
+          signal: 'Buy',
+          decision: '**Rating**: Buy\n**Executive Summary**: 受惠 AI 需求，建議增持。',
+          reports: {
+            market: 'Technical Analysis Report: 0050.TW\n均線多頭排列，量能回溫，短線偏多看待。',
+            sentiment: 'Sentiment Analysis for 0050.TW (as of 2026-08-18)\n法人連續買超，市場情緒偏多。',
+            news: '新聞面：法說會釋出樂觀展望。',
+            fundamentals: '基本面：毛利率維持高檔，現金流穩健。',
+          },
+          enabledAgents: ['Market Analyst', 'Sentiment Analyst', 'News Analyst', 'Fundamentals Analyst', 'Portfolio Manager'],
+        }),
+      }),
+      null,
+    )
+    const byKey = Object.fromEntries(s!.agents.map((a) => [a.key, a.conclusion]))
+    expect(byKey['Market Analyst']).toBe('均線多頭排列，量能回溫，短線偏多看待。')
+    expect(byKey['Sentiment Analyst']).toBe('法人連續買超，市場情緒偏多。')
+    expect(byKey['Portfolio Manager']).toBe('受惠 AI 需求，建議增持。')
+    expect(byKey['Portfolio Manager']).not.toContain('Executive Summary')
+  })
+})

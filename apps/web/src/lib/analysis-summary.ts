@@ -44,13 +44,38 @@ export function ratingMeta(rating: string | null | undefined): { level: number; 
   return RATING_META[(rating ?? '').trim()] ?? { level: 3, label: '持有' }
 }
 
-/**
- * 從 agent 產出文字萃取一句結論：去掉 markdown 標題／粗體／清單符號與
- * 「Rating:」等欄位行，取第一段有實質內容的文字並截斷。
- */
-export function firstConclusion(content: string | null | undefined, maxLen = 140): string {
-  if (!content) return ''
-  const lines = content
+/** 已知欄位標頭（PM 決策與報告的結構化欄位）；內容可能在同行或後續行。 */
+const FIELD_NAMES = [
+  'rating',
+  '評級',
+  'executive summary',
+  'investment thesis',
+  '投資論點',
+  'time horizon',
+  'summary',
+  'conclusion',
+  '摘要',
+  '結論',
+]
+
+/** 純欄位標頭行：如「Executive Summary:」「**Rating**:」——只有欄位名＋冒號、無內容。 */
+function isFieldHeaderLine(line: string): boolean {
+  const m = line.match(/^([A-Za-z\u4e00-\u9fff /&]{2,40})[:：]\s*$/)
+  if (!m) return false
+  return FIELD_NAMES.includes(m[1]!.trim().toLowerCase())
+}
+
+/** 標題行：如「Technical Analysis Report: 0050.TW」——含報告字樣、無句末標點、長度短。 */
+function isTitleLine(line: string): boolean {
+  return (
+    line.length < 90 &&
+    !/[。.!?！？]$/.test(line) &&
+    /(report|analysis|報告|分析)/i.test(line)
+  )
+}
+
+function cleanLines(content: string): string[] {
+  return content
     .replace(/```[\s\S]*?```/g, ' ')
     .split(/\r?\n/)
     .map((l) =>
@@ -59,13 +84,62 @@ export function firstConclusion(content: string | null | undefined, maxLen = 140
         .replace(/\*\*/g, '')
         .replace(/^\s*[-*+]\s*/, '')
         .replace(/^\s*\d+[.)、]\s*/, '')
-        // 「Investment Thesis: xxx」欄位行取其內容作為結論；「Rating:」欄位行整行丟棄
-        .replace(/^(investment thesis|投資論點)\s*[:：]\s*/i, '')
+        .trim(),
+    )
+}
+
+/**
+ * 萃取指定欄位區段的內容：找到「欄位名:」行後，取同行餘文＋後續行，
+ * 直到下一個欄位標頭行為止。找不到或內容為空 → 空字串。
+ */
+export function extractSection(content: string | null | undefined, fieldNames: string[]): string {
+  if (!content) return ''
+  const lines = cleanLines(content)
+  const wanted = fieldNames.map((f) => f.toLowerCase())
+  let start = -1
+  let firstChunk = ''
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i]!.match(/^([A-Za-z\u4e00-\u9fff /&]{2,40})[:：]\s*(.*)$/)
+    if (m && wanted.includes(m[1]!.trim().toLowerCase())) {
+      start = i
+      firstChunk = m[2]!.trim()
+      break
+    }
+  }
+  if (start < 0) return ''
+  const parts: string[] = firstChunk ? [firstChunk] : []
+  for (let i = start + 1; i < lines.length; i++) {
+    const l = lines[i]!
+    if (!l) continue
+    if (isFieldHeaderLine(l)) break
+    const m = l.match(/^([A-Za-z\u4e00-\u9fff /&]{2,40})[:：]/)
+    if (m && FIELD_NAMES.includes(m[1]!.trim().toLowerCase())) break
+    parts.push(l)
+  }
+  return parts.join(' ').trim()
+}
+
+/**
+ * 從 agent 產出文字萃取一句結論：去掉 markdown、純欄位標頭行與報告標題行，
+ * 取第一段有實質內容的文字並截斷。
+ */
+export function firstConclusion(content: string | null | undefined, maxLen = 140): string {
+  if (!content) return ''
+  const lines = cleanLines(content)
+    .map((l) =>
+      l
+        .replace(
+          /^(investment thesis|executive summary|time horizon|summary|conclusion|投資論點|摘要|結論)\s*[:：]\s*/i,
+          '',
+        )
         .trim(),
     )
     .filter((l) => l.length >= 8)
     .filter((l) => !/^(rating|評級)\s*[:：]/i.test(l))
-  const first = lines[0] ?? ''
+    .filter((l) => !isFieldHeaderLine(l))
+  // 標題行（如報告首行）跳過，但若全部都是標題行則保留第一行兜底
+  const substantive = lines.filter((l) => !isTitleLine(l))
+  const first = (substantive.length > 0 ? substantive[0] : lines[0]) ?? ''
   return first.length > maxLen ? `${first.slice(0, maxLen)}…` : first
 }
 
@@ -105,18 +179,34 @@ export function buildAnalysisSummary(
   const rating = (record.recommendation || payload.signal || 'Hold').trim()
   const meta = ratingMeta(rating)
 
-  let thesis = (record.summary ?? '').trim()
-  if (thesis.startsWith('"')) {
+  let rawSummary = (record.summary ?? '').trim()
+  if (rawSummary.startsWith('"')) {
     try {
-      const parsed = JSON.parse(thesis)
-      if (typeof parsed === 'string') thesis = parsed
+      const parsed = JSON.parse(rawSummary)
+      if (typeof parsed === 'string') rawSummary = parsed
     } catch {
       // 非 JSON 字串，原樣使用
     }
   }
-  if (!thesis && typeof payload.decision === 'string') {
-    thesis = firstConclusion(payload.decision, 300)
+  // record.summary 實務上常是 PM 決策原文（含 Rating／Executive Summary／
+  // Investment Thesis 欄位標頭），需萃取欄位內容，不能整段當論點顯示。
+  let thesis =
+    extractSection(rawSummary, ['Investment Thesis', '投資論點']) ||
+    extractSection(rawSummary, ['Executive Summary', '摘要']) ||
+    ''
+  if (!thesis) {
+    // 純文字論點（無欄位結構）才走通用萃取；整段都是標頭時回空字串
+    const plain = firstConclusion(rawSummary, 300)
+    const headerOnly = cleanLines(rawSummary).every((l) => !l || isFieldHeaderLine(l) || isTitleLine(l))
+    thesis = headerOnly ? '' : plain
   }
+  if (!thesis && typeof payload.decision === 'string') {
+    thesis =
+      extractSection(payload.decision, ['Investment Thesis', '投資論點']) ||
+      extractSection(payload.decision, ['Executive Summary', '摘要']) ||
+      firstConclusion(payload.decision, 300)
+  }
+  thesis = thesis.length > 300 ? `${thesis.slice(0, 300)}…` : thesis
 
   const enabled = new Set(payload.enabledAgents?.length ? payload.enabledAgents : [...AGENT_KEYS])
   const agents: AgentConclusion[] = []
