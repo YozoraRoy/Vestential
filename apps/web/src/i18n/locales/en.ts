@@ -119,6 +119,8 @@ export const en: Dict = {
     backtestDesc: 'Enter on the quarterly bias with your own target and stop, then replay 5–15 years of history to see whether the win rate holds up.',
     dcaLabTitle: 'Smart DCA',
     dcaLabDesc: 'Compare standard DCA vs 60MA negative-bias dip buying across any Taiwan ETF with dual-track curves.',
+    dcaCheckTitle: 'DCA Health Check (XIRR)',
+    dcaCheckDesc: 'See the true money-weighted XIRR of your DCA plan, compared with a lump sum, bank deposits and tax/fee drag.',
     portfolioTitle: 'Portfolio P&L',
     portfolioDesc: 'Enter your holdings and cost basis to model P&L, yield and concentration, with an AI read on each position.',
     analyzeTitle: 'AI Stock Analysis',

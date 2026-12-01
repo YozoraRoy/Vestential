@@ -119,6 +119,8 @@ export const zhTW: Dict = {
     backtestDesc: '用季線乖離率進場、自訂停利停損，回測 5～15 年歷史，看策略勝率撐不撐得住。',
     dcaLabTitle: '定期定額加碼',
     dcaLabDesc: '輸入任意台股 ETF，對比純定期定額與季線負乖離逢低加碼的雙軌資產與成本差異。',
+    dcaCheckTitle: '定期定額體檢（XIRR）',
+    dcaCheckDesc: '用真實資金時間加權 XIRR 檢視定期定額的年化報酬，對比單筆投入、定存與交易稅費折損。',
     portfolioTitle: '個人損益',
     portfolioDesc: '輸入持股與成本，試算損益、殖利率與風險集中度，順便取得 AI 持股健檢。',
     analyzeTitle: 'AI 個股分析',

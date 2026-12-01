@@ -36,6 +36,7 @@ const EXDIV_COPY = {
     pageSubtitle: '近期除息即時填息進度條 ＋ 未來 30 天上市與 ETF 預告，附 5 年歷史填息實證統計。',
     copiedBtn: '已複製連結',
     shareBtn: '分享頁面',
+    toRefill: '單檔填息回顧 →',
     loadingMsg: '載入除權息資料中…',
     loadingHint: '彙整 TWSE 預告與 5 年歷史回測數據，請稍候…',
     errPrefix: '讀取失敗：',
@@ -132,6 +133,7 @@ const EXDIV_COPY = {
     pageSubtitle: 'Live ex-dividend price-recovery progress + 30-day upcoming TWSE stock & ETF calendar with 5-year historical fill statistics.',
     copiedBtn: 'Link Copied',
     shareBtn: 'Share Page',
+    toRefill: 'Single-Stock Refill History →',
     loadingMsg: 'Loading ex-dividend data…',
     loadingHint: 'Aggregating TWSE calendar & 5-year backtest stats, please wait…',
     errPrefix: 'Failed to load:',
@@ -228,6 +230,7 @@ const EXDIV_COPY = {
     pageSubtitle: '直近の権利落ちリアルタイム回復バー ＋ 今後30日間の TWSE 上場株・ETF 予定表（5年統計付）。',
     copiedBtn: 'リンクをコピーしました',
     shareBtn: 'ページを共有',
+    toRefill: '銘柄別回復履歴 →',
     loadingMsg: '権利落ちデータを読み込み中…',
     loadingHint: 'TWSE 予定表と5年統計を集計しています。しばらくお待ちください…',
     errPrefix: '読み込み失敗：',
@@ -554,6 +557,13 @@ export default function ExDividendPage() {
             {copy.pageSubtitle}
           </p>
         </div>
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+        <Link
+          href={localizePath(locale, '/dividend-refill')}
+          className="shrink-0 self-start sm:self-auto inline-flex items-center gap-1.5 text-xs px-3.5 py-2 rounded-lg bg-[var(--bg-card)] border border-white/10 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-white/20 transition"
+        >
+          {copy.toRefill}
+        </Link>
         <button
           onClick={share}
           className="shrink-0 self-start sm:self-auto inline-flex items-center gap-1.5 text-xs px-3.5 py-2 rounded-lg bg-[var(--bg-card)] border border-white/10 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-white/20 transition"
@@ -561,6 +571,7 @@ export default function ExDividendPage() {
           <Copy className="w-3.5 h-3.5" />
           {copied ? copy.copiedBtn : copy.shareBtn}
         </button>
+        </div>
       </div>
 
       {loading && (
