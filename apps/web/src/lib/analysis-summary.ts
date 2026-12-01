@@ -77,7 +77,7 @@ function isLabelOnlyLine(line: string): boolean {
 const STRUCT_FIELD_LINE_RE = /^(rating|time horizon|評級|投資期間)\s*[:：]/i
 
 /** 報告開頭的後設資料行：Date: 2026-08-18、As of 2026-08-18、Ticker: …。 */
-const META_LINE_RE = /^(date|ticker|symbol)\s*[:：]/i
+const META_LINE_RE = /^(date|ticker|symbol|日期|時間)\s*[:：]/i
 const AS_OF_LINE_RE = /^as of\s+\d{4}/i
 
 function isMetaLine(line: string): boolean {
@@ -86,7 +86,7 @@ function isMetaLine(line: string): boolean {
 
 /** 數據標籤行：「Current Price: $104.90」——是數據點不是結論。 */
 const DATA_LABEL_LINE_RE =
-  /^(current price|price|close|closing price|open|high|low|volume|market cap|pe ratio|p\/e|52[- ]week|目前股價|收盤價|成交量|股價)\s*[:：]/i
+  /^(current price|price|close|closing price|open|high|low|volume|market cap|pe ratio|p\/e|52[- ]week|目前股價|當前價格|現價|收盤價|成交量|股價)\s*[:：]/i
 
 /** 無冒號的裸欄位名行（如單獨一行的「Executive Summary」）。 */
 function isBareFieldName(line: string): boolean {

@@ -242,3 +242,29 @@ describe('正式站第四輪形狀回歸（PR #259 上線後實測）', () => {
     expect(byKey['Sentiment Analyst']).toBe('Mixed (with a short-term bearish tilt)')
   })
 })
+
+describe('正式站第五輪形狀回歸（00919 中文報告實測）', () => {
+  it('中文數據標籤（當前價格）與後設行（日期）不得當作結論', () => {
+    const s = buildAnalysisSummary(
+      makeRecord({
+        summary: 'Investment Thesis: 高股息殖利率具吸引力，趨勢偏多延續。',
+        full_report_json: JSON.stringify({
+          status: 'completed',
+          jobId: 45,
+          signal: 'Overweight',
+          decision: 'Investment Thesis: 高股息殖利率具吸引力，趨勢偏多延續。',
+          reports: {
+            market: '當前價格： NT$32.52\n過去15日股價上升 6.9%，量能顯著放大，趨勢偏多。',
+            news: '日期： 2026-09-03\n除息旺季將至，高股息 ETF 買盤持續進駐。',
+          },
+          enabledAgents: ['Market Analyst', 'News Analyst'],
+        }),
+      }),
+      null,
+    )
+    expect(s).not.toBeNull()
+    const byKey = Object.fromEntries(s!.agents.map((a) => [a.key, a.conclusion]))
+    expect(byKey['Market Analyst']).toBe('過去15日股價上升 6.9%，量能顯著放大，趨勢偏多。')
+    expect(byKey['News Analyst']).toBe('除息旺季將至，高股息 ETF 買盤持續進駐。')
+  })
+})
