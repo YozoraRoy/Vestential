@@ -15,8 +15,8 @@ import {
 import { computeNhiSupplementFee, DEFAULT_PAY_LAG_DAYS, NHI_SUPPLEMENT_THRESHOLD } from './dividend-calendar'
 import { getTaxable54cRatio } from './etf-dividend-composition'
 
-export const CASHFLOW_TARGET_PRESETS = [20_000, 40_000, 60_000, 80_000, 100_000] as const
-export const DEFAULT_CASHFLOW_TARGET = 40_000
+export const CASHFLOW_TARGET_PRESETS = [3_000, 5_000, 10_000, 20_000, 40_000] as const
+export const DEFAULT_CASHFLOW_TARGET = 3_000
 
 export type CashflowStyleId = 'balanced' | 'tech-growth' | 'low-vol'
 

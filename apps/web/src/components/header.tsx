@@ -62,16 +62,22 @@ const NAV_COPY: Record<Locale, NavEntry[]> = {
       matchPrefixes: ['/portfolio', '/cashflow-plan', '/ex-dividend', '/dividend-refill', '/gift-map'],
     },
     {
-      id: 'agent-arena',
-      label: 'AI 競技場',
-      href: '/agent-arena',
-      matchPrefixes: ['/agent-arena'],
-    },
-    {
       id: 'market-focus',
       label: '市場焦點',
       href: '/market-focus',
       matchPrefixes: ['/market-focus'],
+    },
+    {
+      id: 'gift-map',
+      label: '股東會紀念品',
+      href: '/gift-map',
+      matchPrefixes: ['/gift-map'],
+    },
+    {
+      id: 'ex-dividend-nav',
+      label: '除權息',
+      href: '/ex-dividend',
+      matchPrefixes: ['/ex-dividend'],
     },
   ],
   en: [
@@ -103,16 +109,22 @@ const NAV_COPY: Record<Locale, NavEntry[]> = {
       matchPrefixes: ['/portfolio', '/cashflow-plan', '/ex-dividend', '/dividend-refill', '/gift-map'],
     },
     {
-      id: 'agent-arena',
-      label: 'AI Arena',
-      href: '/agent-arena',
-      matchPrefixes: ['/agent-arena'],
-    },
-    {
       id: 'market-focus',
       label: 'Market Focus',
       href: '/market-focus',
       matchPrefixes: ['/market-focus'],
+    },
+    {
+      id: 'gift-map',
+      label: 'Shareholder Gifts',
+      href: '/gift-map',
+      matchPrefixes: ['/gift-map'],
+    },
+    {
+      id: 'ex-dividend-nav',
+      label: 'Ex-Dividend',
+      href: '/ex-dividend',
+      matchPrefixes: ['/ex-dividend'],
     },
   ],
   ja: [
@@ -144,16 +156,22 @@ const NAV_COPY: Record<Locale, NavEntry[]> = {
       matchPrefixes: ['/portfolio', '/cashflow-plan', '/ex-dividend', '/dividend-refill', '/gift-map'],
     },
     {
-      id: 'agent-arena',
-      label: 'AI アリーナ',
-      href: '/agent-arena',
-      matchPrefixes: ['/agent-arena'],
-    },
-    {
       id: 'market-focus',
       label: '市場フォーカス',
       href: '/market-focus',
       matchPrefixes: ['/market-focus'],
+    },
+    {
+      id: 'gift-map',
+      label: '株主総会記念品',
+      href: '/gift-map',
+      matchPrefixes: ['/gift-map'],
+    },
+    {
+      id: 'ex-dividend-nav',
+      label: '配当落ち',
+      href: '/ex-dividend',
+      matchPrefixes: ['/ex-dividend'],
     },
   ],
 }
