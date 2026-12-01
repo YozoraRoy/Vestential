@@ -1347,6 +1347,27 @@ export interface Dict {
     disclaimerNotAdvice: string
     termsLink: string
   }
+  dividendRecovery: {
+    title: string
+    modeClose: string
+    modeHigh: string
+    scoreLabel: string
+    fillRateLabel: string
+    avgDaysLabel: string
+    medianDaysLabel: string
+    eventsLabel: string
+    filled: string
+    unfilled: string
+    daysUnit: string
+    noData: string
+    loading: string
+    disclaimer: string
+    gradeExcellent: string
+    gradeSteady: string
+    gradeAverage: string
+    gradeWarning: string
+    gradeInsufficient: string
+  }
 }
 
 export type LocaleDict = Record<Locale, Dict>
