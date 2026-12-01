@@ -129,6 +129,7 @@ export interface Dict {
     termsLink: string
     backHome: string
     subscribeTitle: string
+    newsletterRevampNote: string
     subscribeDesc: string
     subscribePlaceholder: string
     subscribeButton: string

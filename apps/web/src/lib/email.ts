@@ -284,7 +284,7 @@ export async function sendMarketFocusConfirmEmail(email: string, token: string):
 
 ${confirmUrl}
 
-完成確認後，最新一期市場焦點總覽更新時，就會自動寄送到您的信箱 ${email}。
+完成確認後，每週一早上就會收到「每週投資儀表板」（本週水位、持股週報與焦點精選），寄送到您的信箱 ${email}。
 退訂與管理，之後信件內也有提供。
 
 —— Vestential 團隊`
@@ -302,7 +302,7 @@ ${confirmUrl}
             <a href="${escapeHtml(confirmUrl)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 30px;border-radius:9999px;box-shadow:0 2px 4px rgba(37,99,235,0.2);">✅ 確認訂閱市場焦點</a>
           </div>
           <div style="font-size:12px;color:#64748b;line-height:1.8;">
-            · 確認後，最新一期市場焦點總覽更新時即自動寄送。<br/>
+            · 確認後，每週一早上寄送「每週投資儀表板」：本週水位、持股週報與焦點精選。<br/>
             · 若按鈕無法點擊，請複製以下連結到瀏覽器開啟：<br/>
             <a href="${escapeHtml(confirmUrl)}" style="color:#2563eb;word-break:break-all;">${escapeHtml(confirmUrl)}</a>
           </div>
@@ -367,28 +367,9 @@ export async function sendMarketFocusSummary(
     buildSummaryHtml(meta.summary, items, meta.generated_at),
   )
 
-  const subscribers = await listActiveMarketFocusSubscribers().catch(() => [])
-  // 併發寄送（一人卡住不拖全家；單封已有 90 秒上限）
-  // 注意：map 回呼內 property narrowing 會失效，先把值 hoist 成 const 再用
-  const summaryText = meta.summary
-  const generatedAt = meta.generated_at
-  const mailTasks = subscribers
-    .map((sub) => {
-      const to = sub.email
-      if (!to || !to.includes('@')) return null
-      return sendMailCore(
-        subject,
-        buildSummaryText(summaryText, items, generatedAt, { email: to, token: sub.token }),
-        buildSummaryHtml(summaryText, items, generatedAt, { email: to, token: sub.token }),
-        to,
-      )
-    })
-    .filter((t): t is Promise<boolean> => t !== null)
-  const results = await Promise.allSettled(mailTasks)
-  const sentTo = results.filter((r) => r.status === 'fulfilled' && r.value).length
-  if (subscribers.length > 0) {
-    console.log(`[Notify] 電子報已寄出 ${sentTo}/${subscribers.length} 位訂閱者`)
-  }
+  // Issue #231：電子報改版為週報——每日摘要不再寄給訂閱者（訂閱者改收週一的
+  // 「每週投資儀表板」，見 lib/weekly-digest.ts）。本函式只保留站主副本，
+  // 供市場焦點管線自我通知；edition／每日一封護欄維持不變。
 
   if (editionKey) {
     await setAgentSetting({
