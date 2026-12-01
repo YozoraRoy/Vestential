@@ -65,6 +65,25 @@ function isFieldHeaderLine(line: string): boolean {
   return FIELD_NAMES.includes(m[1]!.trim().toLowerCase())
 }
 
+/**
+ * 純標籤行（任意欄位名＋冒號、無內容）：如「Overall Sentiment Direction:」。
+ * 報告內文的這類行只是欄位名，內容在下一行，不得當作結論。
+ */
+function isLabelOnlyLine(line: string): boolean {
+  return /^[A-Za-z\u4e00-\u9fff /&]{2,40}[:：]\s*$/.test(line)
+}
+
+/** 結構欄位行（含內容也整行丟棄）：Rating／Time Horizon 不是結論也不是論點。 */
+const STRUCT_FIELD_LINE_RE = /^(rating|time horizon|評級|投資期間)\s*[:：]/i
+
+/** 報告開頭的後設資料行：Date: 2026-08-18、As of 2026-08-18、Ticker: …。 */
+const META_LINE_RE = /^(date|ticker|symbol)\s*[:：]/i
+const AS_OF_LINE_RE = /^as of\s+\d{4}/i
+
+function isMetaLine(line: string): boolean {
+  return META_LINE_RE.test(line) || AS_OF_LINE_RE.test(line)
+}
+
 /** 標題行：如「Technical Analysis Report: 0050.TW」——含報告字樣、無句末標點、長度短。 */
 function isTitleLine(line: string): boolean {
   return (
@@ -125,18 +144,22 @@ export function extractSection(content: string | null | undefined, fieldNames: s
  */
 export function firstConclusion(content: string | null | undefined, maxLen = 140): string {
   if (!content) return ''
+  // 先過濾結構／標籤／後設行（必須在剝欄位前綴之前，否則「Time Horizon:
+  // Medium-term」會被剝成「Medium-term」漏進來），再剝除內容型欄位前綴。
   const lines = cleanLines(content)
+    .filter((l) => l.length >= 8)
+    .filter((l) => !STRUCT_FIELD_LINE_RE.test(l))
+    .filter((l) => !isLabelOnlyLine(l))
+    .filter((l) => !isMetaLine(l))
     .map((l) =>
       l
         .replace(
-          /^(investment thesis|executive summary|time horizon|summary|conclusion|投資論點|摘要|結論)\s*[:：]\s*/i,
+          /^(investment thesis|executive summary|summary|conclusion|投資論點|摘要|結論)\s*[:：]\s*/i,
           '',
         )
         .trim(),
     )
     .filter((l) => l.length >= 8)
-    .filter((l) => !/^(rating|評級)\s*[:：]/i.test(l))
-    .filter((l) => !isFieldHeaderLine(l))
   // 標題行（如報告首行）跳過，但若全部都是標題行則保留第一行兜底
   const substantive = lines.filter((l) => !isTitleLine(l))
   const first = (substantive.length > 0 ? substantive[0] : lines[0]) ?? ''
@@ -197,7 +220,9 @@ export function buildAnalysisSummary(
   if (!thesis) {
     // 純文字論點（無欄位結構）才走通用萃取；整段都是標頭時回空字串
     const plain = firstConclusion(rawSummary, 300)
-    const headerOnly = cleanLines(rawSummary).every((l) => !l || isFieldHeaderLine(l) || isTitleLine(l))
+    const headerOnly = cleanLines(rawSummary).every(
+      (l) => !l || isFieldHeaderLine(l) || isTitleLine(l) || STRUCT_FIELD_LINE_RE.test(l),
+    )
     thesis = headerOnly ? '' : plain
   }
   if (!thesis && typeof payload.decision === 'string') {
