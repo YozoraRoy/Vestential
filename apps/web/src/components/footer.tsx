@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { AtSign } from 'lucide-react'
 import { useI18n } from '@/i18n/LanguageProvider'
+import { LanguageSwitcher } from '@/i18n/LanguageSwitcher'
 import { localizePath } from '@/i18n/paths'
 import type { Dict } from '@/i18n/dictionaries'
 import { SITE_SOCIAL_LINKS, type SiteSocialKey } from '@/lib/site-social'
@@ -42,6 +43,7 @@ export function Footer() {
                 </Link>
               ))}
             </nav>
+            <LanguageSwitcher />
             <nav className="flex items-center gap-4 text-sm text-[var(--text-secondary)]">
               {SITE_SOCIAL_LINKS.map((social) => {
                 const Icon = socialIcons[social.key]

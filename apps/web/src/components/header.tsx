@@ -6,7 +6,6 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '@/i18n/LanguageProvider'
 import { localizePath } from '@/i18n/paths'
-import { LanguageSwitcher } from '@/i18n/LanguageSwitcher'
 import type { Locale } from '@/i18n/config'
 
 export interface HeaderUser {
@@ -355,10 +354,6 @@ export function Header({ initialUser }: { initialUser: HeaderUser | null }) {
               })}
             </nav>
 
-            <div className="hidden md:block">
-              <LanguageSwitcher />
-            </div>
-
             {user ? (
               <div className="relative">
                 <button
@@ -513,9 +508,6 @@ export function Header({ initialUser }: { initialUser: HeaderUser | null }) {
               })}
             </nav>
             <div className="mt-auto shrink-0 border-t border-white/5 p-3 flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <LanguageSwitcher />
-              </div>
               {user ? (
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center gap-2 px-1 py-1 min-w-0">
