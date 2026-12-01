@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, RefreshCw, ShieldAlert, Sparkles } from 'lucide-react'
 import { RISK_DISCLAIMER } from '@/lib/portfolio-risk'
+import { ShareCardButton } from '@/components/share-card-button'
 
 type PortfolioDict = {
   riskLoading: string
@@ -21,6 +22,7 @@ type PortfolioDict = {
   riskCorrelationHigh: string
   riskCorrelationNone: string
   riskCorrelationInsufficient: string
+  riskShareCardTitle: string
   riskScenarioM10: string
   riskScenarioM20: string
   riskScenarioSector: string
@@ -375,6 +377,33 @@ export default function PortfolioRiskPanel({ ui, isLoggedIn, summary, summarySta
           {ui.riskExcluded}：{(data.excluded ?? []).map((x) => x.symbol).join('、')}（{ui.riskExcludedMissingValue}）
         </p>
       )}
+
+      {/* Issue #233：健檢結果分享卡（以台股組為主，無台股組時用第一組；金額可遮蔽） */}
+      {(() => {
+        const g = data.groups.find((x) => x.market === 'tw' && x.includedCount > 0) ?? data.groups.find((x) => x.includedCount > 0)
+        if (!g) return null
+        const topSector = g.sectors[0]
+        return (
+          <ShareCardButton
+            cardTitle={ui.riskShareCardTitle}
+            stats={[
+              {
+                label: g.market === 'tw' ? ui.riskGroupTw : ui.riskGroupUs,
+                value: fmtMoney(g.totalMarketValue, g.market),
+                amount: true,
+              },
+              { label: ui.riskTop1, value: fmtPct(g.top1Pct) },
+              { label: ui.riskTop3, value: fmtPct(g.top3Pct) },
+              ...(topSector
+                ? [{ label: ui.riskSectorTitle, value: `${topSector.sector} ${fmtPct(topSector.weightPct)}` }]
+                : []),
+            ]}
+            pageUrl="https://vestential.com/portfolio"
+            fileName="vestential-portfolio-checkup"
+            shareText={`${ui.riskShareCardTitle}：${ui.riskTop1} ${fmtPct(g.top1Pct)}｜${ui.riskTop3} ${fmtPct(g.top3Pct)}`}
+          />
+        )
+      })()}
 
       {/* AI 風險總結（可選）：共用 quota，失敗降級只顯示數字表 */}
       <div className="bg-[var(--bg-card)] rounded-xl border border-white/5 p-4">

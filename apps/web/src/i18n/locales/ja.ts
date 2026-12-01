@@ -965,6 +965,7 @@ export const ja: Dict = {
     riskStressTitle: 'ストレステスト',
     riskStressFormula: '計算式：損失額 = Σ(ポジション時価 × シナリオ下落率)、損失率 = 損失額 ÷ グループ対象時価（手計算で再現可能）',
     riskCorrelationTitle: '連動性（相関）',
+    riskShareCardTitle: 'ポートフォリオリスク健診',
     riskCorrelationHigh: '高相関ペア（相関 ≥ 0.8、名前は違ってもほぼ連動）',
     riskCorrelationNone: '高相関ペアは見つかりませんでした。保有銘柄は比較的独立して動いています',
     riskCorrelationInsufficient: '共通の履歴データが60営業日未満のため、相関は計算されません',
@@ -1421,5 +1422,15 @@ export const ja: Dict = {
     gradeAverage: '普通',
     gradeWarning: '権利落ち価格未回復の警告',
     gradeInsufficient: 'データ不足',
+  },
+  shareCard: {
+    makeCard: '共有カードを作成',
+    download: 'カードをダウンロード',
+    shareThreads: 'Threadsで共有',
+    hideAmounts: '金額を隠す',
+    showAmounts: '金額を表示',
+    hint: 'カードをダウンロードしました。Threads投稿時に添付してください',
+    disclaimer: 'このカードはVestentialのツールで作成されました。データは研究用であり、投資助言ではありません。',
+    tagline: '忙しい人のための週10分投資ダッシュボード',
   },
 }

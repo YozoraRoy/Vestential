@@ -32,6 +32,7 @@ import {
   Zap,
 } from 'lucide-react'
 import type { BottomRadarDashboardData } from '@/lib/bottom-radar'
+import { ShareCardButton } from '@/components/share-card-button'
 import { useI18n } from '@/i18n/LanguageProvider'
 import { localizePath } from '@/i18n/paths'
 import type { Locale } from '@/i18n/config'
@@ -929,6 +930,33 @@ export default function MarketLevelPage() {
             <div className="text-[11px] text-slate-400 mt-1">{copy.kpiYieldSub}</div>
           </div>
         </div>
+
+        {/* Issue #233：本週水位分享卡 */}
+        <ShareCardButton
+          cardTitle={copy.pageTitle}
+          cardSubtitle={current.statusDescription}
+          stats={[
+            {
+              label: copy.currentSignalBadge,
+              value: copy.statusLabels[current.levelStatus]?.full ?? current.statusLabel,
+            },
+            {
+              label: copy.kpiTaiex,
+              value: current.taiex ? Number(current.taiex).toLocaleString() : '—',
+            },
+            {
+              label: copy.kpiPe,
+              value: current.peRatio ? `${current.peRatio}x（${current.pePercentile ?? '—'}%）` : '—',
+            },
+            {
+              label: copy.compositePercentileTitle,
+              value: current.compositePercentile != null ? `${current.compositePercentile}%` : '—',
+            },
+          ]}
+          pageUrl="https://vestential.com/market-level"
+          fileName="vestential-market-level"
+          shareText={`${copy.pageTitle}：${copy.statusLabels[current.levelStatus]?.full ?? current.statusLabel}｜TAIEX ${current.taiex ? Number(current.taiex).toLocaleString() : '—'}`}
+        />
 
         {/* Issue #127 核心模組：大盤落底訊號雷達 ＆ 抄底 SOP 檢核 */}
         {data.bottomRadar && (

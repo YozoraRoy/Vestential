@@ -15,6 +15,7 @@ import {
 import { Search as SearchIcon, TrendingDown, Target, Repeat, Clock, AlertTriangle, RefreshCw, ChevronDown, ChevronUp, ArrowUpDown, ArrowUp, ArrowDown, HelpCircle, Activity, ListOrdered, X, Zap, SlidersHorizontal, CheckCircle2, Info, Sparkles } from 'lucide-react'
 import { searchStocks, StockCandidateList, type StockCandidate } from '@/components/stock-search'
 import { WorkspaceBackLink } from '@/components/workspace-back-link'
+import { ShareCardButton } from '@/components/share-card-button'
 import { buildBacktestInsight } from '@/lib/backtest-interpret'
 import { displayStockName } from '@/lib/stock-display'
 import { isCoreEtf } from '@stock/cycle-entry'
@@ -914,6 +915,33 @@ export default function BacktestPage() {
               <span>{ui.cycleEntryDiffBanner}</span>
             </div>
           </div>
+
+          {/* Issue #233：回測結果分享卡 */}
+          <ShareCardButton
+            cardTitle={`${symbol.toUpperCase()} ${locale === 'en' ? 'Cycle Backtest' : locale === 'ja' ? 'サイクルバックテスト' : '週期回測結果'}`}
+            cardSubtitle={`${locale === 'en' ? 'Past' : locale === 'ja' ? '過去' : '近'} ${years} ${locale === 'en' ? 'years' : locale === 'ja' ? '年' : '年'} · ${holdingDays} ${locale === 'en' ? 'days held' : locale === 'ja' ? '日保有' : '日持有'} · +${targetPct}% / -${stopPct}%`}
+            stats={[
+              {
+                label: locale === 'en' ? 'Best entry deviation' : locale === 'ja' ? '最適エントリー乖離' : '最佳進場乖離門檻',
+                value: `${result.bestThreshold}%`,
+              },
+              {
+                label: locale === 'en' ? 'Total trades' : locale === 'ja' ? '総取引回数' : '總交易次數',
+                value: String(result.totalTrades),
+              },
+              {
+                label: locale === 'en' ? 'Win rate' : locale === 'ja' ? '勝率' : '勝率',
+                value: result.winRate != null ? `${result.winRate.toFixed(1)}%` : '—',
+              },
+              {
+                label: locale === 'en' ? 'Avg. days to target' : locale === 'ja' ? '平均到達日数' : '平均達標天數',
+                value: result.avgDaysToTarget != null ? result.avgDaysToTarget.toFixed(1) : '—',
+              },
+            ]}
+            pageUrl="https://vestential.com/backtest"
+            fileName={`vestential-backtest-${symbol.toLowerCase()}`}
+            shareText={`${symbol.toUpperCase()} ${locale === 'en' ? 'cycle backtest' : locale === 'ja' ? 'サイクルバックテスト' : '週期回測'}：${locale === 'en' ? 'win rate' : '勝率'} ${result.winRate != null ? `${result.winRate.toFixed(1)}%` : '—'}（${result.totalTrades} ${locale === 'en' ? 'trades' : locale === 'ja' ? '回' : '次'}）`}
+          />
 
           {/* 🌱 新掛牌 ETF 觀察卡（Issue #129） */}
           {result.assetMeta?.isEtf && (result.assetMeta?.isNewAsset || result.totalTrades === 0) && (
