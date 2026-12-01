@@ -9,6 +9,10 @@ on:
       - 'infra/**'
   workflow_dispatch:
 
+concurrency:
+  group: deploy-azure-production
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
