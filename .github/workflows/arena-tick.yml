@@ -1,16 +1,17 @@
 name: Arena tick (AI Agent 競技場分段收官)
+# Issue #235 成本凍結：排程由平日每日 6 次降為每週一一次（保留 workflow_dispatch 手動觸發）
 
 on:
   schedule:
     # 盤前簡報（台灣 09:00）
-    - cron: '0 1 * * 1-5'
+    - cron: '0 1 * * 1'
     # 盤中決策窗 slot0..3（台灣 09:35 / 10:35 / 11:35 / 13:05）
-    - cron: '35 1 * * 1-5'
-    - cron: '35 2 * * 1-5'
-    - cron: '35 3 * * 1-5'
-    - cron: '5 5 * * 1-5'
+    - cron: '35 1 * * 1'
+    - cron: '35 2 * * 1'
+    - cron: '35 3 * * 1'
+    - cron: '5 5 * * 1'
     # 收盤結算（台灣 15:30）
-    - cron: '30 7 * * 1-5'
+    - cron: '30 7 * * 1'
   workflow_dispatch:
     inputs:
       phase:
