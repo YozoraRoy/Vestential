@@ -17,6 +17,7 @@ import { displayStockName, type StockMultilingualName } from '@/lib/stock-displa
 import PortfolioRiskPanel, { type RiskQuotaValue, type RiskSummaryValue } from '@/components/portfolio-risk-panel'
 import PortfolioConcentrationPanel from '@/components/portfolio-concentration-panel'
 import { HealthVerdictBadge, PortfolioHealthPanel } from '@/components/portfolio-health-panel'
+import AlertSettingsCard from '@/components/alert-settings-card'
 import { DividendPaybackCard } from '@/components/dividend-payback-card'
 import { computeRollingAvgDividendsFromEvents } from '@/lib/dividend-payback'
 import type { HoldingHealthResult, PortfolioHealthReport } from '@/lib/portfolio-health'
@@ -1484,6 +1485,9 @@ export default function PortfolioPage() {
           </div>
         )}
       </div>
+
+      {/* #230：Email 提醒設定（未登入不渲染） */}
+      <AlertSettingsCard />
 
       {/* #120：持股總覽 / 股利現金流 分頁切換 */}
       <div className="mb-5 flex items-center gap-2 border-b border-white/10 pb-2">

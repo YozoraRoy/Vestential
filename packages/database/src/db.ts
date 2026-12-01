@@ -537,6 +537,32 @@ CREATE TABLE IF NOT EXISTS market_focus_subscribers (
       );
       CREATE INDEX IF NOT EXISTS idx_market_focus_subscribers_status ON market_focus_subscribers(status);
 
+      CREATE TABLE IF NOT EXISTS alert_subscriptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        email TEXT NOT NULL,
+        alert_type TEXT NOT NULL,
+        threshold_pct REAL,
+        status TEXT NOT NULL DEFAULT 'active',
+        unsubscribe_token TEXT NOT NULL,
+        created_at TEXT DEFAULT (datetime('now','localtime')),
+        updated_at TEXT DEFAULT (datetime('now','localtime'))
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_alert_subscriptions_user_type ON alert_subscriptions(user_id, alert_type);
+      CREATE INDEX IF NOT EXISTS idx_alert_subscriptions_status_type ON alert_subscriptions(status, alert_type);
+
+      CREATE TABLE IF NOT EXISTS alert_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        alert_type TEXT NOT NULL,
+        symbol TEXT,
+        event_key TEXT NOT NULL,
+        email_subject TEXT,
+        sent_at TEXT DEFAULT (datetime('now','localtime'))
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_alert_events_key ON alert_events(event_key);
+      CREATE INDEX IF NOT EXISTS idx_alert_events_user_sent ON alert_events(user_id, sent_at);
+
       CREATE TABLE IF NOT EXISTS cycle_entry_signals (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         edition_date TEXT NOT NULL,
@@ -1416,6 +1442,38 @@ async function getAzurePool(): Promise<sql.ConnectionPool | null> {
           unsubscribed_at DATETIME2
         );
         CREATE INDEX idx_market_focus_subscribers_status ON market_focus_subscribers(status);
+      END
+
+      IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'alert_subscriptions')
+      BEGIN
+        CREATE TABLE alert_subscriptions (
+          id INT IDENTITY(1,1) PRIMARY KEY,
+          user_id INT NOT NULL,
+          email NVARCHAR(255) NOT NULL,
+          alert_type NVARCHAR(20) NOT NULL,
+          threshold_pct FLOAT,
+          status NVARCHAR(20) NOT NULL DEFAULT 'active',
+          unsubscribe_token NVARCHAR(100) NOT NULL,
+          created_at DATETIME2 DEFAULT GETDATE(),
+          updated_at DATETIME2 DEFAULT GETDATE()
+        );
+        CREATE UNIQUE INDEX idx_alert_subscriptions_user_type ON alert_subscriptions(user_id, alert_type);
+        CREATE INDEX idx_alert_subscriptions_status_type ON alert_subscriptions(status, alert_type);
+      END
+
+      IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'alert_events')
+      BEGIN
+        CREATE TABLE alert_events (
+          id INT IDENTITY(1,1) PRIMARY KEY,
+          user_id INT NOT NULL,
+          alert_type NVARCHAR(20) NOT NULL,
+          symbol NVARCHAR(30),
+          event_key NVARCHAR(200) NOT NULL,
+          email_subject NVARCHAR(500),
+          sent_at DATETIME2 DEFAULT GETDATE()
+        );
+        CREATE UNIQUE INDEX idx_alert_events_key ON alert_events(event_key);
+        CREATE INDEX idx_alert_events_user_sent ON alert_events(user_id, sent_at);
       END
 
       IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'cycle_entry_signals')
@@ -8022,6 +8080,187 @@ export async function countMarketFocusSubscribers(): Promise<{ total: number; ac
     unsubscribed: Number(row?.unsubscribed ?? 0),
   }
 }
+
+// ─── Email 提醒訂閱 (alert_subscriptions / alert_events, Issue #230) ────
+
+export type AlertType = 'deviation' | 'ex_dividend' | 'gift' | 'market_level'
+export type AlertSubscriptionStatus = 'active' | 'paused' | 'unsubscribed'
+
+export interface AlertSubscriptionRow {
+  id: number
+  user_id: number
+  email: string
+  alert_type: AlertType
+  threshold_pct: number | null
+  status: AlertSubscriptionStatus
+  unsubscribe_token: string
+  created_at: string
+  updated_at: string
+}
+
+export interface AlertEventRow {
+  id: number
+  user_id: number
+  alert_type: AlertType
+  symbol: string | null
+  event_key: string
+  email_subject: string | null
+  sent_at: string
+}
+
+const ALERT_TYPES: AlertType[] = ['deviation', 'ex_dividend', 'gift', 'market_level']
+
+export function isAlertType(v: unknown): v is AlertType {
+  return typeof v === 'string' && (ALERT_TYPES as string[]).includes(v)
+}
+
+/** 讀取某使用者的全部提醒訂閱（含未啟用者，供設定頁顯示）。 */
+export async function getAlertSubscriptionsByUser(userId: number): Promise<AlertSubscriptionRow[]> {
+  return dbQueryAll<AlertSubscriptionRow>(
+    'SELECT * FROM alert_subscriptions WHERE user_id = @userId ORDER BY alert_type',
+    { userId },
+  )
+}
+
+/** 讀取某使用者單一提醒的訂閱（驗證 token 用）。 */
+export async function getAlertSubscriptionByUserAndType(
+  userId: number,
+  alertType: AlertType,
+): Promise<AlertSubscriptionRow | null> {
+  const row = await dbQueryFirst<AlertSubscriptionRow>(
+    'SELECT * FROM alert_subscriptions WHERE user_id = @userId AND alert_type = @alertType LIMIT 1',
+    { userId, alertType },
+  )
+  return row ?? null
+}
+
+/**
+ * 建立或更新提醒訂閱。enabled=false 時 status 設為 paused（保留 token 與門檻）。
+ * 第一次建立時產生退訂 token；之後沿用同一 token（信件裡的退訂連結長期有效）。
+ */
+export async function upsertAlertSubscription(input: {
+  userId: number
+  email: string
+  alertType: AlertType
+  enabled: boolean
+  thresholdPct?: number | null
+}): Promise<AlertSubscriptionRow> {
+  const email = input.email.trim().toLowerCase().slice(0, 255)
+  const existing = await getAlertSubscriptionByUserAndType(input.userId, input.alertType)
+  const status: AlertSubscriptionStatus = input.enabled ? 'active' : 'paused'
+  const threshold = input.thresholdPct ?? existing?.threshold_pct ?? (input.alertType === 'deviation' ? -10 : null)
+  if (existing) {
+    await dbExecute(
+      `UPDATE alert_subscriptions
+          SET email = @email, status = @status, threshold_pct = @threshold, updated_at = @updatedAt
+        WHERE id = @id`,
+      { id: existing.id, email, status, threshold, updatedAt: nowIso() },
+    )
+  } else {
+    await dbExecute(
+      `INSERT INTO alert_subscriptions (user_id, email, alert_type, threshold_pct, status, unsubscribe_token, created_at, updated_at)
+       VALUES (@userId, @email, @alertType, @threshold, @status, @token, @createdAt, @updatedAt)`,
+      {
+        userId: input.userId,
+        email,
+        alertType: input.alertType,
+        threshold,
+        status,
+        token: newSubscriberToken(),
+        createdAt: nowIso(),
+        updatedAt: nowIso(),
+      },
+    )
+  }
+  const row = await getAlertSubscriptionByUserAndType(input.userId, input.alertType)
+  if (!row) throw new Error('upsertAlertSubscription: row not found')
+  return row
+}
+
+/** 全部啟用中的訂閱（cron 評估用），可依類型篩選。 */
+export async function listActiveAlertSubscriptions(alertType?: AlertType): Promise<AlertSubscriptionRow[]> {
+  if (alertType) {
+    return dbQueryAll<AlertSubscriptionRow>(
+      "SELECT * FROM alert_subscriptions WHERE status = 'active' AND alert_type = @alertType ORDER BY user_id",
+      { alertType },
+    )
+  }
+  return dbQueryAll<AlertSubscriptionRow>(
+    "SELECT * FROM alert_subscriptions WHERE status = 'active' ORDER BY user_id, alert_type",
+    {},
+  )
+}
+
+/** 公開退訂：email + token 驗證後，將該使用者全部提醒設為 unsubscribed。 */
+export async function unsubscribeAlertsByToken(email: string, token: string): Promise<boolean> {
+  const normalized = email.trim().toLowerCase()
+  const rows = await dbQueryAll<AlertSubscriptionRow>(
+    'SELECT * FROM alert_subscriptions WHERE email = @email',
+    { email: normalized },
+  )
+  const matched = rows.filter(r => r.unsubscribe_token === token && r.status !== 'unsubscribed')
+  if (matched.length === 0) return false
+  await dbExecute(
+    `UPDATE alert_subscriptions SET status = 'unsubscribed', updated_at = @updatedAt
+      WHERE email = @email`,
+    { email: normalized, updatedAt: nowIso() },
+  )
+  return true
+}
+
+/** 冪等檢查：此事件是否已寄過。 */
+export async function hasAlertEvent(eventKey: string): Promise<boolean> {
+  const row = await dbQueryFirst<{ id: number }>(
+    'SELECT id FROM alert_events WHERE event_key = @eventKey LIMIT 1',
+    { eventKey },
+  )
+  return !!row
+}
+
+/** 寄送成功後記錄事件（event_key 唯一，重复寫入視為已存在）。 */
+export async function recordAlertEvent(input: {
+  userId: number
+  alertType: AlertType
+  symbol?: string | null
+  eventKey: string
+  emailSubject?: string | null
+}): Promise<void> {
+  try {
+    await dbExecute(
+      `INSERT INTO alert_events (user_id, alert_type, symbol, event_key, email_subject)
+       VALUES (@userId, @alertType, @symbol, @eventKey, @subject)`,
+      {
+        userId: input.userId,
+        alertType: input.alertType,
+        symbol: input.symbol ?? null,
+        eventKey: input.eventKey,
+        subject: input.emailSubject ?? null,
+      },
+    )
+  } catch (e) {
+    if (String(e).includes('UNIQUE') || String(e).includes('duplicate')) return
+    throw e
+  }
+}
+
+/** 最近一筆指定類型的寄送事件（水位跨燈號比對用）。 */
+export async function getLatestAlertEvent(alertType: AlertType): Promise<AlertEventRow | null> {
+  const row = await dbQueryFirst<AlertEventRow>(
+    'SELECT * FROM alert_events WHERE alert_type = @alertType ORDER BY id DESC LIMIT 1',
+    { alertType },
+  )
+  return row ?? null
+}
+
+/** 今日（依 sent_at 日期前綴）已寄送的摘要信數量，供 300 封/日警戒線檢查。 */
+export async function countAlertEventsOnDate(datePrefix: string): Promise<number> {
+  const row = await dbQueryFirst<{ c: number }>(
+    'SELECT COUNT(DISTINCT user_id) AS c FROM alert_events WHERE sent_at LIKE @prefix',
+    { prefix: `${datePrefix}%` },
+  )
+  return Number(row?.c ?? 0)
+}
+
 
 // ─── LLM Usage Logs (逐次呼叫明細) ───────────────────────────────
 
