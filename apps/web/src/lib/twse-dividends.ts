@@ -210,6 +210,127 @@ export async function fetchTwt48uDay(
   return parseTwt48uCsv(text)
 }
 
+// ─── TWT48U OpenAPI 降級備援（Issue #221）────────────────────────────
+// 定位：主來源（動態 CSV）全敗時，**僅限「今日預告抓取」**使用的降級備援，
+// 不是完全等價的第二來源：OpenAPI 只有目前預告窗口的 CDN 靜態快照（實測約 30 筆），
+// 歷史／區間回填（TWT49U）不得使用。壞了要大聲丟錯，不吞掉、不拿不完整資料當成功。
+export const TWT48U_OPENAPI_URL = 'https://openapi.twse.com.tw/v1/exchangeReport/TWT48U_ALL'
+/** OpenAPI 靜態快取最大可接受年齡（Last-Modified 超過即視為不可用）。 */
+export const TWT48U_OPENAPI_MAX_AGE_MS = 72 * 60 * 60 * 1000
+/** 主來源全敗後的 circuit breaker 時間（此期間直接走 fallback，不再卡主來源逾時）。 */
+export const TWT48U_PRIMARY_BREAKER_MS = 10 * 60 * 1000
+
+/**
+ * 解析並驗證 OpenAPI `TWT48U_ALL` JSON（英文 key；`Date` 為民國緊湊 `1151208`，
+ * `CashDividend` 空字串＝待公告→0，與 CSV 解析口徑一致）。
+ * schema 異常（非陣列／空陣列／缺關鍵欄位／全為非法列）一律 throw。
+ */
+export function parseTwt48uOpenApiJson(json: unknown): Twt48uParseResult {
+  if (!Array.isArray(json)) {
+    throw new Error('TWT48U OpenAPI schema invalid: payload is not an array')
+  }
+  if (json.length === 0) {
+    throw new Error('TWT48U OpenAPI schema invalid: empty payload')
+  }
+  const hasShape = json.some(
+    (r) =>
+      r !== null &&
+      typeof r === 'object' &&
+      'Date' in (r as object) &&
+      'Code' in (r as object) &&
+      'CashDividend' in (r as object),
+  )
+  if (!hasShape) {
+    throw new Error('TWT48U OpenAPI schema invalid: missing Date/Code/CashDividend keys')
+  }
+  const rows: TwseDividendInput[] = []
+  let skipped = 0
+  for (const item of json) {
+    const r = (item ?? {}) as Record<string, unknown>
+    const symbol = cleanTwseCode(String(r.Code ?? ''))
+    const exDate = parseRocCompactToIso(String(r.Date ?? ''))
+    if (!symbol || !exDate) {
+      skipped++
+      continue
+    }
+    rows.push({ symbol, ex_date: exDate, cash_dividend: parseCashDividend(String(r.CashDividend ?? '')) ?? 0 })
+  }
+  if (rows.length === 0) {
+    throw new Error('TWT48U OpenAPI schema invalid: no valid rows')
+  }
+  return { rows, skipped }
+}
+
+/**
+ * 抓 OpenAPI TWT48U_ALL：逾時 10 秒；檢查 `Last-Modified` 時效與預告窗口是否涵蓋今日
+ * （最晚除息日 < today → 視為過期快照）。失敗一律 throw。
+ */
+export async function fetchTwt48uOpenApi(today: string, now: number = Date.now()): Promise<Twt48uParseResult> {
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), TWT48U_FETCH_TIMEOUT_MS)
+  try {
+    const res = await fetch(TWT48U_OPENAPI_URL, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', Accept: 'application/json' },
+      signal: ctrl.signal,
+    })
+    if (!res.ok) throw new Error(`TWSE OpenAPI TWT48U_ALL error: ${res.status}`)
+    const lastModified = res.headers.get('last-modified')
+    if (lastModified) {
+      const lm = Date.parse(lastModified)
+      if (Number.isFinite(lm) && now - lm > TWT48U_OPENAPI_MAX_AGE_MS) {
+        throw new Error(`TWT48U OpenAPI snapshot too old (Last-Modified: ${lastModified})`)
+      }
+    }
+    let json: unknown
+    try {
+      json = await res.json()
+    } catch {
+      throw new Error('TWT48U OpenAPI schema invalid: not JSON')
+    }
+    const parsed = parseTwt48uOpenApiJson(json)
+    const latest = parsed.rows.reduce((m, r) => (r.ex_date > m ? r.ex_date : m), '')
+    if (latest < today) {
+      throw new Error(`TWT48U OpenAPI window does not cover today (latest ex_date ${latest} < ${today})`)
+    }
+    return parsed
+  } catch (e) {
+    throw new Error(formatFetchError(e))
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export interface Twt48uSourceDiff {
+  csvCount: number
+  apiCount: number
+  /** CSV 有、OpenAPI 缺（`symbol|ex_date`）。 */
+  missingInApi: string[]
+  /** OpenAPI 有、CSV 缺。 */
+  missingInCsv: string[]
+  /** 兩邊都有但現金股利不同。 */
+  cashMismatch: Array<{ key: string; csv: number; api: number }>
+}
+
+/** 比對動態 CSV 與 OpenAPI 同日資料的筆數與關鍵欄位（測試／日後排程檢查用）。 */
+export function compareTwt48uSources(
+  csvRows: TwseDividendInput[],
+  apiRows: TwseDividendInput[],
+): Twt48uSourceDiff {
+  const key = (r: TwseDividendInput) => `${r.symbol}|${r.ex_date}`
+  const csv = new Map(csvRows.map((r) => [key(r), r]))
+  const api = new Map(apiRows.map((r) => [key(r), r]))
+  const missingInApi = [...csv.keys()].filter((k) => !api.has(k))
+  const missingInCsv = [...api.keys()].filter((k) => !csv.has(k))
+  const cashMismatch: Twt48uSourceDiff['cashMismatch'] = []
+  for (const [k, c] of csv) {
+    const a = api.get(k)
+    if (a && Math.abs(c.cash_dividend - a.cash_dividend) > 1e-6) {
+      cashMismatch.push({ key: k, csv: c.cash_dividend, api: a.cash_dividend })
+    }
+  }
+  return { csvCount: csv.size, apiCount: api.size, missingInApi, missingInCsv, cashMismatch }
+}
+
 // ─── TWT49U 除權除息計算結果表（Issue #90：真歷史區間查詢；#95 解析精確化）──
 // 背景：TWT48U `?date=` 無視日期、永遠只回當期預告 → 以它做歷史回填會無限空轉
 // （同批反覆重抓、cursor 凍結）。歷史改走 TWT49U `startDate/endDate` 區間。
@@ -871,6 +992,8 @@ export interface EnsureDividendsResult {
   skippedParse: number
   /** 'non-trading-day' | 'empty-file' | 錯誤訊息；成功且有檔時為 null。 */
   reason: string | null
+  /** 資料來源：主來源動態 CSV，或 OpenAPI 降級備援（#221；僅 status='updated' 時有值）。 */
+  source?: 'twse-csv' | 'openapi-fallback'
 }
 
 function isRateLimitedLike(e: unknown): boolean {
@@ -891,10 +1014,49 @@ export async function getDividendsCacheInfo(today: string): Promise<{ cacheAsOf:
 }
 
 let lastFailedState: { date: string; until: number; reason: string } | null = null
+let primaryBreakerUntil = 0
 
-/** 僅供單元測試重置 TWT48U 失敗冷卻狀態。 */
+/** 僅供單元測試重置 TWT48U 失敗冷卻與 circuit breaker 狀態。 */
 export function resetTwt48uFailCooldownForTests(): void {
   lastFailedState = null
+  primaryBreakerUntil = 0
+}
+
+/**
+ * 今日預告抓取：主來源（CSV，含重試）→ 全敗才走 OpenAPI fallback。
+ * - breaker 開啟期間直接走 fallback，不再卡主來源逾時；
+ * - 兩邊皆失敗 → throw（訊息含兩邊錯誤；isRateLimited 取自主來源錯誤）。
+ */
+async function fetchTwt48uWithFallback(
+  today: string,
+  options?: { retryDelayMs?: number },
+): Promise<Twt48uParseResult & { source: 'twse-csv' | 'openapi-fallback' }> {
+  let primaryError: unknown
+  if (Date.now() < primaryBreakerUntil) {
+    primaryError = new Error('primary skipped (circuit breaker open)')
+  } else {
+    try {
+      const res = await fetchTwt48uDay(today, options)
+      primaryBreakerUntil = 0
+      return { ...res, source: 'twse-csv' }
+    } catch (e) {
+      primaryError = e
+      primaryBreakerUntil = Date.now() + TWT48U_PRIMARY_BREAKER_MS
+    }
+  }
+  try {
+    const res = await fetchTwt48uOpenApi(today)
+    console.warn(
+      `[TwseDividends] primary TWT48U failed (${formatFetchError(primaryError)}); using OpenAPI fallback (${res.rows.length} rows)`,
+    )
+    return { ...res, source: 'openapi-fallback' }
+  } catch (fallbackError) {
+    const err = new Error(
+      `primary: ${formatFetchError(primaryError)}; fallback: ${formatFetchError(fallbackError)}`,
+    ) as Error & { primary?: unknown }
+    err.primary = primaryError
+    throw err
+  }
 }
 
 export async function ensureTodayDividends(
@@ -918,7 +1080,7 @@ export async function ensureTodayDividends(
     if (lastFailedState && lastFailedState.date === today && Date.now() < lastFailedState.until) {
       return { ...empty, reason: `cooldown: ${lastFailedState.reason}` }
     }
-    const { rows, skipped } = await fetchTwt48uDay(today, options)
+    const { rows, skipped, source } = await fetchTwt48uWithFallback(today, options)
     lastFailedState = null
     let written = 0
     try {
@@ -940,6 +1102,7 @@ export async function ensureTodayDividends(
       written,
       skippedParse: skipped,
       reason: rows.length === 0 ? 'empty-file' : null,
+      source,
     }
   } catch (e: unknown) {
     const message = formatFetchError(e)
@@ -951,9 +1114,10 @@ export async function ensureTodayDividends(
     console.error('[TwseDividends] fetch failed (non-blocking):', message)
     try {
       const { reportServerError } = await import('./server-alert')
+      const rateSource = (e as { primary?: unknown })?.primary ?? e
       void reportServerError({
         route: 'TWT48U dividends fetch',
-        status: isRateLimitedLike(e) ? 429 : 502,
+        status: isRateLimitedLike(rateSource) ? 429 : 502,
         error: `TWT48U fetch failed (${today}): ${message}`,
       })
     } catch {}

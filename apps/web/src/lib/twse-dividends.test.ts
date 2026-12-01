@@ -13,6 +13,9 @@ import {
   writeDividendsMonthPlan,
   ensureYieldHistoryBackfill,
   fetchTwt48uText,
+  fetchTwt48uOpenApi,
+  parseTwt48uOpenApiJson,
+  compareTwt48uSources,
   ensureTodayDividends,
   formatFetchError,
   resetTwt48uFailCooldownForTests,
@@ -44,6 +47,9 @@ vi.mock('@stock/database', () => ({
 vi.mock('./twse-calendar', () => ({
   isTwseTradingDay: () => true,
 }))
+
+const alertMock = vi.hoisted(() => ({ reportServerError: vi.fn() }))
+vi.mock('./server-alert', () => ({ reportServerError: alertMock.reportServerError }))
 
 // Issue #90：歷史回填改走 TWT49U 月粒度（TWT48U 無歷史會空轉）。
 // Issue #95：回填窗 5 年 → 6 年（5 年平均改「去年為止 5 個完整年度」）。
@@ -522,12 +528,135 @@ describe('TWT48U 抓取重試、cause 格式化與失敗冷卻（#220）', () =>
     const first = await ensureTodayDividends('2026-11-30', { retryDelayMs: 0 })
     expect(first.status).toBe('failed')
     expect(first.reason).toContain('UND_ERR_CONNECT_TIMEOUT')
-    expect(fetchSpy).toHaveBeenCalledTimes(3)
+    // 主來源 3 次嘗試＋OpenAPI fallback 1 次
+    expect(fetchSpy).toHaveBeenCalledTimes(4)
 
     const second = await ensureTodayDividends('2026-11-30', { retryDelayMs: 0 })
     expect(second.status).toBe('failed')
     expect(second.reason).toMatch(/^cooldown: /)
-    expect(fetchSpy).toHaveBeenCalledTimes(3)
+    expect(fetchSpy).toHaveBeenCalledTimes(4)
+  })
+})
+
+// ─── #221：OpenAPI TWT48U_ALL 降級備援 ─────────────────────────────
+// fixture 取自 2026-12-01 實際回應（節錄 3 筆）；CSV fixture 為同日動態端點同 3 筆。
+const OPENAPI_FIXTURE = [
+  { Date: '1151208', Code: '00400A', Name: '主動國泰動能高息', Exdividend: '息', StockDividendRatio: '', SubscriptionRatio: '', SubscriptionPricePerShare: '', CashDividend: '', SharesOffered: '', SharesEmpOwner: '', SharesholderOwner: '', StockHoldingRatio: '' },
+  { Date: '1151214', Code: '00401A', Name: '主動摩根台灣鑫收', Exdividend: '息', StockDividendRatio: '', SubscriptionRatio: '', SubscriptionPricePerShare: '', CashDividend: '', SharesOffered: '', SharesEmpOwner: '', SharesholderOwner: '', StockHoldingRatio: '' },
+  { Date: '1151202', Code: '00406A', Name: '主動中信台灣收益', Exdividend: '息', StockDividendRatio: '', SubscriptionRatio: '', SubscriptionPricePerShare: '', CashDividend: '0.138000', SharesOffered: '', SharesEmpOwner: '', SharesholderOwner: '', StockHoldingRatio: '' },
+]
+const CSV_FIXTURE = [
+  '"除權除息預告表"',
+  '"除權除息日期","股票代號","名稱","除權息","無償配股率","現金增資配股率","現金增資認購價","現金股利","詳細資料"',
+  '"115年12月08日",="00400A","主動國泰動能高息","息","0.00000000","0.00000000","0.00000000","待公告實際收益分配金額","除權息資料"',
+  '"115年12月14日",="00401A","主動摩根台灣鑫收","息","0.00000000","0.00000000","0.00000000","待公告實際收益分配金額","除權息資料"',
+  '"115年12月02日",="00406A","主動中信台灣收益","息","0.00000000","0.00000000","0.00000000","0.13800000","除權息資料"',
+].join('\n')
+
+function jsonResponse(body: unknown, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), { status: 200, headers })
+}
+
+describe('TWT48U OpenAPI normalizer／schema 驗證（#221）', () => {
+  it('同日 OpenAPI 與 CSV fixture 解析後無差異（筆數與現金股利一致）', () => {
+    const api = parseTwt48uOpenApiJson(OPENAPI_FIXTURE)
+    const csv = parseTwt48uCsv(CSV_FIXTURE)
+    expect(api.rows).toHaveLength(3)
+    const diff = compareTwt48uSources(csv.rows, api.rows)
+    expect(diff.csvCount).toBe(3)
+    expect(diff.apiCount).toBe(3)
+    expect(diff.missingInApi).toEqual([])
+    expect(diff.missingInCsv).toEqual([])
+    expect(diff.cashMismatch).toEqual([])
+    expect(api.rows.find((r) => r.symbol === '00406A')).toEqual({ symbol: '00406A', ex_date: '2026-12-02', cash_dividend: 0.138 })
+  })
+
+  it('compareTwt48uSources 能抓出缺漏與現金股利差異', () => {
+    const diff = compareTwt48uSources(
+      [{ symbol: '2330', ex_date: '2026-12-10', cash_dividend: 7 }, { symbol: '0050', ex_date: '2026-12-10', cash_dividend: 1 }],
+      [{ symbol: '2330', ex_date: '2026-12-10', cash_dividend: 6 }, { symbol: '2412', ex_date: '2026-12-11', cash_dividend: 2 }],
+    )
+    expect(diff.missingInApi).toEqual(['0050|2026-12-10'])
+    expect(diff.missingInCsv).toEqual(['2412|2026-12-11'])
+    expect(diff.cashMismatch).toEqual([{ key: '2330|2026-12-10', csv: 7, api: 6 }])
+  })
+
+  it('schema 異常一律丟錯：非陣列／空陣列／缺關鍵欄位／全為非法列', () => {
+    expect(() => parseTwt48uOpenApiJson({ data: [] })).toThrow(/not an array/)
+    expect(() => parseTwt48uOpenApiJson([])).toThrow(/empty payload/)
+    expect(() => parseTwt48uOpenApiJson([{ foo: 1 }])).toThrow(/missing Date\/Code\/CashDividend/)
+    expect(() => parseTwt48uOpenApiJson([{ Date: '亂碼', Code: '', CashDividend: '' }])).toThrow(/no valid rows/)
+  })
+
+  it('fetchTwt48uOpenApi：Last-Modified 超過 72 小時丟錯；無該標頭不誤殺', async () => {
+    const old = new Date(Date.now() - 96 * 3600 * 1000).toUTCString()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => jsonResponse(OPENAPI_FIXTURE, { 'Last-Modified': old }))
+    await expect(fetchTwt48uOpenApi('2026-12-01')).rejects.toThrow(/too old/)
+    vi.restoreAllMocks()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => jsonResponse(OPENAPI_FIXTURE))
+    const ok = await fetchTwt48uOpenApi('2026-12-01')
+    expect(ok.rows).toHaveLength(3)
+  })
+
+  it('fetchTwt48uOpenApi：預告窗口未涵蓋今日（最晚除息日 < today）丟錯', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => jsonResponse(OPENAPI_FIXTURE))
+    await expect(fetchTwt48uOpenApi('2027-01-05')).rejects.toThrow(/does not cover today/)
+  })
+})
+
+describe('ensureTodayDividends：OpenAPI fallback／circuit breaker（#221）', () => {
+  beforeEach(() => {
+    resetTwt48uFailCooldownForTests()
+    db.getAgentSetting.mockReset().mockResolvedValue(null)
+    db.setAgentSetting.mockReset().mockResolvedValue(undefined)
+    db.upsertTwseDividends.mockReset().mockResolvedValue(3)
+    alertMock.reportServerError.mockReset()
+  })
+
+  it('主來源全敗 → 走 fallback：source 標記、寫快取與 marker、不寄告警；breaker 開啟後不再打主來源', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('openapi.twse.com.tw')) return jsonResponse(OPENAPI_FIXTURE)
+      throw new Error('fetch failed', { cause: new Error('ECONNRESET') })
+    })
+    const primaryCalls = () => fetchSpy.mock.calls.filter((c) => !String(c[0]).includes('openapi.twse.com.tw')).length
+
+    const first = await ensureTodayDividends('2026-11-30', { retryDelayMs: 0 })
+    expect(first.status).toBe('updated')
+    expect(first.source).toBe('openapi-fallback')
+    expect(first.fetched).toBe(3)
+    expect(db.upsertTwseDividends).toHaveBeenCalledTimes(1)
+    expect(db.setAgentSetting).toHaveBeenCalledTimes(1)
+    expect(alertMock.reportServerError).not.toHaveBeenCalled()
+    expect(primaryCalls()).toBe(3)
+
+    // marker mock 仍為 null → 會再次嘗試；breaker 開啟 → 主來源呼叫數不增加。
+    const second = await ensureTodayDividends('2026-11-30', { retryDelayMs: 0 })
+    expect(second.source).toBe('openapi-fallback')
+    expect(primaryCalls()).toBe(3)
+  })
+
+  it('主來源成功 → source=twse-csv，不碰 OpenAPI', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(CSV_FIXTURE, { status: 200 }))
+    const res = await ensureTodayDividends('2026-11-30', { retryDelayMs: 0 })
+    expect(res.status).toBe('updated')
+    expect(res.source).toBe('twse-csv')
+    expect(fetchSpy.mock.calls.some((c) => String(c[0]).includes('openapi.twse.com.tw'))).toBe(false)
+  })
+
+  it('兩邊皆失敗 → failed、告警含兩邊錯誤、不覆寫既有快取', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).includes('openapi.twse.com.tw')) return new Response('bad', { status: 502 })
+      throw new Error('fetch failed', { cause: new Error('ECONNRESET') })
+    })
+    const res = await ensureTodayDividends('2026-11-30', { retryDelayMs: 0 })
+    expect(res.status).toBe('failed')
+    expect(res.reason).toContain('primary:')
+    expect(res.reason).toContain('fallback:')
+    expect(db.upsertTwseDividends).not.toHaveBeenCalled()
+    expect(db.setAgentSetting).not.toHaveBeenCalled()
+    expect(alertMock.reportServerError).toHaveBeenCalledTimes(1)
+    expect(alertMock.reportServerError.mock.calls[0][0].error).toContain('fallback:')
   })
 })
 
