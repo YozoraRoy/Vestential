@@ -48,9 +48,9 @@ describe('cashflow-plan engine (Issue #153)', () => {
     ],
   })
 
-  it('預設目標為 4 萬且包含 2/4/6/8/10 萬檔位與 3 種風格範本', () => {
-    expect(DEFAULT_CASHFLOW_TARGET).toBe(40_000)
-    expect(CASHFLOW_TARGET_PRESETS).toEqual([20_000, 40_000, 60_000, 80_000, 100_000])
+  it('預設目標為 3,000 元且包含 3千/5千/1萬/2萬/4萬檔位與 3 種風格範本', () => {
+    expect(DEFAULT_CASHFLOW_TARGET).toBe(3_000)
+    expect(CASHFLOW_TARGET_PRESETS).toEqual([3_000, 5_000, 10_000, 20_000, 40_000])
     expect(CASHFLOW_STYLE_TEMPLATES).toHaveLength(3)
   })
 
