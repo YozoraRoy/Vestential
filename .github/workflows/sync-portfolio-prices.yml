@@ -2,9 +2,10 @@ name: Sync portfolio prices (post-close holdings refresh)
 
 on:
   schedule:
-    # 每個台灣交易日（UTC 08:00 = TW 16:00，盤後）同步全持倉現價；
+    # 每個台灣交易日（UTC 08:17 = TW 16:17，盤後）同步全持倉現價；
+    # 刻意錯開整點 :00 以避開 GitHub Actions 排程尖峰延遲。
     # 假日由 API 內 isTwseTradingDay(taipeiTodayStr()) 再擋一次（回 skipped，不算失敗）。
-    - cron: '0 8 * * 1-5'
+    - cron: '17 8 * * 1-5'
   workflow_dispatch:
 
 jobs:

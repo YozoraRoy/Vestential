@@ -12,6 +12,12 @@ import {
   planTwt49uMonth,
   writeDividendsMonthPlan,
   ensureYieldHistoryBackfill,
+  fetchTwt48uText,
+  ensureTodayDividends,
+  formatFetchError,
+  resetTwt48uFailCooldownForTests,
+  TWT48U_FETCH_TIMEOUT_MS,
+  TWT48U_FETCH_MAX_RETRIES,
   T187AP45_FETCH_TIMEOUT_MS,
   YIELD_BACKFILL_YEARS,
   type DividendsMonthPlan,
@@ -33,6 +39,10 @@ vi.mock('@stock/database', () => ({
   getAgentSetting: db.getAgentSetting,
   setAgentSetting: db.setAgentSetting,
   getTwseDividendsByYear: db.getTwseDividendsByYear,
+}))
+
+vi.mock('./twse-calendar', () => ({
+  isTwseTradingDay: () => true,
 }))
 
 // Issue #90：歷史回填改走 TWT49U 月粒度（TWT48U 無歷史會空轉）。
@@ -457,6 +467,67 @@ describe('planTwt49uMonth（#96 資料韌性：官方表瞬斷防護）', () => 
     expect(plan.upserts).toHaveLength(2)
     const row1773 = plan.upserts.find((r) => r.symbol === '1773')
     expect(row1773?.cash_dividend).toBe(3.5)
+  })
+})
+
+describe('TWT48U 抓取重試、cause 格式化與失敗冷卻（#220）', () => {
+  beforeEach(() => {
+    resetTwt48uFailCooldownForTests()
+    db.getAgentSetting.mockReset().mockResolvedValue(null)
+    db.setAgentSetting.mockReset().mockResolvedValue(undefined)
+    db.upsertTwseDividends.mockReset().mockResolvedValue(1)
+  })
+
+  it('TWT48U 單次逾時為 10 秒且最多重試 2 次', () => {
+    expect(TWT48U_FETCH_TIMEOUT_MS).toBe(10000)
+    expect(TWT48U_FETCH_MAX_RETRIES).toBe(2)
+  })
+
+  it('formatFetchError 帶出底層 cause code 與 message', () => {
+    const cause = Object.assign(new Error('Connect Timeout Error'), { code: 'UND_ERR_CONNECT_TIMEOUT' })
+    const err = new Error('fetch failed', { cause })
+    expect(formatFetchError(err)).toBe('fetch failed (UND_ERR_CONNECT_TIMEOUT: Connect Timeout Error)')
+  })
+
+  it('fetchTwt48uText 首次網路失敗後重試成功', async () => {
+    const csv = '"除權除息日期","股票代號","名稱","除權息","現金股利"\n"115年12月01日","2330","台積電","息","5"\n'
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce(new Error('fetch failed', { cause: new Error('ECONNRESET') }))
+      .mockResolvedValueOnce(new Response(csv, { status: 200 }))
+
+    const text = await fetchTwt48uText('20261130', { retryDelayMs: 0 })
+    expect(text).toContain('2330')
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('fetchTwt48uText 連敗 3 次後拋出含 cause 的錯誤', async () => {
+    const cause = Object.assign(new Error('Connect Timeout Error'), { code: 'UND_ERR_CONNECT_TIMEOUT' })
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('fetch failed', { cause }))
+
+    await expect(fetchTwt48uText('20261130', { retryDelayMs: 0 })).rejects.toThrow(
+      'fetch failed (UND_ERR_CONNECT_TIMEOUT: Connect Timeout Error)',
+    )
+    expect(fetchSpy).toHaveBeenCalledTimes(3)
+  })
+
+  it('ensureTodayDividends 失敗後進入 5 分鐘冷卻期，同日再呼叫不重打 fetch', async () => {
+    const cause = Object.assign(new Error('Connect Timeout Error'), { code: 'UND_ERR_CONNECT_TIMEOUT' })
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('fetch failed', { cause }))
+
+    const first = await ensureTodayDividends('2026-11-30', { retryDelayMs: 0 })
+    expect(first.status).toBe('failed')
+    expect(first.reason).toContain('UND_ERR_CONNECT_TIMEOUT')
+    expect(fetchSpy).toHaveBeenCalledTimes(3)
+
+    const second = await ensureTodayDividends('2026-11-30', { retryDelayMs: 0 })
+    expect(second.status).toBe('failed')
+    expect(second.reason).toMatch(/^cooldown: /)
+    expect(fetchSpy).toHaveBeenCalledTimes(3)
   })
 })
 

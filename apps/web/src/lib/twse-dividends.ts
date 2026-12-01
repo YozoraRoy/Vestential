@@ -21,8 +21,12 @@ import type { TwseDividendInput } from '@stock/database'
 
 const TWT48U_URL = 'https://www.twse.com.tw/exchangeReport/TWT48U'
 
-/** TWT48U 單檔抓取超時（TWSE 偶發慢回；逾時視為失敗，走降級＋告警，不擋主流程）。 */
-export const TWT48U_FETCH_TIMEOUT_MS = 20000
+/** TWT48U 單次抓取超時（TWSE 偶發慢回；逾時觸發重試，全敗才走降級＋告警）。 */
+export const TWT48U_FETCH_TIMEOUT_MS = 10000
+/** TWT48U 失敗重試次數（不含首次，共最多 3 次嘗試）。 */
+export const TWT48U_FETCH_MAX_RETRIES = 2
+/** TWT48U 全敗後之記憶體冷卻時間（5 分鐘內同日不再重打 TWSE）。 */
+export const TWT48U_FAIL_COOLDOWN_MS = 5 * 60 * 1000
 
 export interface Twt48uParseResult {
   rows: TwseDividendInput[]
@@ -131,8 +135,21 @@ export function parseTwt48uCsv(text: string): Twt48uParseResult {
   return { rows, skipped }
 }
 
-/** 抓 TWT48U 單日 CSV 全文（big5 優先，失敗退 utf-8；逾時/HTTP 錯誤直接 throw）。 */
-export async function fetchTwt48uText(dateCompact: string): Promise<string> {
+/** 抽取 Error 與其底層 cause（如 undici ConnectTimeoutError / ECONNRESET），方便日誌與告警診斷。 */
+export function formatFetchError(e: unknown): string {
+  if (!(e instanceof Error)) return String(e ?? 'TWT48U fetch failed')
+  const cause = (e as { cause?: unknown }).cause
+  if (!cause) return e.message
+  if (cause instanceof Error) {
+    const code = (cause as { code?: unknown }).code
+    const detail = [typeof code === 'string' ? code : '', cause.message].filter(Boolean).join(': ')
+    return detail && !e.message.includes(detail) ? `${e.message} (${detail})` : e.message
+  }
+  const causeStr = String(cause)
+  return causeStr && !e.message.includes(causeStr) ? `${e.message} (${causeStr})` : e.message
+}
+
+async function fetchTwt48uOnce(dateCompact: string): Promise<string> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), TWT48U_FETCH_TIMEOUT_MS)
   try {
@@ -143,7 +160,11 @@ export async function fetchTwt48uText(dateCompact: string): Promise<string> {
       },
       signal: ctrl.signal,
     })
-    if (!res.ok) throw new Error(`TWSE TWT48U error: ${res.status} (${dateCompact})`)
+    if (!res.ok) {
+      const err = new Error(`TWSE TWT48U error: ${res.status} (${dateCompact})`) as Error & { status?: number }
+      err.status = res.status
+      throw err
+    }
     const buf = Buffer.from(await res.arrayBuffer())
     try {
       return new TextDecoder('big5', { fatal: true }).decode(buf)
@@ -155,9 +176,37 @@ export async function fetchTwt48uText(dateCompact: string): Promise<string> {
   }
 }
 
+/** 抓 TWT48U 單日 CSV 全文（big5 優先，失敗退 utf-8；逾時/網路錯誤最多重試 2 次，失敗帶出 cause）。 */
+export async function fetchTwt48uText(
+  dateCompact: string,
+  options?: { retryDelayMs?: number },
+): Promise<string> {
+  const baseDelay = options?.retryDelayMs ?? 800
+  let lastError: unknown
+  for (let attempt = 0; attempt <= TWT48U_FETCH_MAX_RETRIES; attempt++) {
+    try {
+      return await fetchTwt48uOnce(dateCompact)
+    } catch (e: unknown) {
+      lastError = e
+      const status = (e as { status?: number })?.status
+      // 4xx（非 429）屬永久性請求錯誤，不重試
+      if (typeof status === 'number' && status >= 400 && status < 500 && status !== 429) {
+        break
+      }
+      if (attempt < TWT48U_FETCH_MAX_RETRIES && baseDelay > 0) {
+        await new Promise((resolve) => setTimeout(resolve, baseDelay * (attempt + 1)))
+      }
+    }
+  }
+  throw new Error(formatFetchError(lastError))
+}
+
 /** 抓＋解析 TWT48U 單日（`YYYY-MM-DD`）；解析層永不 throw（無表頭即回空陣列）。 */
-export async function fetchTwt48uDay(dateStr: string): Promise<Twt48uParseResult> {
-  const text = await fetchTwt48uText(dateStr.replace(/-/g, ''))
+export async function fetchTwt48uDay(
+  dateStr: string,
+  options?: { retryDelayMs?: number },
+): Promise<Twt48uParseResult> {
+  const text = await fetchTwt48uText(dateStr.replace(/-/g, ''), options)
   return parseTwt48uCsv(text)
 }
 
@@ -841,7 +890,17 @@ export async function getDividendsCacheInfo(today: string): Promise<{ cacheAsOf:
   return { cacheAsOf, isTradingDay: isTwseTradingDay(today) }
 }
 
-export async function ensureTodayDividends(today: string): Promise<EnsureDividendsResult> {
+let lastFailedState: { date: string; until: number; reason: string } | null = null
+
+/** 僅供單元測試重置 TWT48U 失敗冷卻狀態。 */
+export function resetTwt48uFailCooldownForTests(): void {
+  lastFailedState = null
+}
+
+export async function ensureTodayDividends(
+  today: string,
+  options?: { retryDelayMs?: number },
+): Promise<EnsureDividendsResult> {
   const empty: EnsureDividendsResult = { status: 'failed', fetched: 0, written: 0, skippedParse: 0, reason: null }
   try {
     const { isTwseTradingDay } = await import('./twse-calendar')
@@ -856,7 +915,11 @@ export async function ensureTodayDividends(today: string): Promise<EnsureDividen
     if (marker === today) {
       return { ...empty, status: 'skipped-cached', reason: null }
     }
-    const { rows, skipped } = await fetchTwt48uDay(today)
+    if (lastFailedState && lastFailedState.date === today && Date.now() < lastFailedState.until) {
+      return { ...empty, reason: `cooldown: ${lastFailedState.reason}` }
+    }
+    const { rows, skipped } = await fetchTwt48uDay(today, options)
+    lastFailedState = null
     let written = 0
     try {
       written = await upsertTwseDividends(rows)
@@ -879,7 +942,12 @@ export async function ensureTodayDividends(today: string): Promise<EnsureDividen
       reason: rows.length === 0 ? 'empty-file' : null,
     }
   } catch (e: unknown) {
-    const message = e instanceof Error ? e.message : 'TWT48U fetch failed'
+    const message = formatFetchError(e)
+    lastFailedState = {
+      date: today,
+      until: Date.now() + TWT48U_FAIL_COOLDOWN_MS,
+      reason: message,
+    }
     console.error('[TwseDividends] fetch failed (non-blocking):', message)
     try {
       const { reportServerError } = await import('./server-alert')
