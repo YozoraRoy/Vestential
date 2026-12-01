@@ -965,6 +965,7 @@ export const en: Dict = {
     riskStressTitle: 'Stress test',
     riskStressFormula: 'Formula: loss = Σ(position value × scenario drop); loss % = loss ÷ group included value (hand-reproducible)',
     riskCorrelationTitle: 'Co-movement (Correlation)',
+    riskShareCardTitle: 'Portfolio Risk Checkup',
     riskCorrelationHigh: 'Highly correlated pairs (≥ 0.8 — different names, nearly identical moves)',
     riskCorrelationNone: 'No highly correlated pairs found; holdings move relatively independently',
     riskCorrelationInsufficient: 'Less than 60 shared trading days of history; correlation not computed',
@@ -1421,5 +1422,15 @@ export const en: Dict = {
     gradeAverage: 'Average',
     gradeWarning: 'Below Ex-Price Warning',
     gradeInsufficient: 'Insufficient Data',
+  },
+  shareCard: {
+    makeCard: 'Create share card',
+    download: 'Download card',
+    shareThreads: 'Share to Threads',
+    hideAmounts: 'Hide amounts',
+    showAmounts: 'Show amounts',
+    hint: 'Card downloaded — attach it when posting to Threads',
+    disclaimer: 'Generated with Vestential tools. Data is for research only, not investment advice.',
+    tagline: 'A weekly 10-minute investing dashboard for busy professionals',
   },
 }

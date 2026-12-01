@@ -965,6 +965,7 @@ export const zhTW: Dict = {
     riskStressTitle: '壓力測試',
     riskStressFormula: '公式：虧損金額 = Σ(持倉市值 × 情境跌幅)；虧損％ = 虧損金額 ÷ 該組納入試算市值（可手算重現）',
     riskCorrelationTitle: '漲跌同步度（相關性）',
+    riskShareCardTitle: '持股風險健檢',
     riskCorrelationHigh: '高相關配對（相關性 ≥ 0.8，名稱不同但幾乎同步漲跌）',
     riskCorrelationNone: '未發現高相關配對，持股漲跌步調相對獨立',
     riskCorrelationInsufficient: '共同歷史資料不足 60 個交易日，暫不計算相關性',
@@ -1421,5 +1422,15 @@ export const zhTW: Dict = {
     gradeAverage: '普通',
     gradeWarning: '貼息警示',
     gradeInsufficient: '資料不足',
+  },
+  shareCard: {
+    makeCard: '產生分享圖卡',
+    download: '下載圖卡',
+    shareThreads: '分享到 Threads',
+    hideAmounts: '隱藏金額',
+    showAmounts: '顯示金額',
+    hint: '圖卡已下載，去 Threads 發文時記得附上它',
+    disclaimer: '本圖卡由 Vestential 工具產生，數據僅供研究參考，不構成投資建議。',
+    tagline: '上班族的每週 10 分鐘投資儀表板',
   },
 }

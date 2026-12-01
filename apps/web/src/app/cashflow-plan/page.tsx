@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Coins, Download, Info, Minus, Plus, RotateCcw, Search, ShieldAlert, Sparkles, Trash2 } from 'lucide-react'
 import { WorkspaceBackLink } from '@/components/workspace-back-link'
+import { ShareCardButton } from '@/components/share-card-button'
 import { useI18n } from '@/i18n/LanguageProvider'
 import type { Locale } from '@/i18n/config'
 import { localizePath } from '@/i18n/paths'
@@ -658,6 +659,20 @@ export default function CashflowPlanPage() {
               </div>
             </div>
           </div>
+
+          {/* Issue #233：現金流試算分享卡（金額可遮蔽） */}
+          <ShareCardButton
+            cardTitle={t.pageTitle}
+            stats={[
+              { label: t.kpiMonthlyNet, value: fmtNtd(evaluation.monthlyAvgNet), amount: true },
+              { label: t.kpiCapital, value: fmtNtd(evaluation.totalCapital), amount: true },
+              { label: t.kpiYield, value: `${evaluation.portfolioYieldPct.toFixed(2)}%` },
+              { label: t.kpiNhi, value: fmtNtd(evaluation.annualNhiFee), amount: true },
+            ]}
+            pageUrl="https://vestential.com/cashflow-plan"
+            fileName="vestential-cashflow-plan"
+            shareText={`${t.pageTitle}：${t.kpiMonthlyNet} ${fmtNtd(evaluation.monthlyAvgNet)}｜${t.kpiYield} ${evaluation.portfolioYieldPct.toFixed(2)}%`}
+          />
 
           {/* 12 個月實際領錢分佈長條圖 */}
           <div className="rounded-2xl border border-white/5 bg-[var(--bg-card)] p-5 space-y-4">

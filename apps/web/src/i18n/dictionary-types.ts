@@ -920,6 +920,7 @@ export interface Dict {
     riskStressTitle: string
     riskStressFormula: string
     riskCorrelationTitle: string
+    riskShareCardTitle: string
     riskCorrelationHigh: string
     riskCorrelationNone: string
     riskCorrelationInsufficient: string
@@ -1371,6 +1372,16 @@ export interface Dict {
     gradeAverage: string
     gradeWarning: string
     gradeInsufficient: string
+  }
+  shareCard: {
+    makeCard: string
+    download: string
+    shareThreads: string
+    hideAmounts: string
+    showAmounts: string
+    hint: string
+    disclaimer: string
+    tagline: string
   }
 }
 
