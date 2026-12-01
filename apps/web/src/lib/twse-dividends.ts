@@ -179,11 +179,15 @@ async function fetchTwt48uOnce(dateCompact: string): Promise<string> {
 /** 抓 TWT48U 單日 CSV 全文（big5 優先，失敗退 utf-8；逾時/網路錯誤最多重試 2 次，失敗帶出 cause）。 */
 export async function fetchTwt48uText(
   dateCompact: string,
-  options?: { retryDelayMs?: number },
+  options?: { retryDelayMs?: number; deadlineAt?: number },
 ): Promise<string> {
   const baseDelay = options?.retryDelayMs ?? 800
   let lastError: unknown
   for (let attempt = 0; attempt <= TWT48U_FETCH_MAX_RETRIES; attempt++) {
+    // Issue #240：呼叫端有整體時限時，逾限直接放棄重試（避免慢來源拖垮同步回應）。
+    if (options?.deadlineAt != null && Date.now() > options.deadlineAt) {
+      throw new Error('deadline-exceeded')
+    }
     try {
       return await fetchTwt48uOnce(dateCompact)
     } catch (e: unknown) {
@@ -204,7 +208,7 @@ export async function fetchTwt48uText(
 /** 抓＋解析 TWT48U 單日（`YYYY-MM-DD`）；解析層永不 throw（無表頭即回空陣列）。 */
 export async function fetchTwt48uDay(
   dateStr: string,
-  options?: { retryDelayMs?: number },
+  options?: { retryDelayMs?: number; deadlineAt?: number },
 ): Promise<Twt48uParseResult> {
   const text = await fetchTwt48uText(dateStr.replace(/-/g, ''), options)
   return parseTwt48uCsv(text)
@@ -555,9 +559,9 @@ export function parseT187ap45Rows(input: unknown): OfficialDividendRow[] {
 }
 
 /** 抓官方股利分派表（逾時／HTTP 錯誤／JSON 例外直接 throw，由呼叫端 best-effort 降級）。 */
-export async function fetchT187ap45Table(): Promise<OfficialDividendRow[]> {
+export async function fetchT187ap45Table(options?: { timeoutMs?: number }): Promise<OfficialDividendRow[]> {
   const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), T187AP45_FETCH_TIMEOUT_MS)
+  const timer = setTimeout(() => ctrl.abort(), options?.timeoutMs ?? T187AP45_FETCH_TIMEOUT_MS)
   try {
     const res = await fetch(T187AP45_L_URL, {
       headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', Accept: 'application/json' },
@@ -861,7 +865,15 @@ export interface YieldBackfillDeps {
 
 export async function ensureYieldHistoryBackfill(
   today: string,
-  opts?: { maxMonths?: number; official?: OfficialDividendRow[] | null; deps?: YieldBackfillDeps },
+  opts?: {
+    maxMonths?: number
+    official?: OfficialDividendRow[] | null
+    deps?: YieldBackfillDeps
+    /** Issue #240：官方表抓取逾時上限（同步路徑傳入較短值，避免單次 120 秒拖垮回應）。 */
+    officialTimeoutMs?: number
+    /** Issue #240：整體時限（ms）；逾限停止後續月份，已完成月份照常計入。 */
+    deadlineMs?: number
+  },
 ): Promise<YieldBackfillResult> {
   const maxMonths = opts?.maxMonths ?? YIELD_BACKFILL_MAX_MONTHS_PER_RUN
   const empty: YieldBackfillResult = {
@@ -906,7 +918,11 @@ export async function ensureYieldHistoryBackfill(
 
     // 官方股利分派表（權息精確值）本輪抓一次；失敗降級＝僅套息列（best-effort）。
     const official =
-      opts?.official !== undefined ? opts.official : await fetchT187ap45Table().catch(() => null)
+      opts?.official !== undefined
+        ? opts.official
+        : await fetchT187ap45Table(
+            opts?.officialTimeoutMs != null ? { timeoutMs: opts.officialTimeoutMs } : undefined,
+          ).catch(() => null)
     const planMonth = deps.planMonth ?? ((mo: string) => planTwt49uMonth(mo, official))
 
     // 每輪封頂：只抓最新 maxMonths 個月；單月失敗不中斷（下輪重試該月）。
@@ -916,7 +932,15 @@ export async function ensureYieldHistoryBackfill(
     let officialOverrides = 0
     let okMonths = 0
     let lastError: string | null = null
+    // Issue #240：整體時限檢查（每月開始前）；逾限保留已完成成果、其餘留待下輪。
+    const deadlineAt = opts?.deadlineMs != null ? Date.now() + opts.deadlineMs : null
+    let attempted = 0
     for (const mo of batch) {
+      if (deadlineAt != null && Date.now() > deadlineAt) {
+        lastError = lastError ?? 'deadline-exceeded'
+        break
+      }
+      attempted++
       let plan: DividendsMonthPlan
       let applied: DividendsWriteResult
       try {
@@ -962,7 +986,7 @@ export async function ensureYieldHistoryBackfill(
     }
     return {
       status: nextCursor === 'done' ? 'done' : 'advanced',
-      years, fetchedDays: batch.length, written, deleted, officialOverrides, cursor: nextCursor,
+      years, fetchedDays: attempted, written, deleted, officialOverrides, cursor: nextCursor,
       reason: lastError ? `partial-fail: ${lastError}` : null,
     }
   } catch (e: unknown) {
@@ -1029,7 +1053,7 @@ export function resetTwt48uFailCooldownForTests(): void {
  */
 async function fetchTwt48uWithFallback(
   today: string,
-  options?: { retryDelayMs?: number },
+  options?: { retryDelayMs?: number; deadlineAt?: number },
 ): Promise<Twt48uParseResult & { source: 'twse-csv' | 'openapi-fallback' }> {
   let primaryError: unknown
   if (Date.now() < primaryBreakerUntil) {
@@ -1043,6 +1067,10 @@ async function fetchTwt48uWithFallback(
       primaryError = e
       primaryBreakerUntil = Date.now() + TWT48U_PRIMARY_BREAKER_MS
     }
+  }
+  // Issue #240：主來源已耗盡整體時限時，不再疊加 fallback 抓取。
+  if (options?.deadlineAt != null && Date.now() > options.deadlineAt) {
+    throw new Error(`primary: ${formatFetchError(primaryError)}; fallback: skipped (deadline-exceeded)`)
   }
   try {
     const res = await fetchTwt48uOpenApi(today)
@@ -1061,7 +1089,7 @@ async function fetchTwt48uWithFallback(
 
 export async function ensureTodayDividends(
   today: string,
-  options?: { retryDelayMs?: number },
+  options?: { retryDelayMs?: number; deadlineMs?: number },
 ): Promise<EnsureDividendsResult> {
   const empty: EnsureDividendsResult = { status: 'failed', fetched: 0, written: 0, skippedParse: 0, reason: null }
   try {
@@ -1080,7 +1108,11 @@ export async function ensureTodayDividends(
     if (lastFailedState && lastFailedState.date === today && Date.now() < lastFailedState.until) {
       return { ...empty, reason: `cooldown: ${lastFailedState.reason}` }
     }
-    const { rows, skipped, source } = await fetchTwt48uWithFallback(today, options)
+    const fetchOptions =
+      options?.deadlineMs != null
+        ? { retryDelayMs: options.retryDelayMs, deadlineAt: Date.now() + options.deadlineMs }
+        : options
+    const { rows, skipped, source } = await fetchTwt48uWithFallback(today, fetchOptions)
     lastFailedState = null
     let written = 0
     try {

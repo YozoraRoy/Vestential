@@ -19,7 +19,41 @@ import {
   PORTFOLIO_SYNC_MAX_PER_RUN,
   type SyncableHolding,
 } from '../../../../lib/portfolio'
-import { ensureTodayDividends, ensureYieldHistoryBackfill } from '../../../../lib/twse-dividends'
+import {
+  ensureTodayDividends,
+  ensureYieldHistoryBackfill,
+  type EnsureDividendsResult,
+  type YieldBackfillResult,
+} from '../../../../lib/twse-dividends'
+import { measureStage, withStageDeadline } from '../../../../lib/sync-stage'
+
+/**
+ * Issue #240：各階段時限（ms）。Cloudflare 回應上限約 100 秒，價格同步之後的
+ * best-effort 階段（除息預告／殖利率回填）必須在預算內回應：逾時回降級結果，
+ * 背景工作繼續、成果快取供下輪使用，不再拖垮整體回應觸發 524。
+ */
+const DIVIDENDS_STAGE_DEADLINE_MS = 30_000
+const BACKFILL_STAGE_DEADLINE_MS = 45_000
+const BACKFILL_OFFICIAL_TIMEOUT_MS = 20_000
+const BACKFILL_WORK_DEADLINE_MS = 40_000
+
+const DIVIDENDS_DEADLINE_FALLBACK: EnsureDividendsResult = {
+  status: 'failed',
+  fetched: 0,
+  written: 0,
+  skippedParse: 0,
+  reason: 'deadline-exceeded',
+}
+const BACKFILL_DEADLINE_FALLBACK: YieldBackfillResult = {
+  status: 'failed',
+  years: [],
+  fetchedDays: 0,
+  written: 0,
+  deleted: 0,
+  officialOverrides: 0,
+  cursor: null,
+  reason: 'deadline-exceeded',
+}
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -104,6 +138,7 @@ export async function POST(req: Request) {
         }
         if (page.length < PAGE) break
       }
+      const syncStartedAt = Date.now()
       // #94：同步只同步現價（不再逐檔抓 Yahoo quoteSummary 殖利率參考）。
       const result = await syncPortfolioPrices(targets)
       const failed: FailedItem[] = result.failed.map((f) => ({ ...f }))
@@ -130,10 +165,29 @@ export async function POST(req: Request) {
         console.error(`[PortfolioSync/schedule] Yahoo rate limited: scanned=${targets.length} written=${written} failed=${failed.length}`)
         void reportServerError({ route: 'POST /api/portfolio/sync (schedule)', status: 429, error: `Yahoo rate limited during scheduled sync (scanned ${targets.length})` })
       }
+      const pricesMs = Date.now() - syncStartedAt
       // #35：排程順帶更新當年除息快取（缺檔才抓；best-effort，不擋現價同步主流程）。
       // #44／#95：順帶觸發殖利率歷史回填（6 年窗、月粒度、每輪封頂 6 個月，best-effort）。
-      const dividends = await ensureTodayDividends(today)
-      const yieldBackfill = await ensureYieldHistoryBackfill(today)
+      // Issue #240：兩階段皆設時限＋量測，回應新增 timings（additive，既有欄位不變）。
+      const divStage = await measureStage(() =>
+        withStageDeadline(
+          ensureTodayDividends(today, { deadlineMs: DIVIDENDS_STAGE_DEADLINE_MS }),
+          DIVIDENDS_STAGE_DEADLINE_MS,
+          DIVIDENDS_DEADLINE_FALLBACK,
+          () => console.warn('[PortfolioSync/schedule] dividends stage deadline exceeded'),
+        ),
+      )
+      const backfillStage = await measureStage(() =>
+        withStageDeadline(
+          ensureYieldHistoryBackfill(today, {
+            officialTimeoutMs: BACKFILL_OFFICIAL_TIMEOUT_MS,
+            deadlineMs: BACKFILL_WORK_DEADLINE_MS,
+          }),
+          BACKFILL_STAGE_DEADLINE_MS,
+          BACKFILL_DEADLINE_FALLBACK,
+          () => console.warn('[PortfolioSync/schedule] yield backfill stage deadline exceeded'),
+        ),
+      )
       return NextResponse.json({
         success: true,
         scope: 'schedule',
@@ -142,8 +196,14 @@ export async function POST(req: Request) {
         failed,
         syncedAt: result.syncedAt,
         rateLimited: result.rateLimited,
-        dividends,
-        yieldBackfill,
+        dividends: divStage.value.value,
+        yieldBackfill: backfillStage.value.value,
+        timings: {
+          pricesMs,
+          dividendsMs: divStage.ms,
+          yieldBackfillMs: backfillStage.ms,
+          totalMs: Date.now() - syncStartedAt,
+        },
       })
     }
 
@@ -168,6 +228,7 @@ export async function POST(req: Request) {
 
     const holdings = toHoldings(records)
     const recordById = byId(records)
+    const syncStartedAt = Date.now()
     const result = await syncPortfolioPrices(holdings)
     const failed: FailedItem[] = result.failed.map((f) => ({ ...f }))
     let written = 0
@@ -192,10 +253,30 @@ export async function POST(req: Request) {
       console.error(`[PortfolioSync/${scope}] Yahoo rate limited: scanned=${holdings.length} written=${written} failed=${failed.length}`)
       void reportServerError({ route: 'POST /api/portfolio/sync', status: 429, error: `Yahoo rate limited during manual sync (scanned ${holdings.length})` })
     }
+    const pricesMs = Date.now() - syncStartedAt
     // #35：同步鈕順帶更新當年除息快取（缺檔才抓；best-effort，不擋主流程）。
     // #44／#95：順帶觸發殖利率歷史回填（6 年窗、月粒度、每輪封頂 6 個月，best-effort）。
-    const dividends = await ensureTodayDividends(taipeiTodayStr())
-    const yieldBackfill = await ensureYieldHistoryBackfill(taipeiTodayStr())
+    // Issue #240：同排程分支，兩階段設時限＋量測，回應新增 timings。
+    const today = taipeiTodayStr()
+    const divStage = await measureStage(() =>
+      withStageDeadline(
+        ensureTodayDividends(today, { deadlineMs: DIVIDENDS_STAGE_DEADLINE_MS }),
+        DIVIDENDS_STAGE_DEADLINE_MS,
+        DIVIDENDS_DEADLINE_FALLBACK,
+        () => console.warn(`[PortfolioSync/${scope}] dividends stage deadline exceeded`),
+      ),
+    )
+    const backfillStage = await measureStage(() =>
+      withStageDeadline(
+        ensureYieldHistoryBackfill(today, {
+          officialTimeoutMs: BACKFILL_OFFICIAL_TIMEOUT_MS,
+          deadlineMs: BACKFILL_WORK_DEADLINE_MS,
+        }),
+        BACKFILL_STAGE_DEADLINE_MS,
+        BACKFILL_DEADLINE_FALLBACK,
+        () => console.warn(`[PortfolioSync/${scope}] yield backfill stage deadline exceeded`),
+      ),
+    )
     const res = NextResponse.json({
       success: true,
       scope,
@@ -204,8 +285,14 @@ export async function POST(req: Request) {
       failed,
       syncedAt: result.syncedAt,
       rateLimited: result.rateLimited,
-      dividends,
-      yieldBackfill,
+      dividends: divStage.value.value,
+      yieldBackfill: backfillStage.value.value,
+      timings: {
+        pricesMs,
+        dividendsMs: divStage.ms,
+        yieldBackfillMs: backfillStage.ms,
+        totalMs: Date.now() - syncStartedAt,
+      },
     })
     if (createdGuest && guestUid) await applyGuestCookie(res, guestUid)
     return res
