@@ -15,7 +15,6 @@ import {
   PieChart,
   ShieldCheck,
   Sparkles,
-  Trophy,
   Wallet,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -25,9 +24,6 @@ import { localizePath } from '@/i18n/paths'
 import { buildAlternates } from '@/i18n/metadata'
 import type { Locale } from '@/i18n/config'
 import {
-  getActiveArenaSeason,
-  getArenaLeaderboard,
-  getArenaTrades,
   getCycleEntrySignalsByEdition,
   getLatestCycleEntryMeta,
   getLatestMarketLevel,
@@ -92,6 +88,8 @@ const HOME_COPY: Record<
     heroBadge: string
     heroTitle: string
     heroSubtitle: string
+    heroCtaLevel: string
+    heroCtaPortfolio: string
     rhythmCardTitle: string
     rhythmCardLive: string
     taiexLabel: string
@@ -114,11 +112,7 @@ const HOME_COPY: Record<
     bentoBTag: string
     bentoBTitle: string
     bentoBDesc: string
-    bentoBArenaChampion: string
-    bentoBTotalReturn: string
-    bentoBLatestAction: string
     bentoBCtaAnalyze: string
-    bentoBCtaArena: string
     bentoCTag: string
     bentoCTitle: string
     bentoCDesc: string
@@ -151,9 +145,11 @@ const HOME_COPY: Record<
 > = {
   'zh-TW': {
     heroBadge: '看市場 ➔ 找股票 ➔ 管持股 · 一站式量化工作流',
-    heroTitle: '讓投資決策有依據，不必每天盯盤。',
+    heroTitle: '不必每天盯盤，也能把定期定額做對。',
     heroSubtitle:
-      '從大盤水位判斷、AI 多維度個股研究、策略回測到券商截圖損益管理，為上班族打造可重複驗證的量化投資節奏。',
+      '每週看一次大盤水位、算清楚扣完手續費與稅的真實損益，該加碼或該停看時，我們用 Email 通知你。你只需要每週 10 分鐘。',
+    heroCtaLevel: '先看本週水位 →',
+    heroCtaPortfolio: '上傳截圖，算我的真實損益',
     rhythmCardTitle: '今日市場節奏 Market Rhythm',
     rhythmCardLive: 'TWSE 實盤同步',
     taiexLabel: '台股加權指數 / 估值分位',
@@ -181,20 +177,16 @@ const HOME_COPY: Record<
     bentoAPreviewRadarNote: 'ETF 穿透雷達 + 買賣結算',
     bentoACta: '立即體驗截圖記帳 →',
     bentoBTag: '【找標的】多智能體協作',
-    bentoBTitle: '12 AI 智能體分析 × AI 投資競技場',
-    bentoBDesc: '結合基本面、籌碼面與新聞面的 12 角色辯論報告；同場加映 AI Agent 各持 50 萬模擬實盤競賽。',
-    bentoBArenaChampion: '目前競技場 #1 領先智能體',
-    bentoBTotalReturn: '賽季總報酬',
-    bentoBLatestAction: '最新實盤動作',
+    bentoBTitle: '12 AI 智能體個股分析',
+    bentoBDesc: '結合基本面、籌碼面與新聞面的 12 角色辯論報告，幫你補齊資訊落差，做出有依據的決定。',
     bentoBCtaAnalyze: '啟動 AI 個股分析',
-    bentoBCtaArena: '觀戰 AI 競技場 →',
     bentoCTag: '【算現金流】存股族必備',
     bentoCTitle: '小資存股與零股工具箱',
     bentoCDesc: '專為定期定額與領息族打造的 4 大高頻輔助情報：',
     toolOddLot: '零股盤中即時情報',
     toolOddLotSub: '熱門零股排行與價差監控',
     toolCashflow: '股利現金流試算',
-    toolCashflowSub: '月領 2~10 萬配置與 54C 健保',
+    toolCashflowSub: '從月領 3,000 起的配置與 54C 健保',
     toolExDiv: '🔥 除權息填息追蹤',
     toolExDivSub: '歷年填息天數與最後買進提醒',
     toolGift: '🎁 股東會紀念品地圖',
@@ -222,6 +214,8 @@ const HOME_COPY: Record<
     heroTitle: 'Evidence-Based Investing Without Watching the Tape All Day.',
     heroSubtitle:
       'From market valuation gauges, 12-agent AI stock research, and strategy backtesting to broker screenshot P&L tracking—built for busy professionals.',
+    heroCtaLevel: 'Check This Week\'s Level →',
+    heroCtaPortfolio: 'Upload a Screenshot, See My Real P&L',
     rhythmCardTitle: "Today's Market Rhythm",
     rhythmCardLive: 'TWSE Synced',
     taiexLabel: 'TAIEX Index / Valuation Percentile',
@@ -249,13 +243,9 @@ const HOME_COPY: Record<
     bentoAPreviewRadarNote: 'ETF Look-Through + Trade Ledger',
     bentoACta: 'Try Screenshot P&L Now →',
     bentoBTag: '[Find Stocks] Multi-Agent AI',
-    bentoBTitle: '12-Agent AI Analysis × AI Trading Arena',
-    bentoBDesc: 'Fundamental, chip & news multi-agent reports—plus live paper-trading competition where each AI Agent manages NT$500k.',
-    bentoBArenaChampion: 'Current #1 Arena Leader',
-    bentoBTotalReturn: 'Season Return',
-    bentoBLatestAction: 'Latest Trade',
+    bentoBTitle: '12-Agent AI Stock Analysis',
+    bentoBDesc: 'Fundamental, chip & news multi-agent debate reports that close your information gap.',
     bentoBCtaAnalyze: 'Launch AI Analysis',
-    bentoBCtaArena: 'Watch AI Arena →',
     bentoCTag: '[Cashflow] Dividend & Odd-Lot',
     bentoCTitle: 'Dividend & Odd-Lot Toolbox',
     bentoCDesc: 'Four essential utilities for income & DCA investors:',
@@ -290,6 +280,8 @@ const HOME_COPY: Record<
     heroTitle: '毎日板に張り付かず、根拠ある投資判断を。',
     heroSubtitle:
       '市場水準の判定、12 AI エージェントによる銘柄分析、戦略バックテストから証券スクショ損益管理まで、再現性のある投資リズムを構築。',
+    heroCtaLevel: '今週の水準を見る →',
+    heroCtaPortfolio: 'スクショをアップして実質損益を見る',
     rhythmCardTitle: '本日の市場リズム Market Rhythm',
     rhythmCardLive: 'TWSE データ同期',
     taiexLabel: '台湾加権指数 / バリュエーション分位',
@@ -318,12 +310,8 @@ const HOME_COPY: Record<
     bentoACta: 'スクショ損益管理を試す →',
     bentoBTag: '【銘柄発掘】マルチAI',
     bentoBTitle: '12 AI エージェント分析 × AI 投資アリーナ',
-    bentoBDesc: 'ファンダ・需給・ニュースの多角的分析と、各AIが50万台湾ドルを運用するリアルタイム模擬運用バトル。',
-    bentoBArenaChampion: '現在アリーナ第1位 AI',
-    bentoBTotalReturn: '通算リターン',
-    bentoBLatestAction: '最新アクション',
+    bentoBDesc: 'ファンダ・需給・ニュースの多角的分析で、根拠ある判断をサポート。',
     bentoBCtaAnalyze: 'AI 銘柄分析へ',
-    bentoBCtaArena: 'AI アリーナを観戦 →',
     bentoCTag: '【配当・少額投資】ツール箱',
     bentoCTitle: '配当キャッシュフロー＆単元未満株ツール',
     bentoCDesc: '積立・高配当投資家向けの4つの実用ツール：',
@@ -363,23 +351,17 @@ export default async function Home() {
   const t = HOME_COPY[locale] ?? HOME_COPY['zh-TW']
 
   // 並行讀取首頁第 2、3、4 層所需的真實動態數據（含安全 fallback）
-  const [rawFocus, latestMarketLevel, cycleMeta, activeSeason] = await Promise.all([
+  const [rawFocus, latestMarketLevel, cycleMeta] = await Promise.all([
     getMarketFocus(15).catch(() => [] as MarketFocusItem[]),
     getLatestMarketLevel().catch(() => null),
     getLatestCycleEntryMeta().catch(() => null),
-    getActiveArenaSeason().catch(() => null),
   ])
 
   const focusList = selectTopMarketFocus(rawFocus, 3)
 
-  const [cycleSignals, arenaLeaderboard] = await Promise.all([
-    cycleMeta?.editionDate
-      ? getCycleEntrySignalsByEdition(cycleMeta.editionDate).catch(() => [])
-      : Promise.resolve([]),
-    activeSeason?.id
-      ? getArenaLeaderboard(activeSeason.id, 'season').catch(() => [])
-      : Promise.resolve([]),
-  ])
+  const cycleSignals = cycleMeta?.editionDate
+    ? await getCycleEntrySignalsByEdition(cycleMeta.editionDate).catch(() => [])
+    : []
 
   const topCyclePicks = cycleSignals.slice(0, 3).map((s) => ({
     symbol: s.symbol,
@@ -387,12 +369,6 @@ export default async function Home() {
     score: s.score,
     price: s.price,
   }))
-
-  const championAgent = arenaLeaderboard[0] ?? null
-  const championTrades = championAgent
-    ? await getArenaTrades(championAgent.agent_id, 1).catch(() => [])
-    : []
-  const latestChampionTrade = championTrades[0] ?? null
 
   const levelStatusKey = latestMarketLevel?.level_status ?? 'high'
   const statusInfo = t.statusMap[levelStatusKey] ?? t.statusMap.high!
@@ -463,6 +439,22 @@ export default async function Home() {
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed max-w-2xl">
             {t.heroSubtitle}
           </p>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Link
+              href={localizePath(locale, '/market-level')}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow hover:opacity-90 transition"
+            >
+              <Gauge className="w-4 h-4" />
+              <span>{t.heroCtaLevel}</span>
+            </Link>
+            <Link
+              href={localizePath(locale, '/portfolio')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)]/50 bg-[var(--accent)]/10 px-4 py-2.5 text-sm font-bold text-[var(--accent)] hover:bg-[var(--accent)]/20 transition"
+            >
+              <span>{t.heroCtaPortfolio}</span>
+            </Link>
+          </div>
 
           <div className="pt-1">
             <HomeHeroSearch locale={locale} isLoggedIn={isLoggedIn} />
@@ -668,37 +660,6 @@ export default async function Home() {
 
                 <h3 className="text-lg font-bold text-[var(--text-primary)]">{t.bentoBTitle}</h3>
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{t.bentoBDesc}</p>
-
-                {/* 競技場 #1 Agent 即時動態戰績 */}
-                <div className="rounded-xl border border-white/10 bg-black/25 p-3 text-xs space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1 font-semibold text-amber-300">
-                      <Trophy className="w-3.5 h-3.5" />
-                      {t.bentoBArenaChampion}：
-                      <strong className="text-[var(--text-primary)]">
-                        {championAgent?.agent_name ?? 'ValueBot #1'}
-                      </strong>
-                    </span>
-                    <span
-                      className={`font-mono font-bold ${
-                        (championAgent?.return_pct ?? 12.4) >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                      }`}
-                    >
-                      {t.bentoBTotalReturn}{' '}
-                      {(championAgent?.return_pct ?? 12.4) >= 0 ? '+' : ''}
-                      {(championAgent?.return_pct ?? 12.4).toFixed(2)}%
-                    </span>
-                  </div>
-                  {latestChampionTrade && latestChampionTrade.symbol ? (
-                    <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                      {t.bentoBLatestAction}：{latestChampionTrade.round_date}{' '}
-                      <span className="text-[var(--text-primary)] font-medium">
-                        {latestChampionTrade.action.toUpperCase()} {latestChampionTrade.symbol}{' '}
-                        {latestChampionTrade.symbol_name ?? ''}
-                      </span>
-                    </div>
-                  ) : null}
-                </div>
               </div>
 
               <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -707,12 +668,6 @@ export default async function Home() {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)]/20 hover:bg-[var(--accent)]/30 border border-[var(--accent)]/40 text-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold transition"
                 >
                   <span>{t.bentoBCtaAnalyze}</span>
-                </Link>
-                <Link
-                  href={localizePath(locale, '/agent-arena')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-violet-300 hover:underline"
-                >
-                  <span>{t.bentoBCtaArena}</span>
                 </Link>
               </div>
             </div>
