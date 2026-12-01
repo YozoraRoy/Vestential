@@ -53,6 +53,7 @@ const GIFT_COPY: Record<
     collapseMops: string
     expandMops: string
     viewOddLot: string
+    giftDetail: string
     sourceUrl: string
     disclaimerTitle: string
   }
@@ -97,6 +98,7 @@ const GIFT_COPY: Record<
     collapseMops: '▼ 收合公告說明',
     expandMops: '▶ 查看 MOPS 官方公告原文',
     viewOddLot: '查看盤後零股行情',
+    giftDetail: '紀念品詳情',
     sourceUrl: '來源公告',
     disclaimerTitle: '合規警語與免責聲明',
   },
@@ -140,6 +142,7 @@ const GIFT_COPY: Record<
     collapseMops: '▼ Hide MOPS Notice',
     expandMops: '▶ View Official MOPS Text',
     viewOddLot: 'Check Odd-Lot Quotes',
+    giftDetail: 'Gift Details',
     sourceUrl: 'Source',
     disclaimerTitle: 'Compliance & Disclaimer',
   },
@@ -183,6 +186,7 @@ const GIFT_COPY: Record<
     collapseMops: '▼ 公表原文を閉じる',
     expandMops: '▶ MOPS 公式原文を見る',
     viewOddLot: '単元未満株の相場を見る',
+    giftDetail: '記念品の詳細',
     sourceUrl: '公式ソース',
     disclaimerTitle: '免責事項',
   },
@@ -543,13 +547,22 @@ export default function GiftMapPage() {
 
                   {/* 底部行動按鈕 */}
                   <div className="pt-3 mt-3 border-t border-zinc-800/70 flex items-center justify-between">
-                    <Link
-                      href={localizePath(locale, `/odd-lot?symbol=${item.stockId}`)}
-                      className="text-xs text-emerald-400 hover:text-emerald-300 transition font-medium flex items-center gap-1"
-                    >
-                      <span>{t.viewOddLot}</span>
-                      <span>→</span>
-                    </Link>
+                    <div className="flex items-center gap-3">
+                      <Link
+                        href={localizePath(locale, `/odd-lot?symbol=${item.stockId}`)}
+                        className="text-xs text-emerald-400 hover:text-emerald-300 transition font-medium flex items-center gap-1"
+                      >
+                        <span>{t.viewOddLot}</span>
+                        <span>→</span>
+                      </Link>
+                      <Link
+                        href={localizePath(locale, `/gift-map/${item.stockId}`)}
+                        className="text-xs text-zinc-300 hover:text-zinc-100 transition font-medium flex items-center gap-1"
+                      >
+                        <span>{t.giftDetail}</span>
+                        <span>→</span>
+                      </Link>
+                    </div>
 
                     {item.mopsSourceUrl && (
                       <a
