@@ -6,8 +6,9 @@ const BASE_URL = 'https://vestential.com'
 // /agent-arena 凍結不推廣、/login 無 SEO 價值，一併移除；/dca-check 為定期定額單一入口。
 const publicPaths = ['', '/about', '/privacy', '/terms', '/odd-lot', '/backtest', '/portfolio', '/portfolio/us', '/analyze', '/market-focus', '/cycle-entry', '/workspace', '/market-level', '/ex-dividend', '/dividend-refill', '/gift-map', '/cashflow-plan', '/dca-check']
 
-// 每小時重新產生，避免靜態快取長期回舊版（2026-12-01 正式站事故：lastmod 停在 11/9）
-export const revalidate = 3600
+// 強制每次請求動態產生：正式站的 Next 靜態快取跨部署不刷新，revalidate 不足
+// （2026-12-01 事故：程式碼已更新兩版，sitemap.xml 仍回 11/9 的舊清單）
+export const dynamic = 'force-dynamic'
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return publicPaths.map((path) => ({
