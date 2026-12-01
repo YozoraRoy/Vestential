@@ -193,6 +193,32 @@ export default async function StockPage({ params }: { params: Promise<{ symbol: 
           </section>
         )}
 
+        {data.analysisSummary && (
+          <section className={card}>
+            <h2 className={h2}>AI 分析摘要（12 位 AI）</h2>
+            <p className={sub}>
+              總評：<strong>{data.analysisSummary.ratingLabel}（{data.analysisSummary.rating}）</strong>
+              {data.analysisSummary.updatedAt && <>，最近更新 {String(data.analysisSummary.updatedAt).slice(0, 10)}</>}
+              。
+            </p>
+            {data.analysisSummary.thesis && (
+              <p className={`${sub} mt-2`}>{data.analysisSummary.thesis.slice(0, 220)}{data.analysisSummary.thesis.length > 220 ? '…' : ''}</p>
+            )}
+            {data.analysisSummary.agents.length > 0 && (
+              <ul className="mt-3 space-y-1.5 text-sm text-[var(--text-secondary)] leading-relaxed">
+                {data.analysisSummary.agents.slice(0, 6).map((a) => (
+                  <li key={a.key}>
+                    <span className="text-[var(--text-primary)] font-medium">{a.key}</span>：{a.conclusion}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="mt-3 text-sm">
+              <Link className="text-[var(--accent)] font-medium" href={`/analyze?symbol=${symbol}`}>看完整分析與全部 AI 結論 →</Link>
+            </p>
+          </section>
+        )}
+
         <section className={card}>
           <h2 className={h2}>AI 分析與工具</h2>
           <p className="flex flex-wrap gap-4 text-sm">

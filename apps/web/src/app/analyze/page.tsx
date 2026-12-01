@@ -65,6 +65,17 @@ function AnalyzeContent() {
   const [liveReports, setLiveReports] = useState<Record<string, { agent: string; content: string }>>({})
   const [jobId, setJobId] = useState<number | null>(null)
   const [partialError, setPartialError] = useState<{ agent: string; error: string } | null>(null)
+  // Issue #232：未登入預覽摘要（總評／論點／12 AI 結論列），全文需登入解鎖。
+  const [guestSummary, setGuestSummary] = useState<{
+    ticker: string
+    rating: string
+    ratingLevel: number
+    ratingLabel: string
+    thesis: string
+    updatedAt: string | null
+    agents: { key: string; conclusion: string }[]
+  } | null>(null)
+  const guestSummaryLoadedRef = useRef<string | null>(null)
 
   const timerRef = useRef<NodeJS.Timeout | null>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -139,13 +150,8 @@ function AnalyzeContent() {
         if (querySymbol) {
           const recent = findLatestRecentRecordForSymbol<AnalysisRecord>(data.records, querySymbol)
           setRecentCachedRecord(recent)
-          if (recent) {
-            try {
-              const parsed = JSON.parse(recent.full_report_json)
-              setAnalysis(parsed)
-              setSelectedRecordId(recent.id)
-            } catch (_) {}
-          }
+          // Issue #232：全文自動載入改由登入狀態確認後的 effect 處理
+          // （登入→全文；未登入→只載入公開摘要），不在此處直接 setAnalysis。
         } else {
           setRecentCachedRecord(null)
         }
@@ -162,6 +168,41 @@ function AnalyzeContent() {
   useEffect(() => {
     fetchHistory(symbolParam)
   }, [fetchHistory, symbolParam])
+
+  // Issue #232：未登入摘要（只讀伺服器端已儲存分析組裝，不觸發 LLM）。
+  const fetchGuestSummary = useCallback(async (targetSymbol: string) => {
+    const clean = (targetSymbol || '').trim().toUpperCase()
+    if (!clean) return
+    try {
+      const res = await fetch(`/api/analyze/summary?symbol=${encodeURIComponent(clean)}`)
+      const data = await res.json()
+      if (data.success && data.summary) {
+        setGuestSummary(data.summary)
+      } else {
+        setGuestSummary(null)
+      }
+    } catch {
+      setGuestSummary(null)
+    }
+  }, [])
+
+  // 登入狀態與歷史紀錄都就緒後：登入→自動載入全文；未登入→載入公開摘要。
+  useEffect(() => {
+    if (authChecking || !symbolParam || !recentCachedRecord) return
+    if (historyLoadedForSymbol !== symbolParam) return
+    const key = `${symbolParam}:${recentCachedRecord.id}:${isLoggedIn ? 'full' : 'summary'}`
+    if (guestSummaryLoadedRef.current === key) return
+    guestSummaryLoadedRef.current = key
+    if (isLoggedIn) {
+      try {
+        const parsed = JSON.parse(recentCachedRecord.full_report_json)
+        setAnalysis(parsed)
+        setSelectedRecordId(recentCachedRecord.id)
+      } catch (_) {}
+    } else {
+      void fetchGuestSummary(symbolParam)
+    }
+  }, [authChecking, symbolParam, recentCachedRecord, historyLoadedForSymbol, isLoggedIn, fetchGuestSummary])
 
   // 舊深連結防禦：?symbol=AAPL 等非台股格式顯示同款台股格式錯誤，不自動分析。
   useEffect(() => {
@@ -476,6 +517,14 @@ function AnalyzeContent() {
 
   // 點擊歷史紀錄載入該報告並切回分析檢視頁籤
   const handleSelectHistoryRecord = (record: AnalysisRecord) => {
+    // Issue #232：未登入點歷史紀錄只看公開摘要，全文登入後解鎖。
+    if (!isLoggedIn) {
+      guestSummaryLoadedRef.current = `${record.ticker}:${record.id}:summary`
+      void fetchGuestSummary(record.ticker)
+      setActiveTab('analyze')
+      window.scrollTo({ top: 180, behavior: 'smooth' })
+      return
+    }
     try {
       const parsedReport = JSON.parse(record.full_report_json)
       setAnalysis({ ...parsedReport, ticker: parsedReport.ticker || record.ticker })
@@ -569,10 +618,10 @@ function AnalyzeContent() {
               </div>
               <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
                 {language === 'en'
-                  ? 'Sign in to run new multi-agent analyses (daily free quota included). You can still browse published historical reports below.'
+                  ? 'Sign in to run new multi-agent analyses (daily free quota included). Below you can preview the latest published analysis summary for free.'
                   : language === 'ja'
-                    ? 'ログインすると毎日の無料枠で新規 AI 分析を実行できます。下の公開済み過去レポートはログイン不要で閲覧できます。'
-                    : '登入即可享有每日免費 AI 分析額度並立即啟動分析；下方既有的公開歷史分析報告仍可免費瀏覽預覽。'}
+                    ? 'ログインすると毎日の無料枠で新規 AI 分析を実行できます。下では最新の公開分析サマリーを無料でプレビューできます。'
+                    : '登入即可享有每日免費 AI 分析額度並立即啟動分析；下方可免費預覽最新一筆公開分析摘要，完整報告登入後解鎖。'}
               </p>
             </div>
           </div>
@@ -650,14 +699,28 @@ function AnalyzeContent() {
         <>
           <SearchBar onSearch={handleAnalyze} loading={loading} initialSymbol={symbolParam} />
 
+          <p className="mt-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+            {language === 'en'
+              ? 'Free quota: guests can preview the latest analysis summary for free (no quota used, served from cache). Signed-in users get 1 free full analysis per day (admins: 3). Summaries come from the most recent completed analysis and are not generated on demand.'
+              : language === 'ja'
+                ? '無料枠について：ゲストは最新の分析サマリーを無料でプレビューできます（枠の消費なし・キャッシュ表示）。ログインすると毎日1回まで全文分析が無料です（管理者は3回）。サマリーは直近の完了済み分析から作成され、その場では生成されません。'
+                : '免費額度規則：未登入可免費預覽最新分析摘要（不耗額度、由快取提供）；登入後每日免費 1 次完整分析（管理員 3 次）。摘要取自最近一次已完成的分析，不即時生成。'}
+          </p>
+
           {symbolParam && recentCachedRecord && !loading && (
             <div className="mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-300">
               <span>
-                {language === 'en'
-                  ? `Loaded recent analysis for ${recentCachedRecord.ticker} (within 7 days).`
-                  : language === 'ja'
-                    ? `${recentCachedRecord.ticker} の7日以内の最新分析を表示しています。`
-                    : `已自動載入 ${recentCachedRecord.ticker} 7 天內的最新分析報告（${recentCachedRecord.created_at}）；若需最新盤勢可點擊上方「開始分析」重跑。`}
+                {!isLoggedIn
+                  ? language === 'en'
+                    ? `Showing the latest public analysis summary for ${recentCachedRecord.ticker} (${recentCachedRecord.created_at}). Sign in to unlock the full report.`
+                    : language === 'ja'
+                      ? `${recentCachedRecord.ticker} の最新公開サマリーを表示しています（${recentCachedRecord.created_at}）。全文はログインで解放されます。`
+                      : `已載入 ${recentCachedRecord.ticker} 最新分析摘要（${recentCachedRecord.created_at}）；登入後可解鎖完整報告。`
+                  : language === 'en'
+                    ? `Loaded recent analysis for ${recentCachedRecord.ticker} (within 7 days).`
+                    : language === 'ja'
+                      ? `${recentCachedRecord.ticker} の7日以内の最新分析を表示しています。`
+                      : `已自動載入 ${recentCachedRecord.ticker} 7 天內的最新分析報告（${recentCachedRecord.created_at}）；若需最新盤勢可點擊上方「開始分析」重跑。`}
               </span>
             </div>
           )}
@@ -735,6 +798,56 @@ function AnalyzeContent() {
                   </div>
                 </>
               )}
+            </div>
+          )}
+
+          {!isLoggedIn && guestSummary && !analysis && (
+            <div className="mt-4 rounded-2xl border border-white/10 bg-[var(--bg-card)] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="text-lg font-bold text-[var(--text-primary)]">
+                    {guestSummary.ticker} AI 分析摘要
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2.5 py-1 text-xs font-semibold text-[var(--accent)]">
+                    總評：{guestSummary.ratingLabel}（{guestSummary.rating}）
+                  </span>
+                  <span className="text-xs tracking-widest text-[var(--text-secondary)]" aria-label={`rating level ${guestSummary.ratingLevel} of 5`}>
+                    {'●'.repeat(guestSummary.ratingLevel)}
+                    {'○'.repeat(5 - guestSummary.ratingLevel)}
+                  </span>
+                </div>
+                {guestSummary.updatedAt && (
+                  <span className="text-[11px] text-[var(--text-secondary)]">最近更新：{String(guestSummary.updatedAt).slice(0, 10)}</span>
+                )}
+              </div>
+
+              {guestSummary.thesis && (
+                <p className="text-sm leading-relaxed text-[var(--text-primary)]">{guestSummary.thesis}</p>
+              )}
+
+              {guestSummary.agents.length > 0 && (
+                <div>
+                  <div className="text-xs font-semibold text-[var(--text-secondary)] mb-2">12 位 AI 結論列（摘要）</div>
+                  <ul className="space-y-1.5">
+                    {guestSummary.agents.map((a) => (
+                      <li key={a.key} className="text-sm leading-relaxed text-[var(--text-secondary)]">
+                        <span className="font-medium text-[var(--text-primary)]">{a.key}</span>：{a.conclusion}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
+                <span className="text-xs text-amber-200">完整報告（含四位分析師全文、多空辯論與風險評估）登入後解鎖，每日免費 1 次。</span>
+                <a
+                  href={localizePath(language, `/login?redirect=${encodeURIComponent(`/analyze?symbol=${encodeURIComponent(guestSummary.ticker)}`)}`)}
+                  className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] hover:opacity-90 text-white text-xs font-semibold px-3.5 py-2 transition"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  登入解鎖全文
+                </a>
+              </div>
             </div>
           )}
 
