@@ -93,17 +93,33 @@ function isBareFieldName(line: string): boolean {
   return FIELD_NAMES.includes(line.trim().toLowerCase())
 }
 
+/** 英文標題裡的小寫詞只會是功能詞（and／of／the…），內容詞必大寫開頭。 */
+const HEADING_FUNCTION_WORDS = new Set([
+  'and', 'or', 'of', 'the', 'a', 'an', 'in', 'on', 'for', 'to', 'with', 'by', 'at', 'from', '&',
+])
+
 /**
- * 英文標題式章節名：「Revenue Growth & Profitability Trends」——
- * 3+ 個詞、全詞首字大寫（或 &／數字）、無句末標點、無中文。
- * 真正的英文結論句必含小寫功能詞，不會被誤殺；中文行直接豁免。
+ * 英文標題式章節名：「Revenue Growth & Profitability Trends」、
+ * 「Trend Direction and Strength」——每個詞不是大寫開頭就是功能詞，
+ * 且大寫內容詞 ≥2、無句末標點、無中文。真正的英文結論句必含小寫
+ * 內容詞（如「Mixed (with a short-term bearish tilt)」的 bearish／tilt），
+ * 不會被誤殺；中文行直接豁免。
  */
 function isHeadingLine(line: string): boolean {
   if (/[\u4e00-\u9fff]/.test(line)) return false
   if (line.length > 70 || /[.!?。！？]$/.test(line)) return false
   const words = line.split(/\s+/).filter(Boolean)
   if (words.length < 3) return false
-  return words.every((w) => /^[A-Z]/.test(w) || w === '&' || /^[\d.,%$]+$/.test(w))
+  let caps = 0
+  for (const raw of words) {
+    const w = raw.replace(/^[(\[{]+|[)\]},:]+$/g, '')
+    if (/^[A-Z]/.test(w) || /^[\d.,%$]+$/.test(w)) {
+      caps += 1
+    } else if (!HEADING_FUNCTION_WORDS.has(w.toLowerCase())) {
+      return false
+    }
+  }
+  return caps >= 2
 }
 
 /** 標題行：如「Technical Analysis Report: 0050.TW」——含報告字樣、無句末標點、長度短。 */

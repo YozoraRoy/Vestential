@@ -215,3 +215,30 @@ describe('正式站第三輪形狀回歸（PR #258 上線後實測）', () => {
     expect(byKey['Fundamentals Analyst']).toBe('成分股營收年增雙位數，獲利能力持續改善。')
   })
 })
+
+describe('正式站第四輪形狀回歸（PR #259 上線後實測）', () => {
+  it('含小寫連接詞的標題（Trend Direction and Strength）也要過濾', () => {
+    const s = buildAnalysisSummary(
+      makeRecord({
+        summary: 'Investment Thesis: 技術面與籌碼面同步轉強，趨勢偏多延續。',
+        full_report_json: JSON.stringify({
+          status: 'completed',
+          jobId: 44,
+          signal: 'Overweight',
+          decision: 'Investment Thesis: 技術面與籌碼面同步轉強，趨勢偏多延續。',
+          reports: {
+            market:
+              'Technical Analysis Report: 0050.TW\nTrend Direction and Strength\n多頭趨勢明確，強度持續升溫，短線偏多看待。',
+            sentiment: 'Overall Sentiment Direction:\nMixed (with a short-term bearish tilt)',
+          },
+          enabledAgents: ['Market Analyst', 'Sentiment Analyst'],
+        }),
+      }),
+      null,
+    )
+    expect(s).not.toBeNull()
+    const byKey = Object.fromEntries(s!.agents.map((a) => [a.key, a.conclusion]))
+    expect(byKey['Market Analyst']).toBe('多頭趨勢明確，強度持續升溫，短線偏多看待。')
+    expect(byKey['Sentiment Analyst']).toBe('Mixed (with a short-term bearish tilt)')
+  })
+})
