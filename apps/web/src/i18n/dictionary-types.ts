@@ -99,6 +99,8 @@ export interface Dict {
     backtestDesc: string
     dcaLabTitle: string
     dcaLabDesc: string
+    dcaCheckTitle: string
+    dcaCheckDesc: string
     portfolioTitle: string
     portfolioDesc: string
     analyzeTitle: string

@@ -91,10 +91,10 @@ export default async function WorkspacePage() {
           accent: 'green',
         },
         {
-          href: '/dca-lab',
+          href: '/dca-check',
           icon: Target,
-          title: w.dcaLabTitle,
-          desc: w.dcaLabDesc,
+          title: w.dcaCheckTitle,
+          desc: w.dcaCheckDesc,
           accent: 'green',
         },
       ],

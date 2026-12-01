@@ -119,6 +119,8 @@ export const ja: Dict = {
     backtestDesc: '四半期線の乖離率で入り、利確・損切りを自分で設定。5〜15 年の履歴で勝率が通用するか確かめられます。',
     dcaLabTitle: '積立買い増し',
     dcaLabDesc: '任意の台湾ETFで「通常積立」と「四半期線押し目買い増し」の資産推移と平均単価を比較します。',
+    dcaCheckTitle: '定期積立ヘルスチェック（XIRR）',
+    dcaCheckDesc: '資金の時間加重 XIRR で積立の年率リターンを確認し、一括投資・定期預金・税手数料の目減りと比較します。',
     portfolioTitle: '保有損益',
     portfolioDesc: '保有銘柄と取得単価を入力すれば、損益・利回り・集中度を試算でき、AI の見解も確認できます。',
     analyzeTitle: 'AI 個別株分析',
