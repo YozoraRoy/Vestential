@@ -34,7 +34,7 @@ jobs:
       - name: Trigger portfolio price sync (all users + guest_uid)
         run: |
           CODE=$(curl -s -o /tmp/pf_sync.json -w "%{http_code}" \
-            --max-time 240 \
+            --max-time 130 \
             -X POST \
             -H "Authorization: Bearer $SYNC_TOKEN" \
             -H "Content-Type: application/json" \
@@ -42,6 +42,22 @@ jobs:
           echo "HTTP $CODE"
           cat /tmp/pf_sync.json
           echo ""
+          # Issue #240：524＝Cloudflare 約 100 秒回應上限被打穿，伺服器端通常仍在
+          # 執行並會完成。改以除息快取日期（公開端點 cache_as_of）確認伺服器端
+          # 是否已完成本日同步：已完成→視為成功並註記；未完成→真失敗。
+          if [ "$CODE" = "524" ]; then
+            echo "::warning::HTTP 524 (Cloudflare timeout); verifying server-side completion via dividend cache date"
+            sleep 30
+            TODAY_TW=$(TZ=Asia/Taipei date +%F)
+            CACHE_AS_OF=$(curl -s --max-time 30 "https://vestential.com/api/ex-dividend" | python3 -c "import sys,json;print(json.load(sys.stdin).get('cache_as_of') or '')" || echo "")
+            echo "cache_as_of=$CACHE_AS_OF expected=$TODAY_TW"
+            if [ "$CACHE_AS_OF" = "$TODAY_TW" ]; then
+              echo "::notice::portfolio sync completed server-side despite HTTP 524 (cache_as_of=$CACHE_AS_OF)"
+              exit 0
+            fi
+            echo "::error::portfolio sync timed out (HTTP 524) and server-side completion not confirmed (cache_as_of=$CACHE_AS_OF)"
+            exit 1
+          fi
           if [ "$CODE" != "200" ]; then
             echo "::error::portfolio sync trigger failed (HTTP $CODE)"
             exit 1
