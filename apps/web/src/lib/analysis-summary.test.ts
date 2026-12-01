@@ -143,3 +143,43 @@ describe('正式站資料形狀回歸（#232 上線後實測）', () => {
     expect(byKey['Portfolio Manager']).not.toContain('Executive Summary')
   })
 })
+
+describe('正式站第二輪形狀回歸（PR #255 上線後實測）', () => {
+  it('欄位內容全空時 thesis 為空字串，不得拿 Time Horizon 的值充數', () => {
+    const s = buildAnalysisSummary(
+      makeRecord({
+        summary:
+          '**Rating**: Overweight\n**Executive Summary**: \n**Investment Thesis**: \n**Time Horizon**: Medium-term',
+        full_report_json: JSON.stringify({
+          status: 'completed',
+          jobId: 42,
+          signal: 'Overweight',
+          decision:
+            '**Rating**: Overweight\n**Executive Summary**: \n**Investment Thesis**: \n**Time Horizon**: Medium-term',
+          reports: {
+            market: 'Technical Analysis Report: 0050.TW\nDate: 2026-08-18\n均線多頭排列，量能回溫，短線偏多看待。',
+            sentiment:
+              'Sentiment Analysis for 0050.TW (as of 2026-08-18)\nOverall Sentiment Direction:\n法人連續買超，市場情緒偏多。',
+            news: 'TW Analysis (as of 2026-08-18)\nAs of 2026-08-18\n法說會釋出樂觀展望，訂單能見度高。',
+            fundamentals: 'Fundamental Analysis: 0050.TW\nInstrument Profile:\n成分股涵蓋台股龍頭，基本面穩健。',
+          },
+          enabledAgents: ['Market Analyst', 'Sentiment Analyst', 'News Analyst', 'Fundamentals Analyst', 'Portfolio Manager'],
+        }),
+      }),
+      null,
+    )
+    expect(s).not.toBeNull()
+    expect(s!.thesis).toBe('')
+    const byKey = Object.fromEntries(s!.agents.map((a) => [a.key, a.conclusion]))
+    expect(byKey['Market Analyst']).toBe('均線多頭排列，量能回溫，短線偏多看待。')
+    expect(byKey['Sentiment Analyst']).toBe('法人連續買超，市場情緒偏多。')
+    expect(byKey['News Analyst']).toBe('法說會釋出樂觀展望，訂單能見度高。')
+    expect(byKey['Fundamentals Analyst']).toBe('成分股涵蓋台股龍頭，基本面穩健。')
+    // PM 決策全為欄位標頭 → 不產生假結論
+    expect(byKey['Portfolio Manager']).toBeUndefined()
+    for (const c of Object.values(byKey)) {
+      expect(c).not.toContain('Medium-term')
+      expect(c).not.toContain('Date:')
+    }
+  })
+})
