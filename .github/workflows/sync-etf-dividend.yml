@@ -10,11 +10,15 @@ on:
         description: '回補月數（預設 25 = 近兩年）'
         required: false
         default: '25'
+      symbols:
+        description: '只跑指定代號（逗號分隔，如 00919,00929）；空白 = 全部 15 檔'
+        required: false
+        default: ''
 
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 180
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
     steps:
@@ -49,7 +53,18 @@ jobs:
       - name: Sync ETF dividend composition
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            npm run sync:etf-dividend --workspace=packages/database -- --months=${{ inputs.months }}
+            if [ -n "${{ inputs.symbols }}" ]; then
+              # 指定代號時逐檔跑：一檔超時不拖累其他檔，且已 parsed 的公告會被略過可續跑
+              IFS=',' read -ra SYMS <<< "${{ inputs.symbols }}"
+              for s in "${SYMS[@]}"; do
+                s=$(echo "$s" | xargs)
+                [ -z "$s" ] && continue
+                echo "=== sync $s ==="
+                npm run sync:etf-dividend --workspace=packages/database -- --months=${{ inputs.months }} --symbol="$s"
+              done
+            else
+              npm run sync:etf-dividend --workspace=packages/database -- --months=${{ inputs.months }}
+            fi
           else
             npm run sync:etf-dividend --workspace=packages/database -- --months=4
           fi

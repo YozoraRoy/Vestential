@@ -8,7 +8,12 @@
  * - 解析不完整（缺評價日/金額/組成）一律標 needs_review 並列入結尾清單，不臆測數字。
  * - 冪等：以 announcement_key（COMP:DATE1:SEQ_NO）upsert，重跑安全。
  */
-import { migrate, upsertEtfDividendComposition, type EtfDividendCompositionInput } from './db.js'
+import {
+  getEtfDividendCompositions,
+  migrate,
+  upsertEtfDividendComposition,
+  type EtfDividendCompositionInput,
+} from './db.js'
 import {
   parseEvalDateFromSubject,
   parsePdfBodyRatios,
@@ -53,7 +58,8 @@ function parseArgs(argv: string[]) {
     if (arg === '--dry-run') dryRun = true
     if (arg.startsWith('--months=')) months = parseInt(arg.split('=')[1], 10) || 25
     if (arg.startsWith('--delay=')) delay = parseInt(arg.split('=')[1], 10) || 700
-    if (arg.startsWith('--symbol=')) symbols.push(arg.split('=')[1].toUpperCase())
+    if (arg.startsWith('--symbol='))
+      for (const s of arg.split('=')[1].split(',')) if (s.trim()) symbols.push(s.trim().toUpperCase())
   }
   return { dryRun, months, delay, symbols: symbols.length ? symbols : TARGET_SYMBOLS }
 }
@@ -96,6 +102,7 @@ async function main() {
 
   let parsed = 0
   let skipped = 0
+  let alreadyDone = 0
   const review: ReviewItem[] = []
 
   for (const symbol of symbols) {
@@ -106,8 +113,24 @@ async function main() {
       review.push({ symbol, announcedAt: '-', reason: `列表抓取失敗: ${String(e).slice(0, 120)}` })
       continue
     }
-    console.log(`[etf-dividend] ${symbol}: ${refs.length} announcements`)
+    // 續跑支援：DB 已 parsed 的公告直接略過（不重抓明細/PDF），
+    // 讓超時中斷後的重跑只需處理剩餘公告；needs_review 的會重試。
+    const doneKeys = new Set<string>()
+    if (!dryRun) {
+      try {
+        for (const row of await getEtfDividendCompositions(symbol)) {
+          if (row.parse_status === 'parsed') doneKeys.add(row.announcement_key)
+        }
+      } catch (e) {
+        console.warn(`[etf-dividend] ${symbol} 既有紀錄查詢失敗（不略過）: ${String(e).slice(0, 100)}`)
+      }
+    }
+    console.log(`[etf-dividend] ${symbol}: ${refs.length} announcements, ${doneKeys.size} already parsed`)
     for (const ref of refs) {
+      if (doneKeys.has(`${ref.comp}:${ref.date1}:${ref.seqNo}`)) {
+        alreadyDone++
+        continue
+      }
       await sleep(delay)
       try {
         const detail = await fetchAnnouncementDetail(ref)
@@ -195,7 +218,9 @@ async function main() {
     }
   }
 
-  console.log(`[etf-dividend] done. parsed=${parsed} needsReview=${review.length} errors=${skipped}`)
+  console.log(
+    `[etf-dividend] done. parsed=${parsed} alreadyDone=${alreadyDone} needsReview=${review.length} errors=${skipped}`,
+  )
   if (review.length) {
     console.log('[etf-dividend] === needs_review 清單 ===')
     for (const r of review) console.log(`  ${r.symbol} ${r.announcedAt} — ${r.reason}`)
