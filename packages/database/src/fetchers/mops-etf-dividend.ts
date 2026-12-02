@@ -107,11 +107,11 @@ export function candidatePdfUrls(ref: MopsAnnouncementRef, detailUrl?: string | 
   return urls
 }
 
-/** 下載公告 PDF 並抽出純文字（NAS 主機較慢，給 120 秒）。 */
+/** 下載公告 PDF 並抽出純文字（NAS 主機慢且常 hang 住，30 秒視為無回應、換下一個候選）。 */
 export async function fetchPdfText(pdfUrl: string): Promise<string> {
   const res = await fetch(pdfUrl, {
     headers: { 'user-agent': UA },
-    signal: AbortSignal.timeout(120_000),
+    signal: AbortSignal.timeout(30_000),
   })
   if (!res.ok) throw new Error(`MOPS PDF HTTP ${res.status}`)
   const buf = new Uint8Array(await res.arrayBuffer())

@@ -114,18 +114,20 @@ async function main() {
       continue
     }
     // 續跑支援：DB 已 parsed 的公告直接略過（不重抓明細/PDF），
-    // 讓超時中斷後的重跑只需處理剩餘公告；needs_review 的會重試。
+    // 讓超時中斷後的重跑只需處理剩餘公告；needs_review 的定案公告會重試。
+    // 預估（estimated）公告也略過：金額/日期首抓已入庫，組成表本來就不存在
+    // （定案是另一則公告），重抓只會在慢速 NAS 上浪費整段時限。
     const doneKeys = new Set<string>()
     if (!dryRun) {
       try {
         for (const row of await getEtfDividendCompositions(symbol)) {
-          if (row.parse_status === 'parsed') doneKeys.add(row.announcement_key)
+          if (row.parse_status === 'parsed' || row.stage === 'estimated') doneKeys.add(row.announcement_key)
         }
       } catch (e) {
         console.warn(`[etf-dividend] ${symbol} 既有紀錄查詢失敗（不略過）: ${String(e).slice(0, 100)}`)
       }
     }
-    console.log(`[etf-dividend] ${symbol}: ${refs.length} announcements, ${doneKeys.size} already parsed`)
+    console.log(`[etf-dividend] ${symbol}: ${refs.length} announcements, ${doneKeys.size} already done`)
     for (const ref of refs) {
       if (doneKeys.has(`${ref.comp}:${ref.date1}:${ref.seqNo}`)) {
         alreadyDone++
