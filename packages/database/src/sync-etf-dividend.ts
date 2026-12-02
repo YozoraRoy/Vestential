@@ -168,6 +168,24 @@ async function main() {
             }
           }
         }
+        // 交叉核對：PDF 明細表與內文占比摘要若在任一類別衝突 >2pp，
+        // 明細表可能因版式/斷字誤置類別（實例：元大表 74.02% 資本利得曾被誤置平準金）→
+        // 不採信明細表占比，改用明細 HTML/內文摘要；衝突涉及股利類別時 54C 拆分一併不採信。
+        if (pdfRatios && bodyRatios) {
+          const tableRatios = pdfRatios
+          const body = bodyRatios
+          const keys = ['dividend', 'interest', 'equalization', 'capitalGain', 'other'] as const
+          const conflicts = keys.filter(
+            k => tableRatios[k] != null && body[k] != null && Math.abs(tableRatios[k]! - body[k]!) > 0.02,
+          )
+          if (conflicts.length) {
+            console.warn(
+              `[etf-dividend] ${symbol} ${ref.date1} PDF 明細表與內文占比衝突（${conflicts.join(',')}），改採內文/HTML 占比`,
+            )
+            if (conflicts.includes('dividend')) components = null
+            pdfRatios = null
+          }
+        }
         const ratios = mergeRatios(pdfRatios, mergeRatios(detail.ratios, bodyRatios))
         const split = components ? splitDividendRatios(components.components) : { ratio54c: null, ratio71: null }
         const reasons: string[] = []
