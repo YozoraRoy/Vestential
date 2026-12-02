@@ -135,11 +135,12 @@ function dateAfterSection(text: string, sectionMarker: string): string | null {
 /** 從主旨解析評價日：「…115年8月31日之收益分配事項/實際配發金額」。 */
 export function parseEvalDateFromSubject(subject: string): string | null {
   const flat = subject.replace(/\s+/g, '')
-  // 發行人主旨措辭不一：群益「…日之收益…」、元大「…日評價日…」或「…日收益分配決定做成日…」、統一「…日評價每受益權單位…」
-  const m = flat.match(/(\d{2,3})年(\d{1,2})月(\d{1,2})日(?:之收益|評價日|評價|收益分配決定做成日)/)
+  // 發行人主旨措辭不一：群益「…日之收益…」、元大「…日評價日…」或「…日收益分配決定做成日…」、
+  // 統一「…日評價每受益權單位…」、凱基「…日每受益權單位實際配發…」或「…日收益分配評價結果」
+  const m = flat.match(/(\d{2,3})年(\d{1,2})月(\d{1,2})日(?:之收益|評價日|評價|收益分配決定做成日|每受益權單位|收益分配評價結果)/)
   if (m) return rocDateToIso(`${m[1]}年${m[2]}月${m[3]}日`)
-  // 國泰式主旨只有年月：「115年1月評價…」/「115年1月收益分配…」→ 評價日為該月月底
-  const mm = flat.match(/(\d{2,3})年(\d{1,2})月(?:評價|收益分配)/)
+  // 只有年月的主旨：國泰「115年1月評價…」/「115年1月收益分配…」、復華「115年08月份…」→ 評價日為該月月底
+  const mm = flat.match(/(\d{2,3})年(\d{1,2})月(?:份|評價|收益分配)/)
   if (mm) {
     const year = Number(mm[1]) + 1911
     const month = Number(mm[2])

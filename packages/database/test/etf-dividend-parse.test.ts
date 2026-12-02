@@ -178,3 +178,25 @@ test('splitDividendRatios: 代號「54」視為 54C（統一版式）', () => {
   assert.equal(split.ratio54c, 0.2333)
   assert.equal(split.ratio71, null)
 })
+
+test('parseEvalDateFromSubject: 復華式主旨（只有年月+月份，取月底）', () => {
+  assert.equal(
+    parseEvalDateFromSubject('公告115年10月份復華台灣科技優息ETF證券投資信託基金（以下稱本基金）實際配發金額。'),
+    '2026-10-31',
+  )
+  assert.equal(
+    parseEvalDateFromSubject('公告復華台灣科技優息ETF證券投資信託基金（以下稱本基金）民國115年08月份收益分配評價結果。'),
+    '2026-08-31',
+  )
+})
+
+test('parseEvalDateFromSubject: 凱基式主旨（…日每受益權單位…／…日收益分配評價結果）', () => {
+  assert.equal(
+    parseEvalDateFromSubject('公告凱基台灣優選高股息30ETF基金（以下簡稱「本基金」）114年8月31日每受益權單位實際配發金額。'),
+    '2025-08-31',
+  )
+  assert.equal(
+    parseEvalDateFromSubject('公告凱基台灣優選高股息30ETF基金（以下簡稱「本基金」）114年2月28日收益分配評價結果。'),
+    '2025-02-28',
+  )
+})
