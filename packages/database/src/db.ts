@@ -8384,7 +8384,7 @@ export async function upsertEtfDividendComposition(
          dividend_54c_ratio = @r54c, dividend_71_ratio = @r71, components_json = @compJson,
          stage = @stage, announced_at = @announcedAt, source_url = @srcUrl,
          parse_status = @pstatus, parse_source = @psource,
-         updated_at = datetime('now','localtime')
+         updated_at = GETDATE()
        WHERE id = @id`,
       { ...params, id: existing.id },
     )
