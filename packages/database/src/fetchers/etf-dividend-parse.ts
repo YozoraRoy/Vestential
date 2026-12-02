@@ -135,7 +135,8 @@ function dateAfterSection(text: string, sectionMarker: string): string | null {
 /** 從主旨解析評價日：「…115年8月31日之收益分配事項/實際配發金額」。 */
 export function parseEvalDateFromSubject(subject: string): string | null {
   const flat = subject.replace(/\s+/g, '')
-  const m = flat.match(/(\d{2,3})年(\d{1,2})月(\d{1,2})日之收益/)
+  // 發行人主旨措辭不一：群益「…日之收益…」、元大「…日評價日…」或「…日收益分配決定做成日…」、統一「…日評價每受益權單位…」
+  const m = flat.match(/(\d{2,3})年(\d{1,2})月(\d{1,2})日(?:之收益|評價日|評價|收益分配決定做成日)/)
   if (m) return rocDateToIso(`${m[1]}年${m[2]}月${m[3]}日`)
   // 國泰式主旨只有年月：「115年1月評價…」/「115年1月收益分配…」→ 評價日為該月月底
   const mm = flat.match(/(\d{2,3})年(\d{1,2})月(?:評價|收益分配)/)
@@ -209,6 +210,20 @@ export function parseAnnouncementDetail(html: string): AnnouncementDetail {
   }
 }
 
+/**
+ * PDF 抽字常把中文詞從中間斷開（如「已實現資本利 得」「國內財產交易所 得」），
+ * 移除「中文字元之間」的空白把詞接回；數字/代號周邊的空白保留（金額與占比靠空白分隔）。
+ */
+export function healCjkSpaces(text: string): string {
+  let out = text
+  let prev: string
+  do {
+    prev = out
+    out = out.replace(/([\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/g, '$1')
+  } while (out !== prev)
+  return out
+}
+
 export interface DividendComponent {
   key: 'dividend' | 'interest' | 'equalization' | 'capital_gain' | 'other'
   /** 所得稅代號（如 54C、71、76、76W），無則 null */
@@ -234,7 +249,7 @@ const CATEGORY_KEYS: { marker: string; key: DividendComponent['key'] }[] = [
 export function parsePdfCompositionText(
   rawText: string,
 ): { components: DividendComponent[]; ratios: CompositionRatios } | null {
-  const text = rawText.replace(/\s+/g, ' ')
+  const text = healCjkSpaces(rawText.replace(/\s+/g, ' '))
   const start = text.indexOf('所得類別組成')
   if (start === -1) return null
   const region = text.slice(start, start + 3000)
@@ -313,7 +328,7 @@ export function parsePdfCompositionText(
 
 /** 從 PDF 内文的「X占比 Y%」摘要列取五大類占比（與明細表互為備援/交叉核對）。 */
 export function parsePdfBodyRatios(rawText: string): CompositionRatios | null {
-  const text = rawText.replace(/\s+/g, ' ')
+  const text = healCjkSpaces(rawText.replace(/\s+/g, ' '))
   const grab = (label: string): number | null => {
     const m = text.match(new RegExp(`${label}占比\\s*([\\d.]+)\\s*%`))
     return m ? Number(m[1]) / 100 : null
@@ -337,8 +352,10 @@ export function splitDividendRatios(components: DividendComponent[]): {
   let r71: number | null = null
   for (const c of components) {
     if (c.key !== 'dividend' || c.ratio === null) continue
-    if (c.taxCode === '54C') r54 = (r54 ?? 0) + c.ratio
+    // 統一等發行人代號只寫「54」（境內股利），與 54C 同義
+    if (c.taxCode === '54C' || c.taxCode === '54') r54 = (r54 ?? 0) + c.ratio
     if (c.taxCode === '71') r71 = (r71 ?? 0) + c.ratio
   }
-  return { ratio54c: r54, ratio71: r71 }
+  const round4 = (v: number | null) => (v === null ? null : Math.round(v * 10000) / 10000)
+  return { ratio54c: round4(r54), ratio71: round4(r71) }
 }

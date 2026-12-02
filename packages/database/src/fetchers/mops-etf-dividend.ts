@@ -15,6 +15,30 @@ const BASE = 'https://mopsov.twse.com.tw'
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
 
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+/**
+ * MOPS 連線偶發瞬斷（TypeError: fetch failed，實測連續抓取時發生）與偶發 307：
+ * 重試 3 次、指數退避（1.5s/3s）；僅 4xx（除 429）不重試（重試也沒用）。
+ */
+export async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
+  let lastErr: unknown
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await fn()
+    } catch (e) {
+      lastErr = e
+      const http = e instanceof Error ? /HTTP (\d{3})/.exec(e.message) : null
+      if (http) {
+        const status = Number(http[1])
+        if (status >= 400 && status < 500 && status !== 429) throw e
+      }
+      if (attempt < 2) await sleep(1500 * 2 ** attempt)
+    }
+  }
+  throw lastErr
+}
+
 async function newSession(): Promise<string> {
   const res = await fetch(`${BASE}/mops/web/t108sb30`, {
     headers: { 'user-agent': UA },
@@ -48,48 +72,52 @@ export async function fetchDividendAnnouncements(
   fromIso: string,
   toIso: string,
 ): Promise<MopsAnnouncementRef[]> {
-  const cookie = await newSession()
-  const html = await postForm(
-    '/mops/web/ajax_t108sb30',
-    {
-      step: '1',
-      firstin: '1',
-      announcementType: '1',
-      queryRange: '1',
-      tra_co_id: symbol,
-      co_id: '',
-      TYPEK: '',
-      commodityType: '',
-      noticeDate: '2',
-      dateType: '',
-      yymmdd1: isoToRocDate(fromIso),
-      yymmdd2: isoToRocDate(toIso),
-    },
-    cookie,
-  )
-  return parseAnnouncementList(html).filter(r => r.symbol === symbol)
+  return withRetry(async () => {
+    const cookie = await newSession()
+    const html = await postForm(
+      '/mops/web/ajax_t108sb30',
+      {
+        step: '1',
+        firstin: '1',
+        announcementType: '1',
+        queryRange: '1',
+        tra_co_id: symbol,
+        co_id: '',
+        TYPEK: '',
+        commodityType: '',
+        noticeDate: '2',
+        dateType: '',
+        yymmdd1: isoToRocDate(fromIso),
+        yymmdd2: isoToRocDate(toIso),
+      },
+      cookie,
+    )
+    return parseAnnouncementList(html).filter(r => r.symbol === symbol)
+  })
 }
 
 /** 取一則公告的明細（結構化欄位 + PDF 連結）。 */
 export async function fetchAnnouncementDetail(
   ref: MopsAnnouncementRef,
 ): Promise<AnnouncementDetail> {
-  const cookie = await newSession()
-  const html = await postForm(
-    '/mops/web/ajax_t108sb19',
-    {
-      step: '2',
-      firstin: '1',
-      colorchg: '1',
-      COMP: ref.comp,
-      DATE1: ref.date1,
-      SEQ_NO: ref.seqNo,
-      TYPEK: 'pub',
-      SKIND: 'F',
-    },
-    cookie,
-  )
-  return parseAnnouncementDetail(html)
+  return withRetry(async () => {
+    const cookie = await newSession()
+    const html = await postForm(
+      '/mops/web/ajax_t108sb19',
+      {
+        step: '2',
+        firstin: '1',
+        colorchg: '1',
+        COMP: ref.comp,
+        DATE1: ref.date1,
+        SEQ_NO: ref.seqNo,
+        TYPEK: 'pub',
+        SKIND: 'F',
+      },
+      cookie,
+    )
+    return parseAnnouncementDetail(html)
+  })
 }
 
 /**
@@ -107,15 +135,17 @@ export function candidatePdfUrls(ref: MopsAnnouncementRef, detailUrl?: string | 
   return urls
 }
 
-/** 下載公告 PDF 並抽出純文字（NAS 主機慢且常 hang 住，30 秒視為無回應、換下一個候選）。 */
+/** 下載公告 PDF 並抽出純文字（NAS 主機慢且常 hang 住，30 秒視為無回應、換下一個候選；網路瞬斷重試，HTTP 404 不重試）。 */
 export async function fetchPdfText(pdfUrl: string): Promise<string> {
-  const res = await fetch(pdfUrl, {
-    headers: { 'user-agent': UA },
-    signal: AbortSignal.timeout(30_000),
+  return withRetry(async () => {
+    const res = await fetch(pdfUrl, {
+      headers: { 'user-agent': UA },
+      signal: AbortSignal.timeout(30_000),
+    })
+    if (!res.ok) throw new Error(`MOPS PDF HTTP ${res.status}`)
+    const buf = new Uint8Array(await res.arrayBuffer())
+    const pdf = await getDocumentProxy(buf)
+    const { text } = await extractText(pdf, { mergePages: true })
+    return text
   })
-  if (!res.ok) throw new Error(`MOPS PDF HTTP ${res.status}`)
-  const buf = new Uint8Array(await res.arrayBuffer())
-  const pdf = await getDocumentProxy(buf)
-  const { text } = await extractText(pdf, { mergePages: true })
-  return text
 }

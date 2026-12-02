@@ -128,3 +128,53 @@ test('parseAnnouncementDetail: 00878 國泰式金額（將配發新台幣）', (
   assert.ok(d.ratios)
   assert.ok(d.pdfUrl)
 })
+
+test('parseEvalDateFromSubject: 元大式主旨（評價日／收益分配決定做成日）', () => {
+  assert.equal(
+    parseEvalDateFromSubject(
+      '公告元大台灣高股息證券投資信託基金(本基金之配息來源可能為收益平準金且並無保證收益及配息)(以下簡稱本基金)114年12月31日收益分配決定做成日每受益權單位實際配發金額。',
+    ),
+    '2025-12-31',
+  )
+  assert.equal(
+    parseEvalDateFromSubject('公告元大台灣卓越50證券投資信託基金114年12月31日評價日每受益權單位實際配發金額。'),
+    '2025-12-31',
+  )
+})
+
+test('parsePdfCompositionText: 元大版式（中文詞被抽字斷開）類別不誤置', () => {
+  // 實測 0056 2026-01-20 定案 PDF：已實現資本利得在抽字時斷成「已實現資本利 得」，
+  // 修復前 74.02% 會被誤置到收益平準金段。
+  const text =
+    '所得類別組成： 收益分配組成項目 所得類別 所得稅代號 預估每單位受益權發放金額(B) 預估占比(B/A) ' +
+    '(1)股利所得 87 年以後股利 或盈餘所得 (54C) 54C 0.225 25.98% V V(他益信託) ' +
+    '(2)利息所得 無 無 無 無 ' +
+    '(3)收益平準金 無 無 無 無 ' +
+    '(4)已實現資本利 得 國內財產交易所 得(76) 76(個 人)/76W(營 利事業) 0.641 74.02% ' +
+    '(5)其他所得 無 無 無 無'
+  const parsed = parsePdfCompositionText(text)
+  assert.ok(parsed)
+  assert.equal(parsed.ratios.dividend, 0.2598)
+  assert.equal(parsed.ratios.interest, 0)
+  assert.equal(parsed.ratios.equalization, 0)
+  assert.equal(parsed.ratios.capitalGain, 0.7402)
+  assert.equal(parsed.ratios.other, 0)
+  const split = splitDividendRatios(parsed.components)
+  assert.equal(split.ratio54c, 0.2598)
+})
+
+test('parseEvalDateFromSubject: 統一式主旨（…日評價每受益權單位…）', () => {
+  assert.equal(
+    parseEvalDateFromSubject('公告「統一台灣高息動能ETF基金」（本基金並無保證收益及配息）115年11月15日評價每受益權單位實際配發金額。'),
+    '2026-11-15',
+  )
+})
+
+test('splitDividendRatios: 代號「54」視為 54C（統一版式）', () => {
+  const split = splitDividendRatios([
+    { key: 'dividend', taxCode: '54', amountPerUnit: 0.035, ratio: 0.2333 },
+    { key: 'capital_gain', taxCode: '76', amountPerUnit: 0.115, ratio: 0.7667 },
+  ])
+  assert.equal(split.ratio54c, 0.2333)
+  assert.equal(split.ratio71, null)
+})
