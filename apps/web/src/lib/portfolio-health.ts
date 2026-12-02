@@ -10,7 +10,10 @@
  */
 
 import { isEtfSymbol } from './portfolio-net'
-import { CORE_ETF_DIVIDEND_COMPOSITIONS } from './etf-dividend-composition'
+import {
+  CORE_ETF_DIVIDEND_COMPOSITIONS,
+  type EtfDividendComposition,
+} from './etf-dividend-composition'
 import { CORE_ETF_HOLDINGS_MAP } from './etf-holdings-radar'
 import type { RollingDividendRates } from './dividend-payback'
 
@@ -620,10 +623,13 @@ function evaluateFinancial(
 function evaluateEtf(
   input: HoldingHealthInput,
   drawdown52w: number | null,
+  compositions?: ReadonlyMap<string, EtfDividendComposition>,
 ): Omit<HoldingHealthResult, 'market' | 'symbol' | 'symbolName' | 'assetCategory' | 'sector' | 'shares' | 'cost' | 'currentPrice' | 'marketValue' | 'unrealizedPnlPct' | 'drawdownFrom52wHighPct'> {
   const clean = normalizeSymbol(input.symbol)
   const holdingsMeta = CORE_ETF_HOLDINGS_MAP[clean]
-  const divComp = CORE_ETF_DIVIDEND_COMPOSITIONS[clean]
+  // Phase 1b 換源：預載的實際公告組成優先，缺值沿用常數
+  const actualComp = compositions?.get(clean)
+  const divComp = actualComp ?? CORE_ETF_DIVIDEND_COMPOSITIONS[clean]
   const yld = resolveYieldPct(input)
   const divYears = finite(input.twseDividendYears5y)
 
@@ -655,11 +661,12 @@ function evaluateEtf(
   const safetyMetrics: MetricCheck[] = [
     {
       key: 'etfEqualization',
-      label: '收益平準金佔比（常態平均）',
+      label: actualComp ? '收益平準金佔比（實際公告平均）' : '收益平準金佔比（常態平均）',
       value: eqPct,
       formatted: fmtPct(eqPct, 0),
       threshold: '≤ 25% 穩健 / 25~35% 偏高 / > 35% 依賴平準金',
       status: eqPct == null ? 'na' : eqPct <= 25 ? 'pass' : eqPct <= 35 ? 'neutral' : 'warn',
+      note: actualComp?.asOfPeriod,
     },
     {
       key: 'etf54c',
@@ -668,6 +675,7 @@ function evaluateEtf(
       formatted: fmtPct(ratio54cPct, 0),
       threshold: 'ETF 屬一籃子資產，無單一公司倒閉風險',
       status: ratio54cPct == null ? 'na' : ratio54cPct >= 30 ? 'pass' : 'neutral',
+      note: actualComp?.asOfPeriod,
     },
   ]
 
@@ -766,7 +774,10 @@ function evaluateEtf(
 }
 
 /** 評估單一持股基本面健康度 */
-export function evaluateHoldingHealth(input: HoldingHealthInput): HoldingHealthResult {
+export function evaluateHoldingHealth(
+  input: HoldingHealthInput,
+  compositions?: ReadonlyMap<string, EtfDividendComposition>,
+): HoldingHealthResult {
   const f = input.fundamentals ?? {}
   const assetCategory = classifyAssetCategory({
     symbol: input.symbol,
@@ -780,7 +791,7 @@ export function evaluateHoldingHealth(input: HoldingHealthInput): HoldingHealthR
 
   const core =
     assetCategory === 'etf'
-      ? evaluateEtf(input, drawdownFrom52wHighPct)
+      ? evaluateEtf(input, drawdownFrom52wHighPct, compositions)
       : assetCategory === 'financial'
         ? evaluateFinancial(input, drawdownFrom52wHighPct)
         : evaluateEquity(input, drawdownFrom52wHighPct)
@@ -838,8 +849,9 @@ function summarizeMarket(market: HealthMarket, items: HoldingHealthResult[]): Ma
 export function evaluatePortfolioHealth(
   inputs: HoldingHealthInput[],
   asOf = new Date().toISOString(),
+  compositions?: ReadonlyMap<string, EtfDividendComposition>,
 ): PortfolioHealthReport {
-  const holdings = inputs.map(evaluateHoldingHealth)
+  const holdings = inputs.map((i) => evaluateHoldingHealth(i, compositions))
   const twItems = holdings.filter((h) => h.market === 'tw')
   const usItems = holdings.filter((h) => h.market === 'us')
 

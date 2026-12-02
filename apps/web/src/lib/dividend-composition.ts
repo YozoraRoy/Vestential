@@ -90,6 +90,68 @@ function toPeriod(r: CompositionRowInput): DividendCompositionPeriod {
   }
 }
 
+export interface ActualCompositionAverage {
+  /** 近 N 期定案 54C 佔比平均（0–1） */
+  dividend54cRatio: number
+  /** 近 N 期定案收益平準金佔比平均；全期未揭露時 null */
+  equalizationRatio: number | null
+  /** 近 N 期定案資本利得佔比平均；全期未揭露時 null */
+  capitalGainRatio: number | null
+  /** 計入平均的定案期數（以 54C 可判定為準） */
+  periodsUsed: number
+  /** 計入期別的評價日區間（最舊／最新） */
+  evalFrom: string
+  evalTo: string
+}
+
+/**
+ * 單期有效 54C：PDF 拆分值優先；無拆分且無 71 揭露時，股利所得整段視為 54C；
+ * 有 71 拆分但 54C 缺值 → 不可判定（回 null），不用總股利高估。
+ */
+function effective54cRatio(p: DividendCompositionPeriod): number | null {
+  if (p.dividend54cRatio != null) return p.dividend54cRatio
+  if (p.dividend71Ratio == null && p.ratios.dividend != null) return p.ratios.dividend
+  return null
+}
+
+/**
+ * Phase 1b 計算換源（Issue #281）：近 maxPeriods 期「定案」組成的平均。
+ * 只用 stage=final 的期別（版本鏈規則同 buildDividendComposition）；
+ * 54C 可判定期數 < 2 期回 null，呼叫端沿用常數 fallback，不以單期波動換源。
+ */
+export function averageFinalComposition(
+  rows: CompositionRowInput[],
+  maxPeriods = 4,
+): ActualCompositionAverage | null {
+  const data = buildDividendComposition(rows, 12)
+  if (!data) return null
+  const usable: { period: DividendCompositionPeriod; c54: number }[] = []
+  for (const period of data.history) {
+    if (period.stage !== 'final') continue
+    const c54 = effective54cRatio(period)
+    if (c54 == null) continue
+    usable.push({ period, c54 })
+    if (usable.length >= maxPeriods) break
+  }
+  if (usable.length < 2) return null
+  const avg = (xs: number[]) =>
+    Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10000) / 10000
+  const eq = usable
+    .map((u) => u.period.ratios.equalization)
+    .filter((v): v is number => v != null)
+  const cg = usable
+    .map((u) => u.period.ratios.capitalGain)
+    .filter((v): v is number => v != null)
+  return {
+    dividend54cRatio: avg(usable.map((u) => u.c54)),
+    equalizationRatio: eq.length > 0 ? avg(eq) : null,
+    capitalGainRatio: cg.length > 0 ? avg(cg) : null,
+    periodsUsed: usable.length,
+    evalFrom: usable[usable.length - 1]!.period.evalDate,
+    evalTo: usable[0]!.period.evalDate,
+  }
+}
+
 export function buildDividendComposition(
   rows: CompositionRowInput[],
   historyLimit = 5,

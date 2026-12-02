@@ -49,7 +49,6 @@ import { headTrClass, tableClass } from '@/lib/table-typography'
 import { useTableTypography } from '@/lib/use-table-typography'
 import { getUniverseTier } from '@stock/cycle-entry'
 import { computeLookThroughRadar } from '@/lib/etf-holdings-radar'
-import { computeHealthTaxSafety } from '@/lib/etf-dividend-composition'
 
 function formatLLMError(raw: string, llmRateLimited: string): string {
   if (/rate.?limit|429|tokens per minute|TPM|exhausted/i.test(raw)) {

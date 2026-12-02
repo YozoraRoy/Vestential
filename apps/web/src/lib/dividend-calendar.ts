@@ -7,7 +7,7 @@
  * - 實拿現金流＝稅前現金股利－二代健保補充保費（可抵減稅額單獨列示，不混入實拿）
  */
 
-import { getTaxable54cRatio } from './etf-dividend-composition'
+import { getTaxable54cRatio, type EtfDividendComposition } from './etf-dividend-composition'
 
 export const TAX_RULES_EFFECTIVE_YEAR = 2026
 export const NHI_SUPPLEMENT_THRESHOLD = 20_000
@@ -244,6 +244,8 @@ export function buildDividendCalendar(
     groupBy?: 'pay' | 'ex'
     minShares?: number
     estimateYears?: EstimateLookbackYears
+    /** Phase 1b 換源：預載的實際公告組成（symbol → 組成），缺值沿用常數 */
+    compositions?: ReadonlyMap<string, EtfDividendComposition>
   },
 ): DividendCalendarResult {
   const today = options?.today && DATE_RE.test(options.today)
@@ -399,7 +401,7 @@ export function buildDividendCalendar(
     const grossAmount = Math.round(holding.shares * cashDiv)
     if (grossAmount <= 0) return
 
-    const { ratio: dividend54cRatio } = getTaxable54cRatio(sym)
+    const { ratio: dividend54cRatio } = getTaxable54cRatio(sym, options?.compositions?.get(sym))
     const taxable54cAmount = Math.round(grossAmount * dividend54cRatio)
     const nhiFee = computeNhiSupplementFee(taxable54cAmount)
     const netAmount = grossAmount - nhiFee

@@ -14,6 +14,7 @@ import {
   type HoldingHealthInput,
 } from '../../../../lib/portfolio-health'
 import { fetchLiveQuote } from '../../../../lib/portfolio'
+import { getEffectiveEtfCompositions } from '../../../../lib/dividend-composition-data'
 import { computeRollingAvgDividendsFromEvents, type RollingDividendRates } from '../../../../lib/dividend-payback'
 
 export const runtime = 'nodejs'
@@ -168,6 +169,7 @@ async function handleSingleSymbol(rawSymbol: string, market: HealthMarket) {
     }
   }
 
+  const singleCompositions = await getEffectiveEtfCompositions([symbol])
   const holding = evaluateHoldingHealth({
     market,
     symbol,
@@ -189,7 +191,7 @@ async function handleSingleSymbol(rawSymbol: string, market: HealthMarket) {
       : quoteType
         ? { quoteType }
         : null,
-  })
+  }, singleCompositions)
 
   return NextResponse.json({
     success: true,
@@ -318,7 +320,8 @@ async function handleGet(req: Request) {
       }
     })
 
-    const report = evaluatePortfolioHealth(healthInputs)
+    const compositions = await getEffectiveEtfCompositions(healthInputs.map((h) => h.symbol))
+    const report = evaluatePortfolioHealth(healthInputs, undefined, compositions)
     const res = NextResponse.json({ success: true, ...report })
     if (createdGuest && guestUid) await applyGuestCookie(res, guestUid)
     return res

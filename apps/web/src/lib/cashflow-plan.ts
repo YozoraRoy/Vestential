@@ -13,7 +13,7 @@ import {
   type StockMultilingualName,
 } from '@stock/core'
 import { computeNhiSupplementFee, DEFAULT_PAY_LAG_DAYS, NHI_SUPPLEMENT_THRESHOLD } from './dividend-calendar'
-import { getTaxable54cRatio } from './etf-dividend-composition'
+import { getTaxable54cRatio, type EtfDividendComposition } from './etf-dividend-composition'
 
 export const CASHFLOW_TARGET_PRESETS = [3_000, 5_000, 10_000, 20_000, 40_000] as const
 export const DEFAULT_CASHFLOW_TARGET = 3_000
@@ -164,9 +164,11 @@ export function buildAssetProfile(params: {
   price: number
   rawDividends: Array<{ ex_date: string; pay_date?: string | null; cash_dividend: number }>
   today: string
+  /** Phase 1b 換源：預載的實際公告組成，缺值沿用常數 */
+  composition?: EtfDividendComposition | null
 }): PlanAssetProfile {
   const sym = params.symbol.trim().toUpperCase()
-  const { ratio } = getTaxable54cRatio(sym)
+  const { ratio } = getTaxable54cRatio(sym, params.composition)
 
   // 只取近 12 個月內的實際已發生或已公告除息
   const cutoffTs = Date.parse(`${params.today}T00:00:00Z`) - 366 * 86_400_000
