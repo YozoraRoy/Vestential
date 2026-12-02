@@ -17,6 +17,7 @@ import type { LLMClient } from './llm/client.js'
 import type { TokenUsageSummary, AgentUsage } from './llm/usage.js'
 import { logLlmUsage, getStockNameById } from '@stock/database'
 import { buildIdentityContext } from './identity.js'
+import { buildProfileContext, type ProfileQuality } from './profile-context.js'
 import { MemoryLog } from './graph/memory.js'
 import { Reflector } from './graph/reflection.js'
 import { SignalProcessor } from './graph/signal.js'
@@ -100,6 +101,12 @@ export interface AnalyzeRunResult {
   failedAgent?: string
   /** 失敗的錯誤訊息；無失敗時為 undefined。 */
   error?: string
+  /**
+   * Issue #262：profile 資料品質。'limited'＝該次分析的標的 profile
+   * 大面積缺失（查詢未命中，或個股 sector/industry/description 全缺）；
+   * 由 API 層寫入分析紀錄，供摘要層標記低資料品質。續跑時為 undefined。
+   */
+  profileQuality?: ProfileQuality
 }
 
 export interface ModelPlan {
@@ -399,12 +406,8 @@ export class TradingEngine {
       try {
         onProgress?.('Data Fetcher', `Fetching company profile for ${resolvedTicker}...`)
         profile = await tools.getProfile(resolvedTicker)
-        profileContext = `Company/Fund Profile:
-- Name: ${profile.name}
-- Sector: ${profile.sector ?? 'N/A'}
-- Industry: ${profile.industry ?? 'N/A'}
-- Exchange: ${profile.exchange ?? 'N/A'}
-- Description: ${profile.description ?? 'N/A'}`
+        // Issue #262：profileContext 改於 assetType 判定後以 buildProfileContext
+        // 組裝（只列有值欄位、不印 N/A；資料受限時附守門指令與品質旗標）。
       } catch (e: any) {
         console.warn(`[TradingEngine] Failed to fetch profile for ${resolvedTicker}:`, e.message)
       }
@@ -466,6 +469,15 @@ ${recent.map(h => `- ${new Date(h.timestamp).toISOString().split('T')[0]}: Open 
       } catch (e: any) {
         console.warn(`[TradingEngine] Failed to fetch historical data for ${resolvedTicker}:`, e.message)
       }
+    }
+
+    // Issue #262：以最終 assetType 組裝 profile context 並判定資料品質。
+    // 續跑時 context 已在 job 快照中，不重算（品質旗標維持 full 預設）。
+    let profileQuality: ProfileQuality = 'full'
+    if (!isResume) {
+      const built = buildProfileContext(profile, resolvedTicker, assetType)
+      profileContext = built.text
+      profileQuality = built.quality
     }
 
     const instrumentContext = !isResume
@@ -642,6 +654,7 @@ ${historyContext}`
     }
 
     const result: AnalyzeRunResult = { state, signal, tokenUsage, completedAgents }
+    if (!isResume) result.profileQuality = profileQuality
     if (failedAgent) {
       result.failedAgent = failedAgent
       result.error = error
