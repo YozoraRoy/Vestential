@@ -13,6 +13,7 @@ import {
   buildDividendCalendar,
   type CalendarHoldingInput,
 } from '../../../../lib/dividend-calendar'
+import { getEffectiveEtfCompositions } from '../../../../lib/dividend-composition-data'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -56,7 +57,9 @@ export async function GET(req: Request) {
     const dividends = await getTwseDividendsByYear(String(year)).catch(() => [])
     const { cacheAsOf, isTradingDay } = await getDividendsCacheInfo(today)
 
-    const calendar = buildDividendCalendar(holdings, dividends, { today, year })
+    // Phase 1b 換源：持股 ETF 的實際公告組成（近 4 期定案平均）優先
+    const compositions = await getEffectiveEtfCompositions(holdings.map((h) => h.symbol))
+    const calendar = buildDividendCalendar(holdings, dividends, { today, year, compositions })
 
     return NextResponse.json({
       success: true,

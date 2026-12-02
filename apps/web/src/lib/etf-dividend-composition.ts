@@ -132,9 +132,16 @@ export const CORE_ETF_DIVIDEND_COMPOSITIONS: Record<string, EtfDividendCompositi
   },
 }
 
-/** 回傳標的之 54C 應稅股利所得佔比（台股個股為 1.0；ETF 依歷史常態佔比）。 */
-export function getTaxable54cRatio(symbol: string): { ratio: number; isEtf: boolean; note?: string } {
+/** 回傳標的之 54C 應稅股利所得佔比（台股個股為 1.0；ETF 依歷史常態佔比）。
+ *  override（Phase 1b 換源）：呼叫端預載的實際公告組成，symbol 相符時優先於常數。 */
+export function getTaxable54cRatio(
+  symbol: string,
+  override?: EtfDividendComposition | null,
+): { ratio: number; isEtf: boolean; note?: string } {
   const clean = symbol.trim().toUpperCase().replace(/\.(TW|TWO)$/i, '')
+  if (override && override.symbol === clean) {
+    return { ratio: override.dividend54cRatio, isEtf: true, note: override.asOfPeriod }
+  }
   if (CORE_ETF_DIVIDEND_COMPOSITIONS[clean]) {
     const c = CORE_ETF_DIVIDEND_COMPOSITIONS[clean]!
     return { ratio: c.dividend54cRatio, isEtf: true, note: c.asOfPeriod }
@@ -164,9 +171,16 @@ const OVERSEAS_EQUITY_ETF_SYMBOLS = new Set([
 
 const BOND_ETF_SYMBOL_RE = /^00\d{3}B$/
 
-/** 取得任一 ETF 的配息組成；債券/海外 ETF 54C=0%，未收錄台股 ETF 回傳通用基準 */
-export function getEtfDividendComposition(symbol: string): EtfDividendComposition {
+/** 取得任一 ETF 的配息組成；債券/海外 ETF 54C=0%，未收錄台股 ETF 回傳通用基準。
+ *  override（Phase 1b 換源）：symbol 相符時直接回傳呼叫端預載的實際公告組成。 */
+export function getEtfDividendComposition(
+  symbol: string,
+  override?: EtfDividendComposition | null,
+): EtfDividendComposition {
   const clean = symbol.trim().toUpperCase().replace(/\.(TW|TWO)$/i, '')
+  if (override && override.symbol === clean) {
+    return override
+  }
   if (CORE_ETF_DIVIDEND_COMPOSITIONS[clean]) {
     return CORE_ETF_DIVIDEND_COMPOSITIONS[clean]
   }
@@ -222,8 +236,9 @@ export function computeHealthTaxSafety(
   symbol: string,
   cashDividend: number,
   holdingShares: number = 0,
+  override?: EtfDividendComposition | null,
 ): HealthInsuranceSafetyEstimate {
-  const comp = getEtfDividendComposition(symbol)
+  const comp = getEtfDividendComposition(symbol, override)
   const validCash = Math.max(0, cashDividend)
   const dividend54cPerShare = validCash * comp.dividend54cRatio
 

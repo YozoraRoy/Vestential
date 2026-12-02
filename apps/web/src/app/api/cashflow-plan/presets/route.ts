@@ -11,6 +11,7 @@ import {
   upsertStockNames,
 } from '@stock/database'
 import { buildAssetProfile, type PlanAssetProfile } from '@/lib/cashflow-plan'
+import { getEffectiveEtfComposition } from '@/lib/dividend-composition-data'
 import { syncFinMindDividendsForSymbols } from '@/lib/finmind-dividends'
 
 export const runtime = 'nodejs'
@@ -109,6 +110,7 @@ export async function GET() {
       const name = resolveStockDisplayName(sym, names, 'zh-TW')
       const price = qInfo?.price ?? 0
       const symRows = rows.filter((r) => r.symbol.toUpperCase() === sym)
+      const composition = await getEffectiveEtfComposition(sym)
       profiles[sym] = buildAssetProfile({
         symbol: sym,
         name,
@@ -116,6 +118,7 @@ export async function GET() {
         price,
         rawDividends: symRows,
         today,
+        composition,
       })
     }
 

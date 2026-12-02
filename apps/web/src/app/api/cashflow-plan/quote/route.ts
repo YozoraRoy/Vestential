@@ -11,6 +11,7 @@ import {
   upsertStockNames,
 } from '@stock/database'
 import { buildAssetProfile } from '@/lib/cashflow-plan'
+import { getEffectiveEtfComposition } from '@/lib/dividend-composition-data'
 import { syncFinMindDividendsForSymbols } from '@/lib/finmind-dividends'
 
 export const runtime = 'nodejs'
@@ -88,6 +89,7 @@ export async function GET(req: NextRequest) {
       await upsertStockNames([{ symbol: clean, nameZh, nameEn, market, source: 'cashflow_quote' }]).catch(() => 0)
     }
     const name = resolveStockDisplayName(clean, names, 'zh-TW')
+    const composition = await getEffectiveEtfComposition(clean)
     const profile = buildAssetProfile({
       symbol: clean,
       name,
@@ -95,6 +97,7 @@ export async function GET(req: NextRequest) {
       price,
       rawDividends: rows,
       today,
+      composition,
     })
 
     return NextResponse.json({ success: true, profile })

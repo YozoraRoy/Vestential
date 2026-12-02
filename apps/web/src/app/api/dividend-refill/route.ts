@@ -4,6 +4,7 @@ import { registry } from '@stock/market-data'
 import { getTwseDividendsByYear, migrate } from '@stock/database'
 import { resolveServerStockNames } from '@/lib/stock-names-server'
 import { getTaxable54cRatio } from '@/lib/etf-dividend-composition'
+import { getEffectiveEtfComposition } from '@/lib/dividend-composition-data'
 import { syncFinMindDividendsForSymbols } from '@/lib/finmind-dividends'
 import { taipeiTodayStr } from '../../../lib/twse-calendar'
 import {
@@ -194,7 +195,9 @@ export async function GET(req: NextRequest) {
       .slice(0, 5)
       .map(([year, v]) => ({ year, totalCash: v.totalCash, count: v.count }))
 
-    const taxInfo = getTaxable54cRatio(rawSymbol)
+    // Phase 1b 換源：實際公告組成（近 4 期定案平均）優先，無資料沿用常數
+    const effectiveComp = await getEffectiveEtfComposition(rawSymbol)
+    const taxInfo = getTaxable54cRatio(rawSymbol, effectiveComp)
     const dividendPolicy = {
       frequency,
       exMonths,
