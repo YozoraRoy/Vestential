@@ -29,6 +29,34 @@ jobs:
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
+      - name: Open temporary Azure SQL firewall rule
+        run: |
+          NOW=$(date -u +%s)
+          CUTOFF=$((NOW - 14400))
+          for rule in $(az sql server firewall-rule list \
+            --resource-group rg-yuzora_roy_ai \
+            --server sql-stock-platform \
+            --query "[?starts_with(name, 'gha-')].name" -o tsv 2>/dev/null || true); do
+            TS=$(echo "$rule" | awk -F'-' '{print $2}')
+            if [ -n "$TS" ] && [ "$TS" -eq "$TS" ] 2>/dev/null && [ "$TS" -lt "$CUTOFF" ]; then
+              echo "Cleaning stale firewall rule: $rule"
+              az sql server firewall-rule delete \
+                --resource-group rg-yuzora_roy_ai \
+                --server sql-stock-platform \
+                --name "$rule" || true
+            fi
+          done
+          RUNNER_IP=$(curl -fsS --max-time 15 https://api.ipify.org)
+          RULE_NAME="gha-${NOW}-${{ github.run_id }}"
+          echo "Opening temporary firewall rule $RULE_NAME for $RUNNER_IP"
+          az sql server firewall-rule create \
+            --resource-group rg-yuzora_roy_ai \
+            --server sql-stock-platform \
+            --name "$RULE_NAME" \
+            --start-ip-address "$RUNNER_IP" \
+            --end-ip-address "$RUNNER_IP" >/dev/null
+          echo "SQL_FW_RULE=$RULE_NAME" >> "$GITHUB_ENV"
+
       - name: Load DATABASE_URL from Azure Key Vault
         run: |
           DATABASE_URL=$(az keyvault secret show \
@@ -68,3 +96,12 @@ jobs:
           else
             npm run sync:etf-dividend --workspace=packages/database -- --months=4
           fi
+
+      - name: Close temporary Azure SQL firewall rule
+        if: always() && env.SQL_FW_RULE != ''
+        run: |
+          echo "Deleting temporary firewall rule $SQL_FW_RULE"
+          az sql server firewall-rule delete \
+            --resource-group rg-yuzora_roy_ai \
+            --server sql-stock-platform \
+            --name "$SQL_FW_RULE" || true
