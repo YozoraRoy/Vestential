@@ -55,7 +55,7 @@ jobs:
           echo "::add-mask::$SYNC_TOKEN"
           echo "SYNC_TOKEN=$SYNC_TOKEN" >> "$GITHUB_ENV"
 
-      - name: Trigger odd-lot refresh on Azure (max 3 attempts: 10m / 15m backoff)
+      - name: 'Trigger odd-lot refresh on Azure (max 3 attempts, 10m / 15m backoff)'
         run: |
           WAIT_SECONDS=(600 900)
           CODE="000"
