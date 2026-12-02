@@ -16,9 +16,29 @@ jobs:
   health:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      actions: read
     steps:
+      - name: Check if Deploy to Azure is in progress
+        id: deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          COUNT=$(curl -fsS --max-time 10 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/deploy.yml/runs?status=in_progress&per_page=1" \
+            | jq -r '.total_count // 0' 2>/dev/null || echo "0")
+          if [ "${COUNT:-0}" -gt 0 ] 2>/dev/null; then
+            echo "deploying=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Deploy to Azure is currently in progress; skipping health check & auto-repair to avoid false positives."
+          else
+            echo "deploying=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Detect run kind
         id: kind
+        if: steps.deploy.outputs.deploying != 'true'
         run: |
           HOUR=$(date -u +%H)
           if [ "$HOUR" = "00" ]; then
@@ -29,6 +49,7 @@ jobs:
 
       - name: GET /api/health (3x backoff against deploy-window 502)
         id: get
+        if: steps.deploy.outputs.deploying != 'true'
         env:
           KIND: ${{ steps.kind.outputs.kind }}
         run: |
@@ -51,14 +72,14 @@ jobs:
           [ "$CODE" = "200" ] || echo "::error::health GET failed persistently (HTTP $CODE)"
 
       - name: Azure Login (on anomaly)
-        if: steps.get.outputs.code != '200'
+        if: steps.deploy.outputs.deploying != 'true' && steps.get.outputs.code != '200'
         uses: azure/login@v2
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
       - name: POST /api/health/repair on anomaly
         id: repair
-        if: steps.get.outputs.code != '200'
+        if: steps.deploy.outputs.deploying != 'true' && steps.get.outputs.code != '200'
         env:
           KIND: ${{ steps.kind.outputs.kind }}
         run: |
@@ -88,7 +109,7 @@ jobs:
           [ "$CODE" = "200" ] || { echo "::error::health repair failed (HTTP $CODE)"; exit 1; }
 
       - name: Daily full diag (informational)
-        if: steps.kind.outputs.kind == 'daily'
+        if: steps.deploy.outputs.deploying != 'true' && steps.kind.outputs.kind == 'daily'
         run: |
           for i in 1 2 3; do
             CODE=$(curl -s --max-time 60 "https://vestential.com/api/diag" || echo "000")
