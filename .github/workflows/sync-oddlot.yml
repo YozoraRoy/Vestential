@@ -9,24 +9,32 @@ on:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
       - name: Compute Taiwan trading date (Asia/Taipei)
         id: date
         run: |
-          # 以 Asia/Taipei 時區計算「今天」；若為六日則回推到最近交易日。
-          TODAY=$(TZ='Asia/Taipei' date +%Y%m%d)
+          # 以 Asia/Taipei 時區計算目標交易日：
+          # - 六日退回上週五；
+          # - 平日若早於 15:05（盤後零股未公布，含排程跨日延遲情境），改抓前一工作日。
+          HM=$(TZ='Asia/Taipei' date +%H%M)
           DOW=$(TZ='Asia/Taipei' date +%u)
           if [ "$DOW" = "6" ]; then
             TARGET=$(TZ='Asia/Taipei' date -d '-1 day' +%Y%m%d)
           elif [ "$DOW" = "7" ]; then
             TARGET=$(TZ='Asia/Taipei' date -d '-2 day' +%Y%m%d)
+          elif [ "$((10#$HM))" -lt 1505 ]; then
+            if [ "$DOW" = "1" ]; then
+              TARGET=$(TZ='Asia/Taipei' date -d '-3 day' +%Y%m%d)
+            else
+              TARGET=$(TZ='Asia/Taipei' date -d '-1 day' +%Y%m%d)
+            fi
           else
-            TARGET=$TODAY
+            TARGET=$(TZ='Asia/Taipei' date +%Y%m%d)
           fi
-          echo "target=$TARGET"
+          echo "hm=$HM dow=$DOW target=$TARGET"
           echo "target=$TARGET" >> "$GITHUB_OUTPUT"
 
       - name: Azure Login
@@ -47,19 +55,29 @@ jobs:
           echo "::add-mask::$SYNC_TOKEN"
           echo "SYNC_TOKEN=$SYNC_TOKEN" >> "$GITHUB_ENV"
 
-      - name: Trigger odd-lot refresh on Azure
+      - name: Trigger odd-lot refresh on Azure (max 3 attempts: 10m / 15m backoff)
         run: |
-          echo "Refreshing odd-lot for ${{ steps.date.outputs.target }}"
-          CODE=$(curl -s -o /tmp/oddlot_resp.json -w "%{http_code}" \
-            --max-time 300 \
-            -X POST \
-            -H "Authorization: Bearer $SYNC_TOKEN" \
-            -H "Content-Type: application/json" \
-            "https://vestential.com/api/odd-lot/refresh?date=${{ steps.date.outputs.target }}")
-          echo "HTTP $CODE"
-          cat /tmp/oddlot_resp.json
-          echo ""
-          if [ "$CODE" != "200" ]; then
-            echo "::error::odd-lot refresh failed (HTTP $CODE)"
-            exit 1
-          fi
+          WAIT_SECONDS=(600 900)
+          CODE="000"
+          for attempt in 1 2 3; do
+            echo "=== Attempt $attempt/3: Refreshing odd-lot for ${{ steps.date.outputs.target }} ==="
+            CODE=$(curl -s -o /tmp/oddlot_resp.json -w "%{http_code}" \
+              --max-time 300 \
+              -X POST \
+              -H "Authorization: Bearer $SYNC_TOKEN" \
+              -H "Content-Type: application/json" \
+              "https://vestential.com/api/odd-lot/refresh?date=${{ steps.date.outputs.target }}" || echo "000")
+            echo "HTTP $CODE"
+            cat /tmp/oddlot_resp.json || true
+            echo ""
+            if [ "$CODE" = "200" ]; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              DELAY=${WAIT_SECONDS[$((attempt - 1))]}
+              echo "::warning::Attempt $attempt failed (HTTP $CODE); waiting ${DELAY}s before retry..."
+              sleep "$DELAY"
+            fi
+          done
+          echo "::error::odd-lot refresh failed after 3 attempts (last HTTP $CODE)"
+          exit 1
