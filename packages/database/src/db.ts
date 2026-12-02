@@ -563,6 +563,33 @@ CREATE TABLE IF NOT EXISTS market_focus_subscribers (
       CREATE UNIQUE INDEX IF NOT EXISTS idx_alert_events_key ON alert_events(event_key);
       CREATE INDEX IF NOT EXISTS idx_alert_events_user_sent ON alert_events(user_id, sent_at);
 
+      CREATE TABLE IF NOT EXISTS etf_dividend_composition (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        symbol TEXT NOT NULL,
+        eval_date TEXT NOT NULL,
+        ex_date TEXT,
+        pay_date TEXT,
+        amount_per_unit REAL,
+        dividend_ratio REAL,
+        interest_ratio REAL,
+        equalization_ratio REAL,
+        capital_gain_ratio REAL,
+        other_ratio REAL,
+        dividend_54c_ratio REAL,
+        dividend_71_ratio REAL,
+        components_json TEXT,
+        stage TEXT NOT NULL,
+        announced_at TEXT NOT NULL,
+        source_url TEXT,
+        announcement_key TEXT NOT NULL,
+        parse_status TEXT NOT NULL DEFAULT 'parsed',
+        parse_source TEXT,
+        created_at TEXT DEFAULT (datetime('now','localtime')),
+        updated_at TEXT DEFAULT (datetime('now','localtime'))
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_etf_div_comp_key ON etf_dividend_composition(announcement_key);
+      CREATE INDEX IF NOT EXISTS idx_etf_div_comp_symbol_eval ON etf_dividend_composition(symbol, eval_date);
+
       CREATE TABLE IF NOT EXISTS cycle_entry_signals (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         edition_date TEXT NOT NULL,
@@ -1474,6 +1501,36 @@ async function getAzurePool(): Promise<sql.ConnectionPool | null> {
         );
         CREATE UNIQUE INDEX idx_alert_events_key ON alert_events(event_key);
         CREATE INDEX idx_alert_events_user_sent ON alert_events(user_id, sent_at);
+      END
+
+      IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'etf_dividend_composition')
+      BEGIN
+        CREATE TABLE etf_dividend_composition (
+          id INT IDENTITY(1,1) PRIMARY KEY,
+          symbol NVARCHAR(20) NOT NULL,
+          eval_date NVARCHAR(10) NOT NULL,
+          ex_date NVARCHAR(10),
+          pay_date NVARCHAR(10),
+          amount_per_unit FLOAT,
+          dividend_ratio FLOAT,
+          interest_ratio FLOAT,
+          equalization_ratio FLOAT,
+          capital_gain_ratio FLOAT,
+          other_ratio FLOAT,
+          dividend_54c_ratio FLOAT,
+          dividend_71_ratio FLOAT,
+          components_json NVARCHAR(MAX),
+          stage NVARCHAR(20) NOT NULL,
+          announced_at NVARCHAR(10) NOT NULL,
+          source_url NVARCHAR(500),
+          announcement_key NVARCHAR(60) NOT NULL,
+          parse_status NVARCHAR(20) NOT NULL DEFAULT 'parsed',
+          parse_source NVARCHAR(20),
+          created_at DATETIME2 DEFAULT GETDATE(),
+          updated_at DATETIME2 DEFAULT GETDATE()
+        );
+        CREATE UNIQUE INDEX idx_etf_div_comp_key ON etf_dividend_composition(announcement_key);
+        CREATE INDEX idx_etf_div_comp_symbol_eval ON etf_dividend_composition(symbol, eval_date);
       END
 
       IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'cycle_entry_signals')
@@ -8241,6 +8298,136 @@ export async function recordAlertEvent(input: {
     if (String(e).includes('UNIQUE') || String(e).includes('duplicate')) return
     throw e
   }
+}
+
+/** ETF 配息組成一列（一則 MOPS 公告；同一評價日可有多列形成版本鏈）。 */
+export interface EtfDividendCompositionRow {
+  id: number
+  symbol: string
+  eval_date: string
+  ex_date: string | null
+  pay_date: string | null
+  amount_per_unit: number | null
+  dividend_ratio: number | null
+  interest_ratio: number | null
+  equalization_ratio: number | null
+  capital_gain_ratio: number | null
+  other_ratio: number | null
+  dividend_54c_ratio: number | null
+  dividend_71_ratio: number | null
+  components_json: string | null
+  stage: string
+  announced_at: string
+  source_url: string | null
+  announcement_key: string
+  parse_status: string
+  parse_source: string | null
+}
+
+export interface EtfDividendCompositionInput {
+  symbol: string
+  evalDate: string
+  exDate?: string | null
+  payDate?: string | null
+  amountPerUnit?: number | null
+  dividendRatio?: number | null
+  interestRatio?: number | null
+  equalizationRatio?: number | null
+  capitalGainRatio?: number | null
+  otherRatio?: number | null
+  dividend54cRatio?: number | null
+  dividend71Ratio?: number | null
+  componentsJson?: string | null
+  stage: 'estimated' | 'final'
+  announcedAt: string
+  sourceUrl?: string | null
+  announcementKey: string
+  parseStatus: 'parsed' | 'needs_review'
+  parseSource?: string | null
+}
+
+/** 以 announcement_key 冪等 upsert 一則配息組成公告（Issue #263）。 */
+export async function upsertEtfDividendComposition(
+  input: EtfDividendCompositionInput,
+): Promise<void> {
+  const params = {
+    symbol: input.symbol,
+    evalDate: input.evalDate,
+    exDate: input.exDate ?? null,
+    payDate: input.payDate ?? null,
+    amount: input.amountPerUnit ?? null,
+    divR: input.dividendRatio ?? null,
+    intR: input.interestRatio ?? null,
+    eqR: input.equalizationRatio ?? null,
+    cgR: input.capitalGainRatio ?? null,
+    otR: input.otherRatio ?? null,
+    r54c: input.dividend54cRatio ?? null,
+    r71: input.dividend71Ratio ?? null,
+    compJson: input.componentsJson ?? null,
+    stage: input.stage,
+    announcedAt: input.announcedAt,
+    srcUrl: input.sourceUrl ?? null,
+    akey: input.announcementKey,
+    pstatus: input.parseStatus,
+    psource: input.parseSource ?? null,
+  }
+  const existing = await dbQueryFirst<{ id: number }>(
+    'SELECT id FROM etf_dividend_composition WHERE announcement_key = @akey',
+    { akey: input.announcementKey },
+  )
+  if (existing) {
+    await dbExecute(
+      `UPDATE etf_dividend_composition SET
+         symbol = @symbol, eval_date = @evalDate, ex_date = @exDate, pay_date = @payDate,
+         amount_per_unit = @amount, dividend_ratio = @divR, interest_ratio = @intR,
+         equalization_ratio = @eqR, capital_gain_ratio = @cgR, other_ratio = @otR,
+         dividend_54c_ratio = @r54c, dividend_71_ratio = @r71, components_json = @compJson,
+         stage = @stage, announced_at = @announcedAt, source_url = @srcUrl,
+         parse_status = @pstatus, parse_source = @psource,
+         updated_at = datetime('now','localtime')
+       WHERE id = @id`,
+      { ...params, id: existing.id },
+    )
+  } else {
+    await dbExecute(
+      `INSERT INTO etf_dividend_composition
+         (symbol, eval_date, ex_date, pay_date, amount_per_unit, dividend_ratio, interest_ratio,
+          equalization_ratio, capital_gain_ratio, other_ratio, dividend_54c_ratio, dividend_71_ratio,
+          components_json, stage, announced_at, source_url, announcement_key, parse_status, parse_source)
+       VALUES (@symbol, @evalDate, @exDate, @payDate, @amount, @divR, @intR, @eqR, @cgR, @otR,
+          @r54c, @r71, @compJson, @stage, @announcedAt, @srcUrl, @akey, @pstatus, @psource)`,
+      params,
+    )
+  }
+}
+
+/** 某 ETF 全部配息組成公告（版本鏈），新公告在前。 */
+export async function getEtfDividendCompositions(
+  symbol: string,
+): Promise<EtfDividendCompositionRow[]> {
+  return dbQueryAll<EtfDividendCompositionRow>(
+    `SELECT * FROM etf_dividend_composition WHERE symbol = @symbol
+     ORDER BY eval_date DESC, announced_at DESC, id DESC`,
+    { symbol },
+  )
+}
+
+/**
+ * 某評價日目前應採信的一列：final 優先，其次 announced_at 最新。
+ * 供展示層（Phase 1）取「預估→定案」鏈的頂端。
+ */
+export async function getCurrentEtfDividendComposition(
+  symbol: string,
+  evalDate: string,
+): Promise<EtfDividendCompositionRow | null> {
+  const row = await dbQueryFirst<EtfDividendCompositionRow>(
+    `SELECT * FROM etf_dividend_composition
+     WHERE symbol = @symbol AND eval_date = @evalDate AND parse_status = 'parsed'
+     ORDER BY CASE WHEN stage = 'final' THEN 0 ELSE 1 END, announced_at DESC, id DESC
+     LIMIT 1`,
+    { symbol, evalDate },
+  )
+  return row ?? null
 }
 
 /** 最近一筆指定類型的寄送事件（水位跨燈號比對用）。 */
