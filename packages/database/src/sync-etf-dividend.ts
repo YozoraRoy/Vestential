@@ -9,6 +9,7 @@
  * - 冪等：以 announcement_key（COMP:DATE1:SEQ_NO）upsert，重跑安全。
  */
 import {
+  getAzurePoolPublic,
   getEtfDividendCompositions,
   migrate,
   upsertEtfDividendComposition,
@@ -98,7 +99,21 @@ async function main() {
   console.log(
     `[etf-dividend] window ${fromIso}..${toIso} symbols=${symbols.join(',')} dryRun=${dryRun}`,
   )
-  if (!dryRun) await migrate()
+  if (!dryRun) {
+    // 防靜默假成功：正式環境（有 DATABASE_URL）必須真的連上 Azure SQL。
+    // GitHub runner IP 不在防火牆名單時 db 層會退回記憶體 SQLite，寫入全數蒸發
+    // 但 exit code 仍為 0——2026-12-02 #273 回補實證。連不上就讓 workflow 紅燈。
+    if (process.env.DATABASE_URL) {
+      const pool = await getAzurePoolPublic()
+      if (!pool) {
+        console.error(
+          '[etf-dividend] FATAL: DATABASE_URL 已設定但 Azure SQL 連線失敗（疑 runner IP 不在防火牆名單）；中止，避免寫入記憶體 DB 假成功。',
+        )
+        process.exit(1)
+      }
+    }
+    await migrate()
+  }
 
   let parsed = 0
   let skipped = 0
