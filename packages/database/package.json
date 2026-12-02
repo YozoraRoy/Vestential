@@ -19,14 +19,16 @@
     "db:generate-migrations": "node scripts/generate-migrations.mjs",
     "sync:mops": "npx tsx src/sync-mops.ts",
     "sync:mops:missing": "npx tsx src/sync-mops.ts --missing-only",
-    "sync:validate-gifts": "npx tsx src/sync-validate-gifts.ts"
+    "sync:validate-gifts": "npx tsx src/sync-validate-gifts.ts",
+    "sync:etf-dividend": "npx tsx src/sync-etf-dividend.ts"
   },
   "dependencies": {
     "@stock/core": "*",
     "better-sqlite3": "^12.11.1",
     "mssql": "^11.0.1",
     "node-cron": "^3.0.3",
-    "playwright": "^1.61.1"
+    "playwright": "^1.61.1",
+    "unpdf": "^1.4.0"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",
