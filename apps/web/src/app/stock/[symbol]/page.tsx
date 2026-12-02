@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { isSeoSymbol, seoNeighbors } from '@/lib/seo-symbols'
 import { getStockPageData } from '@/lib/stock-page-data'
 import { DividendRecoveryCard } from '@/components/dividend-recovery-card'
+import { DividendCompositionCard } from '@/components/dividend-composition-card'
 
 export const revalidate = 3600
 
@@ -178,6 +179,8 @@ export default async function StockPage({ params }: { params: Promise<{ symbol: 
           )}
           <DividendRecoveryCard symbol={symbol} />
         </section>
+
+        {data.composition && <DividendCompositionCard data={data.composition} />}
 
         {data.gift && (
           <section className={card}>

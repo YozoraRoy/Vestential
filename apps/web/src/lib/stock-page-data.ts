@@ -11,6 +11,8 @@ import { getGiftCalendarData, type GiftCalendarItem } from '@/lib/gift-map'
 import { isTwseTradingDay } from '@/lib/twse-calendar'
 import { getValuationBandData, type ValuationBandData } from '@/lib/valuation/band-data'
 import { getPublicAnalysisSummary, type AnalysisSummary } from '@/lib/analysis-summary'
+import { getDividendCompositionData } from '@/lib/dividend-composition-data'
+import type { DividendCompositionData } from '@/lib/dividend-composition'
 
 export interface StockDividendRow {
   exDate: string
@@ -30,6 +32,8 @@ export interface StockPageData {
   gift: GiftCalendarItem | null
   /** Issue #232：最新一筆完整 AI 分析的公開摘要（只讀快取，不觸發 LLM）。 */
   analysisSummary: AnalysisSummary | null
+  /** Issue #270：配息組成（#263 管線，僅覆蓋的 ETF 有資料，其餘為 null）。 */
+  composition: DividendCompositionData | null
 }
 
 function toTaipeiDate(ts: number): string {
@@ -56,11 +60,12 @@ export const getStockPageData = cache(async function getStockPageData(symbol: st
   const year = Number(today.slice(0, 4))
   const start5y = `${year - 5}-${today.slice(5)}`
 
-  const [band, bars, dbName, analysisSummary] = await Promise.all([
+  const [band, bars, dbName, analysisSummary, composition] = await Promise.all([
     getValuationBandData(symbol),
     fetchTwBars(symbol, start5y, today),
     getStockNameById(symbol).catch(() => null),
     getPublicAnalysisSummary(symbol).catch(() => null),
+    getDividendCompositionData(symbol).catch(() => null),
   ])
 
   const name = (band.kind === 'ok' || band.kind === 'etf' ? band.name : null) ?? dbName
@@ -120,5 +125,5 @@ export const getStockPageData = cache(async function getStockPageData(symbol: st
     }
   }
 
-  return { symbol, name, band, lastClose, ma60, deviationPct, dividendHistory, fillStats, upcomingEx, gift, analysisSummary }
+  return { symbol, name, band, lastClose, ma60, deviationPct, dividendHistory, fillStats, upcomingEx, gift, analysisSummary, composition }
 })
