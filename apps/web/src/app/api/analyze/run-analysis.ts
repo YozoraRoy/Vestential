@@ -95,6 +95,7 @@ export async function runAnalysisStream(ctx: StreamRunContext): Promise<void> {
         language,
         enabledAgents,
         assetType: result.state.assetType,
+        profileQuality: result.profileQuality ?? 'full',
         failedAgent: result.failedAgent,
         error: result.error || '',
         reports: {
@@ -166,6 +167,7 @@ export async function runAnalysisStream(ctx: StreamRunContext): Promise<void> {
     language,
     enabledAgents,
     assetType: result.state.assetType,
+    profileQuality: result.profileQuality ?? 'full',
     reports: {
       market: result.state.marketReport,
       sentiment: result.state.sentimentReport,

@@ -268,3 +268,23 @@ describe('正式站第五輪形狀回歸（00919 中文報告實測）', () => {
     expect(byKey['News Analyst']).toBe('除息旺季將至，高股息 ETF 買盤持續進駐。')
   })
 })
+
+describe('Issue #262：dataLimited 旗標', () => {
+  it('payload.profileQuality=limited → dataLimited=true；無此欄位（舊紀錄）→ false', () => {
+    const base = {
+      status: 'completed',
+      jobId: 42,
+      signal: 'Buy',
+      decision: 'Investment Thesis: 長期成長趨勢不變，評價仍屬合理。',
+      reports: { market: '技術面：均線多頭排列，MACD 翻揚。' },
+      enabledAgents: ['Market Analyst'],
+    }
+    const limited = buildAnalysisSummary(
+      makeRecord({ full_report_json: JSON.stringify({ ...base, profileQuality: 'limited' }) }),
+      null,
+    )
+    expect(limited?.dataLimited).toBe(true)
+    const legacy = buildAnalysisSummary(makeRecord({ full_report_json: JSON.stringify(base) }), null)
+    expect(legacy?.dataLimited).toBe(false)
+  })
+})

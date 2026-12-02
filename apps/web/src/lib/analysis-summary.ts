@@ -30,6 +30,11 @@ export interface AnalysisSummary {
   updatedAt: string | null
   agents: AgentConclusion[]
   recordId: number | null
+  /**
+   * Issue #262：該次分析的 profile 資料是否受限（engine 寫入
+   * profileQuality='limited'）。舊紀錄無此欄位 → false。
+   */
+  dataLimited: boolean
 }
 
 const RATING_META: Record<string, { level: number; label: string }> = {
@@ -222,6 +227,8 @@ interface StoredPayload {
   decision?: string
   reports?: Record<string, string>
   enabledAgents?: string[]
+  /** Issue #262：engine 寫入的 profile 資料品質（'full' | 'limited'）。 */
+  profileQuality?: string
 }
 
 function parsePayload(record: AnalysisRecord): StoredPayload | null {
@@ -300,6 +307,7 @@ export function buildAnalysisSummary(
     updatedAt: record.created_at ?? null,
     agents,
     recordId: record.id ?? null,
+    dataLimited: payload.profileQuality === 'limited',
   }
 }
 
