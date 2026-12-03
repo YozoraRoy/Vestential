@@ -82,7 +82,7 @@ jobs:
 
       - name: Import seed week (manual dispatch only)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.seed == 'true' }}
-        run: npm run sync:tdcc --workspace=packages/database -- --file=packages/database/seed/tdcc-20261127.csv
+        run: npm run sync:tdcc --workspace=packages/database -- --file=seed/tdcc-20261127.csv
 
       - name: Sync TDCC weekly distribution (live)
         run: |
