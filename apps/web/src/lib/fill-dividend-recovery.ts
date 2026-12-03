@@ -1,11 +1,23 @@
 /**
- * 填息力回測引擎（Issue #247/#248）：純函式、client-safe、零外部依賴。
+ * 填息力回測引擎（Issue #247/#248，#275 擴充）：純函式、client-safe、零外部依賴。
  *
  * 判定：每次除息以「除息前一日收盤」為基準價，於觀測窗內找第一個
  * 價格回到基準價的交易日。雙軌標準：mode='close' 以收盤價判定（嚴格，
  * 預設）；mode='high' 以盤中最高價判定（寬鬆）。
  * 觀測窗截斷（censoring）：「下一次除息日前一日」與「除息後最多
- * maxWindowDays 個交易日（預設 250）」取較早者；窗內未回補＝貼息。
+ * maxWindowDays 個交易日（預設 250）」取較早者。
+ *
+ * 狀態三態（#275）：窗內回補＝filled；未回補且觀測窗已被截斷（下一次
+ * 除息）或已完整觀測（達 maxWindowDays）＝discount（貼息逾期）；未回補
+ * 且資料在窗內用盡（最新一根 K 線仍落在觀測窗內）＝ongoing（進行中）。
+ * 貼息深度：maxDrawdownRate 以「收盤價」計（K 線無最低價欄位），掃描
+ * 範圍自除息日起至填息日（已填息）或觀測窗末（未填息），
+ * ＝（期間最低收盤 − 基準價）／基準價，負值、0 表示未曾跌破基準價。
+ * 回補進度 fillRatio：以除息日收盤為起點、基準價為終點，
+ * （最新收盤 − 除息日收盤）／（基準價 − 除息日收盤），夾擠 0–1；
+ * 已填息恆為 1。
+ * 多期聚合（#275）：options.periodYears 以最後一根 K 線日期為錨，
+ * 僅納入近 N 年內的除息事件重新計算摘要。
  *
  * 評分（0–100，可解釋三維加權，Issue #247 決議）：
  * - 填息率 ×50：窗內成功填息比例
@@ -30,7 +42,11 @@ export type FillMode = 'close' | 'high'
 export interface EvaluateOptions {
   mode?: FillMode
   maxWindowDays?: number
+  /** 僅納入近 N 年除息（以最後一根 K 線日期為錨）；未設定＝全部納入 */
+  periodYears?: number
 }
+
+export type FillStatus = 'filled' | 'discount' | 'ongoing'
 
 export interface DividendRecoveryEventResult {
   exDate: string
@@ -44,6 +60,14 @@ export interface DividendRecoveryEventResult {
   windowEndDate: string
   /** 是否因下一次除息截斷觀測窗 */
   censoredByNextEvent: boolean
+  /** 三態：已填息／貼息逾期／進行中（#275） */
+  status: FillStatus
+  /** 貼息最大回撤率（收盤計，掃描至填息日或窗末）；負值，0＝未曾跌破基準價 */
+  maxDrawdownRate: number
+  /** 回補進度 0–1；已填息＝1 */
+  fillRatio: number
+  /** 自除息日起已歷交易日數（除息日＝0；已填息時＝fillDays） */
+  elapsedDays: number
 }
 
 export type RecoveryGrade = 'excellent' | 'steady' | 'average' | 'warning' | 'insufficient'
@@ -59,6 +83,10 @@ export interface DividendRecoverySummary {
   score: number | null
   grade: RecoveryGrade
   gradeLabel: string
+  /** 歷次事件中最深的貼息回撤率（負值）；無事件為 null */
+  worstDrawdownRate: number | null
+  /** 本次摘要套用的年限篩選；未篩選為 null */
+  periodYears: number | null
   events: DividendRecoveryEventResult[]
 }
 
@@ -76,6 +104,17 @@ const DEFAULT_MAX_WINDOW_DAYS = 250
 const SPEED_FULL_DAYS = 0
 const SPEED_ZERO_DAYS = 120
 
+function round4(x: number): number {
+  return Math.round(x * 10000) / 10000
+}
+
+/** 以錨點日期回推 N 年的日期字串（YYYY-MM-DD）。 */
+function yearsBefore(anchorDate: string, years: number): string {
+  const d = new Date(`${anchorDate}T00:00:00Z`)
+  d.setUTCFullYear(d.getUTCFullYear() - years)
+  return d.toISOString().slice(0, 10)
+}
+
 export function gradeForScore(score: number | null): RecoveryGrade {
   if (score == null) return 'insufficient'
   if (score >= 90) return 'excellent'
@@ -91,6 +130,10 @@ export function evaluateDividendRecovery(
 ): DividendRecoverySummary {
   const mode: FillMode = options.mode === 'high' ? 'high' : 'close'
   const maxWindowDays = Math.max(1, Math.floor(options.maxWindowDays ?? DEFAULT_MAX_WINDOW_DAYS))
+  const periodYears =
+    options.periodYears != null && Number.isFinite(options.periodYears) && options.periodYears > 0
+      ? Math.floor(options.periodYears)
+      : null
 
   const cleanBars = (bars ?? [])
     .filter((b) => b && DATE_RE.test(b.date) && Number.isFinite(b.close) && b.close > 0)
@@ -99,10 +142,16 @@ export function evaluateDividendRecovery(
   cleanBars.forEach((b, i) => barIndexByDate.set(b.date, i))
 
   const seen = new Set<string>()
-  const cleanEvents = (events ?? [])
+  let cleanEvents = (events ?? [])
     .filter((e) => e && DATE_RE.test(e.exDate) && Number.isFinite(e.cashDividend))
     .filter((e) => (seen.has(e.exDate) ? false : (seen.add(e.exDate), true)))
     .sort((a, b) => a.exDate.localeCompare(b.exDate))
+
+  // 多期聚合：以最後一根 K 線日期為錨，僅保留近 N 年內的除息事件。
+  if (periodYears != null && cleanBars.length > 0) {
+    const cutoff = yearsBefore(cleanBars[cleanBars.length - 1]!.date, periodYears)
+    cleanEvents = cleanEvents.filter((e) => e.exDate >= cutoff)
+  }
 
   const results: DividendRecoveryEventResult[] = []
 
@@ -135,23 +184,51 @@ export function evaluateDividendRecovery(
     if (windowEndIdx < exIdx) continue
 
     let fillDays: number | null = null
+    let minClose = Number.POSITIVE_INFINITY
     for (let i = exIdx; i <= windowEndIdx; i++) {
       const bar = cleanBars[i]!
+      if (bar.close < minClose) minClose = bar.close
       const price = mode === 'high' ? (bar.high != null && Number.isFinite(bar.high) ? bar.high : bar.close) : bar.close
       if (price >= referencePrice) {
         fillDays = i - exIdx
         break
       }
     }
+    const filled = fillDays != null
+    // minClose 於掃描中同步追蹤：已填息時迴圈在填息日即 break，故回撤僅計
+    // 至填息日（填息後走勢與貼息無關）；未填息則計至觀測窗末。
+    const maxDrawdownRate = round4(Math.min(0, (minClose - referencePrice) / referencePrice))
+
+    const observedCount = windowEndIdx - exIdx + 1
+    const status: FillStatus = filled
+      ? 'filled'
+      : !censoredByNextEvent && observedCount < maxWindowDays
+        ? 'ongoing'
+        : 'discount'
+    const elapsedDays = filled ? fillDays! : windowEndIdx - exIdx
+
+    let fillRatio: number
+    if (filled) {
+      fillRatio = 1
+    } else {
+      const exClose = cleanBars[exIdx]!.close
+      const lastClose = cleanBars[windowEndIdx]!.close
+      const gap = referencePrice - exClose
+      fillRatio = gap > 0 ? round4(Math.max(0, Math.min(1, (lastClose - exClose) / gap))) : 0
+    }
 
     results.push({
       exDate: ev.exDate,
       cashDividend: ev.cashDividend,
       referencePrice,
-      filled: fillDays != null,
+      filled,
       fillDays,
       windowEndDate: cleanBars[windowEndIdx]!.date,
       censoredByNextEvent,
+      status,
+      maxDrawdownRate,
+      fillRatio,
+      elapsedDays,
     })
   }
 
@@ -168,6 +245,8 @@ export function evaluateDividendRecovery(
         ? fillDaysList[Math.floor(fillDaysList.length / 2)]!
         : (fillDaysList[fillDaysList.length / 2 - 1]! + fillDaysList[fillDaysList.length / 2]!) / 2
       : null
+
+  const worstDrawdownRate = eventCount > 0 ? Math.min(...results.map((r) => r.maxDrawdownRate)) : null
 
   let score: number | null = null
   if (eventCount > 0 && fillRate != null) {
@@ -192,6 +271,8 @@ export function evaluateDividendRecovery(
     score,
     grade,
     gradeLabel: RECOVERY_GRADE_LABELS[grade],
+    worstDrawdownRate,
+    periodYears,
     events: results,
   }
 }

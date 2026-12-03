@@ -1363,6 +1363,15 @@ export interface Dict {
     eventsLabel: string
     filled: string
     unfilled: string
+    period3y: string
+    period5y: string
+    statusOngoing: string
+    statusDiscount: string
+    ongoingLabel: string
+    recoveredLabel: string
+    elapsedLabel: string
+    drawdownLabel: string
+    drawdownNote: string
     daysUnit: string
     noData: string
     loading: string
