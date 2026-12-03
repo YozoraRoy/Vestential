@@ -10,7 +10,9 @@
  *   17 合計於匯入時排除），以 (symbol, data_date, level) 冪等 upsert。
  * - --file 改讀本地 CSV（種子匯入：seed/tdcc-20261127.csv 為 2026-11-27 那週）。
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   getAzurePoolPublic,
   migrate,
@@ -105,8 +107,18 @@ function parseArgs(argv: string[]) {
   return { dryRun, file, symbols }
 }
 
+/** --file 路徑以 cwd 為準找不到時，退回相對 packages/database 根目錄解析（npm workspace 執行時 cwd 即該目錄，自 repo 根目錄手跑也能通）。 */
+function resolveInputFile(file: string): string {
+  if (existsSync(file)) return file
+  const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
+  for (const cand of [join(pkgRoot, file), join(pkgRoot, file.replace(/^packages\/database\//, ''))]) {
+    if (existsSync(cand)) return cand
+  }
+  return file
+}
+
 async function loadCsvText(file: string | null): Promise<string> {
-  if (file) return readFileSync(file, 'utf-8')
+  if (file) return readFileSync(resolveInputFile(file), 'utf-8')
   const res = await fetch(TDCC_CSV_URL, { signal: AbortSignal.timeout(60_000) })
   if (!res.ok) throw new Error(`TDCC CSV 下載失敗: HTTP ${res.status}`)
   return res.text()
