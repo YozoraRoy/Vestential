@@ -238,6 +238,15 @@ export function PortfolioDividendCalendar({
                     : `尚未公告之月份（如今年 12 月及明年）已依近 ${estimateYears} 年同月份歷史配息均算預估（實際以投信/公司公告為準）`}
             </p>
           ) : null}
+          {calendar.hasQuarterlyCycleEstimates ? (
+            <p className="mt-1.5 ml-0 sm:ml-2 inline-flex items-center gap-1.5 rounded-lg border border-violet-500/30 bg-violet-500/10 px-2.5 py-1 text-[11px] text-violet-300">
+              {locale === 'en'
+                ? 'Purple items: quarterly cycle estimates for newly listed ETFs (<1Y history)'
+                : locale === 'ja'
+                  ? '紫色：上場1年未満の四半期配当ETFの欠落四半期補完試算'
+                  : '紫色標記：上市未滿一年季配 ETF 依現有配息平均補齊缺漏季別（僅供參考）'}
+            </p>
+          ) : null}
           {calendar.excludedHoldings.length > 0 ? (
             <p className="mt-1.5 ml-0 sm:ml-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-500/30 bg-slate-500/10 px-2.5 py-1 text-[11px] text-[var(--text-secondary)]">
               {t.excludedNoticePrefix} {calendar.excludedHoldings.length} {t.excludedNoticeSuffix}（
@@ -480,7 +489,11 @@ export function PortfolioDividendCalendar({
                       return (
                         <div
                           key={`${ev.symbol}:${ev.exDate}`}
-                          className="rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)]/60 p-3 text-xs"
+                          className={`rounded-xl border bg-[var(--bg-secondary)]/60 p-3 text-xs ${
+                            ev.estimateKind === 'quarterly_cycle'
+                              ? 'border-[var(--border)] border-l-2 border-l-violet-400/80'
+                              : 'border-[var(--border)]'
+                          }`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div>
@@ -552,11 +565,21 @@ export function PortfolioDividendCalendar({
                             ) : null}
 
                             {ev.isEstimated ? (
-                              <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-300">
-                                {locale === 'en'
-                                  ? `Est. (${ev.sourceYear ?? '3Y avg'})`
-                                  : ev.estimateLabel || `依 ${ev.sourceYear} 推估`}
-                              </span>
+                              ev.estimateKind === 'quarterly_cycle' ? (
+                                <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-medium text-violet-300">
+                                  {locale === 'en'
+                                    ? 'Est. (Cycle)'
+                                    : locale === 'ja'
+                                      ? '四半期補完試算'
+                                      : ev.estimateLabel || '季配補齊預估'}
+                                </span>
+                              ) : (
+                                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-300">
+                                  {locale === 'en'
+                                    ? `Est. (${ev.sourceYear ?? '3Y avg'})`
+                                    : ev.estimateLabel || `依 ${ev.sourceYear} 推估`}
+                                </span>
+                              )
                             ) : null}
 
                             {ev.nhiTriggered && (

@@ -8,6 +8,7 @@
  */
 
 import { getTaxable54cRatio, type EtfDividendComposition } from './etf-dividend-composition'
+import { isEtfSymbol } from './portfolio-net'
 
 export const TAX_RULES_EFFECTIVE_YEAR = 2026
 export const NHI_SUPPLEMENT_THRESHOLD = 20_000
@@ -67,6 +68,8 @@ export interface DividendCalendarEvent {
   payEstimated?: boolean
   /** 是否為去年同期推估（非正式除息公告） */
   isEstimated?: boolean
+  /** 推估類型：same_month（同月歷史均算）| quarterly_cycle（上市未滿一年季配缺漏季別補齊） */
+  estimateKind?: 'same_month' | 'quarterly_cycle'
   /** 推估來源年份 */
   sourceYear?: number
   /** 推估說明（例如「近3年同月均算」） */
@@ -97,6 +100,8 @@ export interface DividendCalendarResult {
   hasHoldings: boolean
   eventCount: number
   isEstimatedYear: boolean
+  /** 是否包含「上市未滿一年季配 ETF 缺漏季別補齊」預估事件 */
+  hasQuarterlyCycleEstimates: boolean
   estimatedFromYear: number | null
   totalGross: number
   totalNhiFee: number
@@ -234,6 +239,34 @@ function diffCalendarDays(fromIso: string, toIso: string): number | null {
 
 export type EstimateLookbackYears = 1 | 2 | 3
 
+/**
+ * 推斷「上市未滿一年、僅有部分季別紀錄的季配 ETF」缺漏月份：
+ * - 僅對 ETF（isEtfSymbol）生效；
+ * - 歷史不重複除息月份數為 2 或 3 個月；
+ * - 所有已出現月份同屬 (m - 1) % 3 同一季配群組，且僅 2 個月份時差距不為 6（排除半年配如 1/7 月）；
+ * - 回傳該群組 4 個季配月份中尚未出現的缺漏月份（1..12 升冪）；不符合條件回空陣列。
+ */
+export function inferQuarterlyCycleMissingMonths(
+  symbol: string,
+  samples: readonly { exDate: string; cashDiv: number }[],
+): number[] {
+  if (!isEtfSymbol(symbol) || samples.length === 0) return []
+  const monthSet = new Set<number>()
+  for (const s of samples) {
+    const m = Number(s.exDate.slice(5, 7))
+    if (m >= 1 && m <= 12) monthSet.add(m)
+  }
+  if (monthSet.size < 2 || monthSet.size > 3) return []
+
+  const months = [...monthSet].sort((a, b) => a - b)
+  const mod = (months[0]! - 1) % 3
+  if (!months.every((m) => (m - 1) % 3 === mod)) return []
+  if (months.length === 2 && months[1]! - months[0]! === 6) return []
+
+  const fullCycle = [mod + 1, mod + 4, mod + 7, mod + 10]
+  return fullCycle.filter((m) => !monthSet.has(m))
+}
+
 export function buildDividendCalendar(
   holdings: readonly CalendarHoldingInput[],
   dividends: readonly CalendarDividendInput[],
@@ -327,6 +360,7 @@ export function buildDividendCalendar(
       hasHoldings: rawHoldingMap.size > 0,
       eventCount: 0,
       isEstimatedYear: false,
+      hasQuarterlyCycleEstimates: false,
       estimatedFromYear: null,
       totalGross: 0,
       totalNhiFee: 0,
@@ -350,6 +384,7 @@ export function buildDividendCalendar(
   let totalNet = 0
   let eventCount = 0
   let hasEstimatedEvents = false
+  let hasQuarterlyCycleEstimates = false
 
   // 統計各標的歷史「除息日 → 發放日」平均間隔天數，供未來未公告發放日推估使用
   const lagSumBySym = new Map<string, { sum: number; count: number }>()
@@ -380,6 +415,7 @@ export function buildDividendCalendar(
     isEstimated: boolean,
     sourceYear?: number,
     estimateLabel?: string,
+    estimateKind?: 'same_month' | 'quarterly_cycle',
   ) => {
     const holding = holdingMap.get(sym)
     if (!holding) return
@@ -432,7 +468,7 @@ export function buildDividendCalendar(
       payDate: resolvedPayDate,
       payStatus,
       ...(resolvedPayDate && !hasRealPayDate ? { payEstimated: true } : {}),
-      ...(isEstimated ? { isEstimated: true, sourceYear, estimateLabel } : {}),
+      ...(isEstimated ? { isEstimated: true, sourceYear, estimateLabel, estimateKind: estimateKind ?? 'same_month' } : {}),
     }
 
     const bucket = months[month - 1]!
@@ -447,7 +483,10 @@ export function buildDividendCalendar(
     totalNet += netAmount
     eventCount++
     dividendGeneratingSymbols.add(sym)
-    if (isEstimated) hasEstimatedEvents = true
+    if (isEstimated) {
+      hasEstimatedEvents = true
+      if (estimateKind === 'quarterly_cycle') hasQuarterlyCycleEstimates = true
+    }
   }
 
   for (const d of dividends ?? []) {
@@ -475,33 +514,58 @@ export function buildDividendCalendar(
       const minHistYear = maxHistYear - estimateYears + 1
 
       for (const sym of holdingMap.keys()) {
+        const allWindowSamples: { exDate: string; cashDiv: number }[] = []
+        for (const d of dividends ?? []) {
+          const dSym = (d.symbol ?? '').trim().toUpperCase()
+          const dDate = (d.ex_date ?? '').trim()
+          const dDiv = Number(d.cash_dividend)
+          if (dSym !== sym || !DATE_RE.test(dDate) || !Number.isFinite(dDiv) || dDiv <= 0) continue
+          const dYear = Number(dDate.slice(0, 4))
+          if (dYear >= minHistYear && dYear <= maxHistYear) {
+            allWindowSamples.push({ exDate: dDate, cashDiv: adjustDividendForSplits(sym, dDate, dDiv) })
+          }
+        }
+        allWindowSamples.sort((a, b) => (a.exDate < b.exDate ? 1 : -1))
+        const missingQuarterlyMonths = new Set(inferQuarterlyCycleMissingMonths(sym, allWindowSamples))
+        const cycleAvgDiv =
+          missingQuarterlyMonths.size > 0 && allWindowSamples.length > 0
+            ? Math.round((allWindowSamples.reduce((s, x) => s + x.cashDiv, 0) / allWindowSamples.length) * 1000) / 1000
+            : 0
+        const cycleLatestSample = allWindowSamples[0]
+
         for (let m = 1; m <= 12; m++) {
           if (officialSymbolMonths.has(`${sym}:${targetExYear}:${m}`)) continue
           if (targetExYear === currentYear && m < currentMonth) continue
           if (targetExYear < currentYear) continue
 
           const mmStr = String(m).padStart(2, '0')
-          const samples: { exDate: string; cashDiv: number }[] = []
-          for (const d of dividends ?? []) {
-            const dSym = (d.symbol ?? '').trim().toUpperCase()
-            const dDate = (d.ex_date ?? '').trim()
-            const dDiv = Number(d.cash_dividend)
-            if (dSym !== sym || !DATE_RE.test(dDate) || !Number.isFinite(dDiv) || dDiv <= 0) continue
-            const dYear = Number(dDate.slice(0, 4))
-            const dMonth = Number(dDate.slice(5, 7))
-            if (dYear >= minHistYear && dYear <= maxHistYear && dMonth === m) {
-              samples.push({ exDate: dDate, cashDiv: adjustDividendForSplits(sym, dDate, dDiv) })
-            }
+          const samples = allWindowSamples.filter((s) => Number(s.exDate.slice(5, 7)) === m)
+          if (samples.length > 0) {
+            const avgDiv = Math.round((samples.reduce((s, x) => s + x.cashDiv, 0) / samples.length) * 1000) / 1000
+            const latestSample = samples[0]!
+            const dd = latestSample.exDate.slice(8, 10) === '29' && m === 2 ? '28' : latestSample.exDate.slice(8, 10)
+            const latestSampleYear = Number(latestSample.exDate.slice(0, 4))
+            const label = samples.length >= 2 ? `近${samples.length}年同月均算` : `依 ${latestSampleYear} 推估`
+            pushEvent(sym, `${targetExYear}-${mmStr}-${dd}`, avgDiv, null, true, latestSampleYear, label, 'same_month')
+            continue
           }
-          if (samples.length === 0) continue
 
-          samples.sort((a, b) => (a.exDate < b.exDate ? 1 : -1))
-          const avgDiv = Math.round((samples.reduce((s, x) => s + x.cashDiv, 0) / samples.length) * 1000) / 1000
-          const latestSample = samples[0]!
-          const dd = latestSample.exDate.slice(8, 10) === '29' && m === 2 ? '28' : latestSample.exDate.slice(8, 10)
-          const latestSampleYear = Number(latestSample.exDate.slice(0, 4))
-          const label = samples.length >= 2 ? `近${samples.length}年同月均算` : `依 ${latestSampleYear} 推估`
-          pushEvent(sym, `${targetExYear}-${mmStr}-${dd}`, avgDiv, null, true, latestSampleYear, label)
+          // 上市未滿一年、僅有部分季別紀錄的季配 ETF：補齊缺漏季別（紫羅蘭色特別標記）
+          if (missingQuarterlyMonths.has(m) && cycleLatestSample && cycleAvgDiv > 0) {
+            const rawDay = cycleLatestSample.exDate.slice(8, 10)
+            const dd = Number(rawDay) >= 29 && m === 2 ? '28' : rawDay
+            const latestSampleYear = Number(cycleLatestSample.exDate.slice(0, 4))
+            pushEvent(
+              sym,
+              `${targetExYear}-${mmStr}-${dd}`,
+              cycleAvgDiv,
+              null,
+              true,
+              latestSampleYear,
+              '季配補齊預估',
+              'quarterly_cycle',
+            )
+          }
         }
       }
     }
@@ -540,6 +604,7 @@ export function buildDividendCalendar(
     hasHoldings: true,
     eventCount,
     isEstimatedYear: hasEstimatedEvents,
+    hasQuarterlyCycleEstimates,
     estimatedFromYear: hasEstimatedEvents ? prevYear : null,
     totalGross,
     totalNhiFee,

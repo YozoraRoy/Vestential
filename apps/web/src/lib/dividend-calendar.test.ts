@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   buildDividendCalendar,
+  inferQuarterlyCycleMissingMonths,
   computeDividendTaxCredit,
   computeNhiSupplementFee,
   shouldWarnNhiForHolding,
@@ -260,5 +261,47 @@ describe('Issue #120 dividend-calendar engine', () => {
       estimateYears: 3,
     })
     expect(y3.months[0]?.events[0]?.cashDividendPerShare).toBe(0.879)
+  })
+
+  it('上市未滿一年季配 ETF（如 00992A 僅 7/10 月）於 2027 補齊 1/4 月並標記 quarterly_cycle（#286）', () => {
+    const res = buildDividendCalendar(
+      [{ symbol: '00992A', name: '主動群益科技創新', shares: 1000, market: 'tw' }],
+      [
+        { symbol: '00992A', ex_date: '2026-07-16', cash_dividend: 0.47, pay_date: '2026-08-11' },
+        { symbol: '00992A', ex_date: '2026-10-19', cash_dividend: 0.85, pay_date: '2026-11-13' },
+      ],
+      { today: '2026-12-03', year: 2027, groupBy: 'ex' },
+    )
+    expect(res.eventCount).toBe(4)
+    expect(res.hasQuarterlyCycleEstimates).toBe(true)
+    expect(res.totalGross).toBe(2640) // (0.66 + 0.66 + 0.47 + 0.85) * 1000
+
+    expect(res.months[0]?.events[0]?.estimateKind).toBe('quarterly_cycle')
+    expect(res.months[0]?.events[0]?.cashDividendPerShare).toBe(0.66)
+    expect(res.months[3]?.events[0]?.estimateKind).toBe('quarterly_cycle')
+    expect(res.months[3]?.events[0]?.cashDividendPerShare).toBe(0.66)
+    expect(res.months[6]?.events[0]?.estimateKind).toBe('same_month')
+    expect(res.months[9]?.events[0]?.estimateKind).toBe('same_month')
+  })
+
+  it('半年配（1/7 月）、年配（1 筆）及非 ETF 個股不觸發季配週期補齊（#286）', () => {
+    // 半年配 ETF（1 月與 7 月，差距 6 個月）
+    expect(
+      inferQuarterlyCycleMissingMonths('006208', [
+        { exDate: '2026-01-15', cashDiv: 1.0 },
+        { exDate: '2026-07-15', cashDiv: 1.2 },
+      ]),
+    ).toEqual([])
+    // 年配（僅 1 筆）
+    expect(
+      inferQuarterlyCycleMissingMonths('00900', [{ exDate: '2026-08-15', cashDiv: 0.5 }]),
+    ).toEqual([])
+    // 非 ETF 個股（如 2330 即使有 2 筆也不套用 ETF 規則）
+    expect(
+      inferQuarterlyCycleMissingMonths('2330', [
+        { exDate: '2026-07-16', cashDiv: 5 },
+        { exDate: '2026-10-19', cashDiv: 5 },
+      ]),
+    ).toEqual([])
   })
 })
