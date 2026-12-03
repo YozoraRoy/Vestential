@@ -70,6 +70,7 @@ export {
   upsertMarketLevel, upsertMarketLevels, getMarketLevels, getLatestMarketLevel, getMarketLevelByDate,
   upsertDailyMover, getDailyMoversHistory, getLatestDailyMover, getDailyMoverByDate, listDailyMoverDates,
   upsertEtfDividendComposition, getEtfDividendCompositions, getCurrentEtfDividendComposition,
+  upsertTdccWeeklyDistribution, getTdccWeeklyDistribution,
 } from './db.js'
 export type { AnalysisRecord, AnalysisJobRow, AnalysisJobInput, AnalysisJobUpdate, AnalysisJobAgentState, AnalysisJobStatus, PortfolioRecord, PortfolioRecordInput, PortfolioRecordUpdate, PortfolioSyncedPricePatch, PortfolioSyncTarget, TradeJournalEntry, TradeJournalInput, TradeJournalDirection, TradeJournalUpdate, HistoricalGift, UserRow, UserIdentityRow, AuthProvider, IdentityInput, QuotaResult, MarketFocusItem, MarketFocusMeta, MarketFocusWind, MarketFocusWindDirection, MarketFocusLogRow, MarketFocusLogInput,
   ArenaSeasonRow, ArenaAgentRow, ArenaHoldingRow, ArenaTradeRow, ArenaSnapshotRow, ArenaAgentInput, ArenaLeaderboardRow,
@@ -87,6 +88,7 @@ export type { AnalysisRecord, AnalysisJobRow, AnalysisJobInput, AnalysisJobUpdat
   MarketLevelRow, MarketLevelStatus, MarketLevelInput,
   DailyMoverRow, DailyMoverInput,
   EtfDividendCompositionRow, EtfDividendCompositionInput,
+  TdccWeeklyDistributionRow, TdccWeeklyDistributionInput,
   PortfolioTransactionInput, PortfolioTransactionRow, PortfolioTransactionUpdatePatch, PortfolioOwnerFilter,
   ApiErrorCategory, ApiErrorActorType, ApiErrorLogInput, ApiErrorLogRow, ApiErrorSummary } from './db.js'
 export { exportSyncData, mergeExports, applySyncMerge, applySyncImport, SYNC_TABLES } from './sync.js'
