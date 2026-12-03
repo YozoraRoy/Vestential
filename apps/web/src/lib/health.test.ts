@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { beforeOddLotSyncDeadline, classifyOddLotFreshness, computeAppOk, DATA_FRESHNESS_ISSUE_CODES, ODD_LOT_EXPECTED_SYNC_DEADLINE_TW, resolveBuildInfo } from './health'
+import { beforeOddLotSyncDeadline, classifyOddLotFreshness, computeAppOk, DATA_FRESHNESS_ISSUE_CODES, ODD_LOT_EXPECTED_SYNC_DEADLINE_TW, ODD_LOT_REPAIR_MAX_DATES, planOddLotRepairDates, resolveBuildInfo, shouldRepairOddLot, type HealthReport } from './health'
 
 /** 以「台灣時間牆鐘」建構 UTC ms（TW = UTC+8，台灣無日光節約，偏移恆為 8h）。 */
 function twMs(year: number, month: number, day: number, hour: number, minute: number): number {
@@ -151,5 +151,94 @@ describe('computeAppOk（#299 資料新鮮度不綁架 deploy 把關）', () => 
     for (const code of ['mf_empty', 'mf_null_content', 'mf_meta_missing', 'mf_stale', 'mf_fallback', 'mf_logs_growing', 'cycle_entry_missing', 'cycle_entry_stale', 'oddlot_empty', 'oddlot_stale', 'oddlot_future']) {
       expect(DATA_FRESHNESS_ISSUE_CODES.has(code)).toBe(true)
     }
+  })
+})
+
+/** 只帶 oddLot check 的最小 HealthReport（planOddLotRepairDates 只讀 checks.oddLot）。 */
+function reportWithOddLot(latestDate: string | null, expectedDate: string): HealthReport {
+  return {
+    ok: false,
+    appOk: true,
+    generatedAt: '2026-12-04T00:00:00.000Z',
+    build: { version: 'test', builtAt: '2026-12-04T00:00:00.000Z' },
+    total: 0,
+    issues: [],
+    checks: { oddLot: { latestDate, expectedDate } },
+  }
+}
+
+// 2026-12 月曆：12/01 二、12/02 三、12/03 四、12/04 五、12/05 六、12/06 日、12/07 一、12/08 二
+describe('planOddLotRepairDates（#302 repair 逐日回補缺失交易日）', () => {
+  it('① 落後一日、同步窗口已關閉 → 以 expectedDate 為目標', () => {
+    const report = reportWithOddLot('20261203', '20261204')
+    const now = twMs(2026, 12, 4, 21, 0) // 週五 21:00 TW（20:10 之後）
+    expect(planOddLotRepairDates(report, now)).toEqual(['20261204'])
+    expect(shouldRepairOddLot(report, now)).toBe(true)
+  })
+
+  it('② 已新鮮 → 計畫為空、no-op', () => {
+    const report = reportWithOddLot('20261204', '20261204')
+    const now = twMs(2026, 12, 4, 21, 0)
+    expect(planOddLotRepairDates(report, now)).toEqual([])
+    expect(shouldRepairOddLot(report, now)).toBe(false)
+  })
+
+  it('③ 交易日清晨、唯一缺失日為今日且仍在預期同步窗口 → 不抓今日未公布資料', () => {
+    const report = reportWithOddLot('20261203', '20261204')
+    const now = twMs(2026, 12, 4, 9, 0) // 週五 09:00 TW（20:10 之前）
+    expect(planOddLotRepairDates(report, now)).toEqual([])
+    expect(shouldRepairOddLot(report, now)).toBe(false)
+  })
+
+  it('③b 次交易日清晨、缺失前一交易日（#298 事故形狀）→ 只補前一交易日，不抓今日', () => {
+    const report = reportWithOddLot('20261202', '20261204')
+    const now = twMs(2026, 12, 4, 6, 0) // 週五 06:00 TW，expectedDate=今日
+    expect(planOddLotRepairDates(report, now)).toEqual(['20261203'])
+    expect(shouldRepairOddLot(report, now)).toBe(true)
+  })
+
+  it('④ 落後多日 → 逐日補齊至 expectedDate（升序）', () => {
+    const report = reportWithOddLot('20261201', '20261204')
+    const now = twMs(2026, 12, 4, 21, 0)
+    expect(planOddLotRepairDates(report, now)).toEqual(['20261202', '20261203', '20261204'])
+  })
+
+  it('④b 落後多日跨週末 → 只列交易日（跳過六日）', () => {
+    const report = reportWithOddLot('20261204', '20261208')
+    const now = twMs(2026, 12, 8, 21, 0) // 週二 21:00 TW
+    expect(planOddLotRepairDates(report, now)).toEqual(['20261207', '20261208'])
+  })
+
+  it('④c 落後超過單次上限 → 只回傳最早的 ODD_LOT_REPAIR_MAX_DATES 日', () => {
+    const report = reportWithOddLot('20261120', '20261204')
+    const now = twMs(2026, 12, 4, 21, 0)
+    const plan = planOddLotRepairDates(report, now)
+    expect(plan).toHaveLength(ODD_LOT_REPAIR_MAX_DATES)
+    expect(plan).toEqual(['20261123', '20261124', '20261125', '20261126', '20261127'])
+  })
+
+  it('全空（latestDate=null）→ 只補 expectedDate；窗口內則不抓', () => {
+    const report = reportWithOddLot(null, '20261204')
+    expect(planOddLotRepairDates(report, twMs(2026, 12, 4, 21, 0))).toEqual(['20261204'])
+    expect(planOddLotRepairDates(report, twMs(2026, 12, 4, 9, 0))).toEqual([])
+  })
+
+  it('latestDate 超前 expectedDate（future）→ 不處理（屬日期錯標籤，refresh 無效）', () => {
+    const report = reportWithOddLot('20261207', '20261204')
+    expect(planOddLotRepairDates(report, twMs(2026, 12, 4, 21, 0))).toEqual([])
+    expect(shouldRepairOddLot(report, twMs(2026, 12, 4, 21, 0))).toBe(false)
+  })
+
+  it('週末、expectedDate 為上週五且缺失 → 可回補（不再要求今日為交易日）', () => {
+    const report = reportWithOddLot('20261203', '20261204')
+    const now = twMs(2026, 12, 6, 12, 0) // 週日中午 TW，expectedDate=上週五
+    expect(planOddLotRepairDates(report, now)).toEqual(['20261204'])
+    expect(shouldRepairOddLot(report, now)).toBe(true)
+  })
+
+  it('checks 缺 oddLot → 計畫為空（防禦）', () => {
+    const report = reportWithOddLot('20261203', '20261204')
+    report.checks = {}
+    expect(planOddLotRepairDates(report, twMs(2026, 12, 4, 21, 0))).toEqual([])
   })
 })
