@@ -313,12 +313,73 @@ export async function runHealthChecks(): Promise<HealthReport> {
   }
 }
 
-/** 判斷當日(Asia/Taipei)是否為台股交易日,供 odd-lot 修復使用。 */
-export function shouldRepairOddLot(current: HealthReport): boolean {
-  const stale = current.issues.some((i) => i.code === 'oddlot_stale' || i.code === 'oddlot_empty')
-  if (!stale) return false
-  const now = new Date()
-  const nowTw = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(now)
-  const todayTw = new Date(`${nowTw}T00:00:00`)
-  return isTaiwanMarketTradingDay(todayTw)
+/**
+ * 單次 repair 最多回補的交易日數（Issue #302）：避免逐日呼叫 refresh
+ * 超過 health-report 呼叫端（curl --max-time 300）的時間上限；
+ * 未補完者由下一次 repair 依新的 latestDate 續補（計畫每次依當下報告重算）。
+ */
+export const ODD_LOT_REPAIR_MAX_DATES = 5
+
+function parseCompactDate(compact: string): Date | null {
+  if (!/^\d{8}$/.test(compact)) return null
+  const d = new Date(Number(compact.slice(0, 4)), Number(compact.slice(4, 6)) - 1, Number(compact.slice(6, 8)))
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+/**
+ * Issue #302：odd-lot 自癒計畫（純函式，可單測）——回傳 repair 應逐日回補的
+ * 交易日（YYYYMMDD，升序），空陣列表示不需（或尚不可）修復。
+ *
+ * 日期判定全部重用既有邏輯，不另立第二套：
+ * - 基準直接讀 runHealthChecks 已算好的 checks.oddLot（latestDate／expectedDate）；
+ * - 落後判定用 classifyOddLotFreshness（'ok'／'future' 不處理：future 是日期
+ *   錯標籤問題，屬 admin repair 範圍，refresh 回補無效）；
+ * - 區間 (latestDate, expectedDate] 內的交易日以 isTaiwanMarketTradingDay 列舉；
+ * - expectedDate 仍在「預期同步窗口」（beforeOddLotSyncDeadline）時，今日資料
+ *   尚未到期 → 剔除 expectedDate 本人、只補更早的缺失日（交回 sync-oddlot
+ *   排程）；絕不抓 expectedDate 之後的日期。
+ * - latestDate 為 null（全空）→ 只補 expectedDate 一天；
+ * - 單次上限 ODD_LOT_REPAIR_MAX_DATES 日（升序取最早者先補）。
+ *
+ * 背景：舊版 repair 呼叫 refresh 不帶 date，refresh 以「今日」推導目標日，
+ * 跨日後缺失的前一交易日永遠不會被回補（#298 旁支發現）。
+ */
+export function planOddLotRepairDates(current: HealthReport, nowMs: number = Date.now()): string[] {
+  const odd = current.checks?.oddLot as { latestDate?: string | null; expectedDate?: string } | undefined
+  const expected = odd?.expectedDate
+  if (!expected || !parseCompactDate(expected)) return []
+  const latest = odd?.latestDate ?? null
+  const freshness = classifyOddLotFreshness(latest, expected)
+  if (freshness === 'ok' || freshness === 'future') return []
+
+  let candidates: string[]
+  if (!latest) {
+    candidates = [expected]
+  } else {
+    const start = parseCompactDate(latest)
+    const end = parseCompactDate(expected)
+    if (!start || !end) return []
+    candidates = []
+    const cursor = new Date(start)
+    // 安全上限：最多掃 31 個日曆日，避免異常輸入造成過長迴圈。
+    for (let i = 0; i < 31 && cursor < end; i++) {
+      cursor.setDate(cursor.getDate() + 1)
+      if (isTaiwanMarketTradingDay(cursor)) candidates.push(toCompact(cursor))
+    }
+  }
+
+  // 今日（= expectedDate）資料尚未到期：不嘗試抓取，交回排程。
+  if (beforeOddLotSyncDeadline(nowMs, expected)) {
+    candidates = candidates.filter((d) => d !== expected)
+  }
+  return candidates.slice(0, ODD_LOT_REPAIR_MAX_DATES)
+}
+
+/**
+ * odd-lot 是否需要（且已可）自癒（Issue #302）：以 planOddLotRepairDates 非空為準。
+ * 舊版另要求「今日為交易日」，使跨日／週末時缺失的前一交易日永遠無法回補；
+ * 新版由計畫函式統一判定（未到期資料會被剔除，計畫為空即不修）。
+ */
+export function shouldRepairOddLot(current: HealthReport, nowMs: number = Date.now()): boolean {
+  return planOddLotRepairDates(current, nowMs).length > 0
 }

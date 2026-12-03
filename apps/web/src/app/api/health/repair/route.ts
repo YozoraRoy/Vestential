@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { runHealthChecks, shouldRepairOddLot } from '@/lib/health'
+import { runHealthChecks, shouldRepairOddLot, planOddLotRepairDates } from '@/lib/health'
 import { sendHealthAlert } from '@/lib/email'
 import { authorizeSync } from '@/lib/sync-auth'
 
@@ -42,9 +42,20 @@ export async function POST(req: Request) {
   if (shouldRepairOddLot(before)) {
     try {
       const oddLotRoute = await import('@/app/api/odd-lot/refresh/route')
-      const res = await oddLotRoute.POST(syncRequest('http://localhost/api/odd-lot/refresh'))
-      repairs.push({ action: 'odd-lot refresh', done: res.ok })
-      if (!res.ok) console.error('[health/repair] odd-lot refresh failed:', await res.text())
+      // Issue #302：逐日以 ?date= 明確指定缺失交易日回補；不再用無日期呼叫
+      // （refresh 會以「今日」推導目標日，缺失的前一交易日永遠補不到）。
+      for (const date of planOddLotRepairDates(before)) {
+        try {
+          const res = await oddLotRoute.POST(
+            syncRequest(`http://localhost/api/odd-lot/refresh?date=${date}`),
+          )
+          repairs.push({ action: `odd-lot refresh (${date})`, done: res.ok })
+          if (!res.ok) console.error(`[health/repair] odd-lot refresh (${date}) failed:`, await res.text())
+        } catch (e: any) {
+          repairs.push({ action: `odd-lot refresh (${date})`, done: false })
+          console.error(`[health/repair] odd-lot refresh (${date}) failed:`, e)
+        }
+      }
     } catch (e: any) {
       repairs.push({ action: 'odd-lot refresh', done: false })
       console.error('[health/repair] odd-lot refresh failed:', e)
