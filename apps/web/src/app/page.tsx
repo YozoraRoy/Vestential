@@ -33,6 +33,8 @@ import {
 import { getGiftCalendarData } from '@/lib/gift-map'
 import { taipeiTodayStr } from '@/lib/twse-calendar'
 import { resolveStockName } from '@stock/cycle-entry'
+import { normalizeStockCode, resolveStockDisplayName } from '@stock/core'
+import { resolveServerStockNames } from '@/lib/stock-names-server'
 import { HomeHeroSearch } from '@/components/home-hero-search'
 
 const BASE_URL = 'https://vestential.com'
@@ -434,16 +436,35 @@ export default async function Home() {
   ])
 
   const todayStr = taipeiTodayStr()
-  const calExList = (divRows ?? [])
+  const calExCandidates = (divRows ?? [])
     .filter((r) => r.ex_date >= todayStr)
     .sort((a, b) => a.ex_date.localeCompare(b.ex_date))
     .slice(0, 3)
-    .map((r) => ({
+  // 名稱改接 DB 股票名稱主檔（全台股・多語系）；查無再退回核心標的池，
+  // 最終保底留空，避免池外股票出現「代號 代號」重複渲染（#296）
+  const calExNameMap = await resolveServerStockNames(
+    calExCandidates.map((r) => r.symbol),
+    { source: 'home_calendar' },
+  ).catch(() => null)
+  const calExList = calExCandidates.map((r) => {
+    const code = normalizeStockCode(r.symbol)
+    const dbName = calExNameMap
+      ? resolveStockDisplayName(r.symbol, calExNameMap[code], locale)
+      : ''
+    const poolName = resolveStockName(r.symbol, r.symbol)
+    const name =
+      dbName && dbName.toUpperCase() !== code
+        ? dbName
+        : poolName && poolName.toUpperCase() !== code
+          ? poolName
+          : ''
+    return {
       symbol: r.symbol,
-      name: resolveStockName(r.symbol, r.symbol),
+      name,
       exDate: r.ex_date,
       cash: r.cash_dividend,
-    }))
+    }
+  })
   const calGiftList = (giftCal?.items ?? [])
     .filter((g) => g.daysLeft !== null && g.daysLeft >= 0)
     .sort((a, b) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0))
