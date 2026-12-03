@@ -39,10 +39,16 @@ async function fetchBarsWithHigh(symbol: string, startDate: string, today: strin
 export interface DividendRecoveryResult {
   symbol: string
   mode: FillMode
+  /** 摘要涵蓋年限（#276：3 或 5） */
+  period: number
   summary: DividendRecoverySummary
 }
 
-export async function getDividendRecovery(symbol: string, mode: FillMode): Promise<DividendRecoveryResult> {
+export async function getDividendRecovery(
+  symbol: string,
+  mode: FillMode,
+  periodYears: number = 5,
+): Promise<DividendRecoveryResult> {
   const today = taipeiTodayStr()
   const year = Number(today.slice(0, 4))
   // 多抓一年 K 線，確保 5 年前除息事件有「除息前一日」基準價。
@@ -60,6 +66,6 @@ export async function getDividendRecovery(symbol: string, mode: FillMode): Promi
     }
   }
 
-  const summary = evaluateDividendRecovery(events, bars, { mode })
-  return { symbol, mode, summary }
+  const summary = evaluateDividendRecovery(events, bars, { mode, periodYears })
+  return { symbol, mode, period: periodYears, summary }
 }

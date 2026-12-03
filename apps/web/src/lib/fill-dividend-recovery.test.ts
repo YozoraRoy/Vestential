@@ -96,6 +96,70 @@ describe('evaluateDividendRecovery', () => {
     expect(s.eventCount).toBe(1)
   })
 
+  it('#275 秒填息新欄位：status=filled、fillRatio=1、無回撤', () => {
+    const bars = barsFrom([100, 100, 101, 102])
+    const s = evaluateDividendRecovery([{ exDate: '2026-01-06', cashDividend: 5 }], bars)
+    expect(s.events[0]).toMatchObject({ status: 'filled', fillRatio: 1, maxDrawdownRate: 0, elapsedDays: 0 })
+    expect(s.worstDrawdownRate).toBe(0)
+    expect(s.periodYears).toBeNull()
+  })
+
+  it('#275 深度貼息：最大回撤 -20%、被下一次除息截斷為 discount', () => {
+    // 基準 100 → 除息後最低跌至 80（-20%），下一次除息前未回補
+    const bars = barsFrom([100, 95, 80, 85, 90, 92, 98, 101])
+    const s = evaluateDividendRecovery(
+      [
+        { exDate: '2026-01-06', cashDividend: 5 },
+        { exDate: '2026-01-12', cashDividend: 5 },
+      ],
+      bars,
+    )
+    expect(s.events[0]).toMatchObject({ status: 'discount', maxDrawdownRate: -0.2, filled: false })
+    expect(s.worstDrawdownRate).toBe(-0.2)
+  })
+
+  it('#275 進行中：最新除息未填息且資料未達窗上限 → ongoing、fillRatio 60%', () => {
+    // 基準 100、除息日收盤 90（缺口 10），最新收盤 96 → 回補 (96-90)/10 = 60%
+    const bars = barsFrom([100, 90, 93, 96])
+    const s = evaluateDividendRecovery([{ exDate: '2026-01-06', cashDividend: 5 }], bars)
+    expect(s.events[0]).toMatchObject({ status: 'ongoing', fillRatio: 0.6, elapsedDays: 2, filled: false })
+    expect(s.events[0]!.maxDrawdownRate).toBe(-0.1)
+  })
+
+  it('#275 觀測窗 250 日完整觀測仍未填息 → discount（非 ongoing）', () => {
+    const closes = [100, ...Array.from({ length: 300 }, () => 90)]
+    const bars = barsFrom(closes)
+    const s = evaluateDividendRecovery([{ exDate: '2026-01-06', cashDividend: 5 }], bars, { maxWindowDays: 250 })
+    expect(s.events[0]).toMatchObject({ status: 'discount', fillRatio: 0, maxDrawdownRate: -0.1 })
+  })
+
+  it('#275 已填息事件的回撤僅計至填息日：填息後再跌不列入', () => {
+    // 除息後先小跌至 97、第 3 日填息，之後跌到 80 不應影響本事件回撤
+    const bars = barsFrom([100, 97, 99, 100, 80, 81])
+    const s = evaluateDividendRecovery([{ exDate: '2026-01-06', cashDividend: 5 }], bars)
+    expect(s.events[0]).toMatchObject({ status: 'filled', fillDays: 2, maxDrawdownRate: -0.03 })
+  })
+
+  it('#275 多期聚合：periodYears 以最後一根 K 線為錨過濾事件並重算摘要', () => {
+    // 約 5.2 年的日 K（全 100 元，事件皆當日填息）；錨點約 2026-03
+    const bars = barsFrom(Array.from({ length: 1900 }, () => 100), '2021-01-04')
+    const events = [
+      { exDate: '2021-06-01', cashDividend: 5 },
+      { exDate: '2025-06-02', cashDividend: 5 },
+    ]
+    const all = evaluateDividendRecovery(events, bars)
+    expect(all.periodYears).toBeNull()
+    expect(all.eventCount).toBe(2)
+    const five = evaluateDividendRecovery(events, bars, { periodYears: 5 })
+    expect(five.periodYears).toBe(5)
+    expect(five.eventCount).toBe(2) // cutoff 約 2021-03，2021-06 事件仍在窗內
+    const three = evaluateDividendRecovery(events, bars, { periodYears: 3 })
+    expect(three.periodYears).toBe(3)
+    expect(three.eventCount).toBe(1) // cutoff 約 2023-03，僅 2025 事件
+    expect(three.events[0]!.exDate).toBe('2025-06-02')
+    expect(three.fillRate).toBe(1)
+  })
+
   it('評分邊界：gradeForScore', () => {
     expect(gradeForScore(90)).toBe('excellent')
     expect(gradeForScore(89.9)).toBe('steady')
