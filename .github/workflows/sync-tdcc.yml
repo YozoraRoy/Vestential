@@ -1,0 +1,102 @@
+name: Sync TDCC weekly distribution (集保股權分散)
+
+on:
+  schedule:
+    # 週一・週三 台灣時間 10:00 (UTC 02:00) — TDCC 新一週檔案上架時間不固定，
+    # 雙跑冪等 upsert 保險（以資料日期＋分級去重，重跑無副作用）
+    - cron: '0 2 * * 1'
+    - cron: '0 2 * * 3'
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: '先匯入種子週（seed/tdcc-20261127.csv，2026-11-27）再抓即時檔'
+        required: false
+        default: 'false'
+      symbols:
+        description: '只跑指定代號（逗號分隔，如 2330,00878）；空白 = 個股頁宇宙 230 檔'
+        required: false
+        default: ''
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Open temporary Azure SQL firewall rule
+        run: |
+          NOW=$(date -u +%s)
+          CUTOFF=$((NOW - 14400))
+          for rule in $(az sql server firewall-rule list \
+            --resource-group rg-yuzora_roy_ai \
+            --server sql-stock-platform \
+            --query "[?starts_with(name, 'gha-')].name" -o tsv 2>/dev/null || true); do
+            TS=$(echo "$rule" | awk -F'-' '{print $2}')
+            if [ -n "$TS" ] && [ "$TS" -eq "$TS" ] 2>/dev/null && [ "$TS" -lt "$CUTOFF" ]; then
+              echo "Cleaning stale firewall rule: $rule"
+              az sql server firewall-rule delete \
+                --resource-group rg-yuzora_roy_ai \
+                --server sql-stock-platform \
+                --name "$rule" || true
+            fi
+          done
+          RUNNER_IP=$(curl -fsS --max-time 15 https://api.ipify.org)
+          RULE_NAME="gha-${NOW}-${{ github.run_id }}"
+          echo "Opening temporary firewall rule $RULE_NAME for $RUNNER_IP"
+          az sql server firewall-rule create \
+            --resource-group rg-yuzora_roy_ai \
+            --server sql-stock-platform \
+            --name "$RULE_NAME" \
+            --start-ip-address "$RUNNER_IP" \
+            --end-ip-address "$RUNNER_IP" >/dev/null
+          echo "SQL_FW_RULE=$RULE_NAME" >> "$GITHUB_ENV"
+
+      - name: Load DATABASE_URL from Azure Key Vault
+        run: |
+          DATABASE_URL=$(az keyvault secret show \
+            --vault-name kv-aicontrol-roy \
+            --name VESTENTIAL-DATABASE-URL \
+            --query value -o tsv)
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Failed to load VESTENTIAL-DATABASE-URL from Azure Key Vault kv-aicontrol-roy"
+            exit 1
+          fi
+          echo "::add-mask::$DATABASE_URL"
+          echo "DATABASE_URL=$DATABASE_URL" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Import seed week (manual dispatch only)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.seed == 'true' }}
+        run: npm run sync:tdcc --workspace=packages/database -- --file=packages/database/seed/tdcc-20261127.csv
+
+      - name: Sync TDCC weekly distribution (live)
+        run: |
+          if [ -n "${{ inputs.symbols }}" ]; then
+            npm run sync:tdcc --workspace=packages/database -- --symbol="${{ inputs.symbols }}"
+          else
+            npm run sync:tdcc --workspace=packages/database
+          fi
+
+      - name: Close temporary Azure SQL firewall rule
+        if: always() && env.SQL_FW_RULE != ''
+        run: |
+          echo "Deleting temporary firewall rule $SQL_FW_RULE"
+          az sql server firewall-rule delete \
+            --resource-group rg-yuzora_roy_ai \
+            --server sql-stock-platform \
+            --name "$SQL_FW_RULE" || true

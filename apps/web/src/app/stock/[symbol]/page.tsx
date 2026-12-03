@@ -5,6 +5,7 @@ import { isSeoSymbol, seoNeighbors } from '@/lib/seo-symbols'
 import { getStockPageData } from '@/lib/stock-page-data'
 import { DividendRecoveryCard } from '@/components/dividend-recovery-card'
 import { DividendCompositionCard } from '@/components/dividend-composition-card'
+import { TdccChipRadarCard } from '@/components/tdcc-chip-radar-card'
 
 export const revalidate = 3600
 
@@ -181,6 +182,8 @@ export default async function StockPage({ params }: { params: Promise<{ symbol: 
         </section>
 
         {data.composition && <DividendCompositionCard data={data.composition} />}
+
+        <TdccChipRadarCard symbol={symbol} />
 
         {data.gift && (
           <section className={card}>

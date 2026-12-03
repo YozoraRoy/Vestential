@@ -1382,6 +1382,33 @@ export interface Dict {
     gradeWarning: string
     gradeInsufficient: string
   }
+  tdccChips: {
+    title: string
+    bigHolderLabel: string
+    midHolderLabel: string
+    retailLabel: string
+    latestWeekLabel: string
+    streakUpLabel: string
+    streakDownLabel: string
+    weeksUnit: string
+    quadrantAccumulation: string
+    quadrantDistribution: string
+    quadrantTurnover: string
+    quadrantNeutral: string
+    quadrantAccumulationDesc: string
+    quadrantDistributionDesc: string
+    quadrantTurnoverDesc: string
+    quadrantNeutralDesc: string
+    range4w: string
+    range12w: string
+    chartBigLegend: string
+    chartRetailLegend: string
+    accumulatingNote: string
+    sourceNote: string
+    noData: string
+    loading: string
+    disclaimer: string
+  }
   shareCard: {
     makeCard: string
     download: string

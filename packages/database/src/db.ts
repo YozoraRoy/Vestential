@@ -590,6 +590,20 @@ CREATE TABLE IF NOT EXISTS market_focus_subscribers (
       CREATE UNIQUE INDEX IF NOT EXISTS idx_etf_div_comp_key ON etf_dividend_composition(announcement_key);
       CREATE INDEX IF NOT EXISTS idx_etf_div_comp_symbol_eval ON etf_dividend_composition(symbol, eval_date);
 
+      CREATE TABLE IF NOT EXISTS tdcc_weekly_distribution (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        symbol TEXT NOT NULL,
+        data_date TEXT NOT NULL,
+        level INTEGER NOT NULL,
+        people INTEGER NOT NULL,
+        shares INTEGER NOT NULL,
+        ratio_pct REAL NOT NULL,
+        created_at TEXT DEFAULT (datetime('now','localtime')),
+        updated_at TEXT DEFAULT (datetime('now','localtime'))
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_tdcc_dist_key ON tdcc_weekly_distribution(symbol, data_date, level);
+      CREATE INDEX IF NOT EXISTS idx_tdcc_dist_symbol_date ON tdcc_weekly_distribution(symbol, data_date);
+
       CREATE TABLE IF NOT EXISTS cycle_entry_signals (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         edition_date TEXT NOT NULL,
@@ -1531,6 +1545,23 @@ async function getAzurePool(): Promise<sql.ConnectionPool | null> {
         );
         CREATE UNIQUE INDEX idx_etf_div_comp_key ON etf_dividend_composition(announcement_key);
         CREATE INDEX idx_etf_div_comp_symbol_eval ON etf_dividend_composition(symbol, eval_date);
+      END
+
+      IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'tdcc_weekly_distribution')
+      BEGIN
+        CREATE TABLE tdcc_weekly_distribution (
+          id INT IDENTITY(1,1) PRIMARY KEY,
+          symbol NVARCHAR(20) NOT NULL,
+          data_date NVARCHAR(10) NOT NULL,
+          level INT NOT NULL,
+          people INT NOT NULL,
+          shares BIGINT NOT NULL,
+          ratio_pct FLOAT NOT NULL,
+          created_at DATETIME2 DEFAULT GETDATE(),
+          updated_at DATETIME2 DEFAULT GETDATE()
+        );
+        CREATE UNIQUE INDEX idx_tdcc_dist_key ON tdcc_weekly_distribution(symbol, data_date, level);
+        CREATE INDEX idx_tdcc_dist_symbol_date ON tdcc_weekly_distribution(symbol, data_date);
       END
 
       IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'cycle_entry_signals')
@@ -8298,6 +8329,73 @@ export async function recordAlertEvent(input: {
     if (String(e).includes('UNIQUE') || String(e).includes('duplicate')) return
     throw e
   }
+}
+
+/** 集保股權分散一列（一檔股票某一週的一個持股分級 1–15；Issue #292）。 */
+export interface TdccWeeklyDistributionRow {
+  id: number
+  symbol: string
+  data_date: string
+  level: number
+  people: number
+  shares: number
+  ratio_pct: number
+  created_at: string
+  updated_at: string
+}
+
+export interface TdccWeeklyDistributionInput {
+  symbol: string
+  dataDate: string
+  level: number
+  people: number
+  shares: number
+  ratioPct: number
+}
+
+/** 以 (symbol, data_date, level) 冪等 upsert 一批集保股權分散列（Issue #292）。 */
+export async function upsertTdccWeeklyDistribution(
+  rows: TdccWeeklyDistributionInput[],
+): Promise<void> {
+  const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
+  for (const row of rows) {
+    const key = { symbol: row.symbol, dataDate: row.dataDate, level: row.level }
+    const existing = await dbQueryFirst<{ id: number }>(
+      'SELECT id FROM tdcc_weekly_distribution WHERE symbol = @symbol AND data_date = @dataDate AND level = @level',
+      key,
+    )
+    if (existing) {
+      await dbExecute(
+        `UPDATE tdcc_weekly_distribution
+         SET people = @people, shares = @shares, ratio_pct = @ratioPct, updated_at = @now
+         WHERE id = @id`,
+        { people: row.people, shares: row.shares, ratioPct: row.ratioPct, now, id: existing.id },
+      )
+    } else {
+      await dbExecute(
+        `INSERT INTO tdcc_weekly_distribution
+           (symbol, data_date, level, people, shares, ratio_pct, created_at, updated_at)
+         VALUES (@symbol, @dataDate, @level, @people, @shares, @ratioPct, @now, @now)`,
+        { ...key, people: row.people, shares: row.shares, ratioPct: row.ratioPct, now },
+      )
+    }
+  }
+}
+
+/**
+ * 某檔最近 N 週的集保股權分散原始列（新週在前、同週分級升冪）。
+ * 以「列數上限」近似週數上限（每週固定 15 個分級列），呼叫端再依 data_date 分組截斷。
+ */
+export async function getTdccWeeklyDistribution(
+  symbol: string,
+  maxWeeks: number,
+): Promise<TdccWeeklyDistributionRow[]> {
+  const limit = Math.max(15, Math.floor(maxWeeks) * 15)
+  return dbQueryAll<TdccWeeklyDistributionRow>(
+    `SELECT * FROM tdcc_weekly_distribution WHERE symbol = @symbol
+     ORDER BY data_date DESC, level ASC LIMIT @limit`,
+    { symbol, limit },
+  )
 }
 
 /** ETF 配息組成一列（一則 MOPS 公告；同一評價日可有多列形成版本鏈）。 */
