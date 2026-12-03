@@ -4,6 +4,11 @@ on:
   schedule:
     # 每週一至五 台灣時間 15:10 (UTC 07:10)，TWSE 盤後零股約 15:00 公布後抓取
     - cron: '10 7 * * 1-5'
+    # 補跑安全網（Issue #298）：GitHub schedule 曾延遲數小時甚至整日缺跑
+    # （2026-12-03 即缺跑，odd_lot 落後一日致 health oddlot_stale error）。
+    # 同日 TW 19:10 (UTC 11:10) 再跑一次；refresh 為冪等 upsert，雙跑無副作用；
+    # 19:10 仍早於 health 的 TW 20:10 預期同步截止（health.ts ODD_LOT_EXPECTED_SYNC_DEADLINE_TW）。
+    - cron: '10 11 * * 1-5'
   workflow_dispatch:
 
 jobs:
