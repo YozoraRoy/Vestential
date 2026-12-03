@@ -29,8 +29,9 @@ import {
   fetchPdfText,
 } from './fetchers/mops-etf-dividend.js'
 
-/** 熱門配息 ETF（#132 既有組成表 ∪ #263 規格清單，共 15 檔）。 */
+/** 熱門配息 ETF（#132 既有組成表 ∪ #263 規格清單 15 檔；#283 加 0050，共 16 檔）。 */
 export const TARGET_SYMBOLS = [
+  '0050',
   '0056',
   '00713',
   '00757',
