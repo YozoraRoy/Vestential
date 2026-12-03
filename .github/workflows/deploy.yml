@@ -198,11 +198,11 @@ jobs:
           for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
             BODY=$(curl -s --max-time 15 "https://vestential.com/api/health" 2>/dev/null || echo "")
             MATCHED=$(BODY="$BODY" EXPECTED="$EXPECTED_VERSION" node --experimental-strip-types -e '
-              import { isNewBuildServed } from "./apps/web/src/lib/deploy-build-check.ts";
+              import { isDeployHealthy } from "./apps/web/src/lib/deploy-build-check.ts";
               const raw = process.env.BODY || "";
               let parsed = null;
               try { parsed = JSON.parse(raw); } catch {}
-              const ok = !!(parsed && parsed.ok === true && isNewBuildServed(parsed, process.env.EXPECTED || ""));
+              const ok = isDeployHealthy(parsed, process.env.EXPECTED || "");
               process.stdout.write(ok ? "true" : "false");
             ' 2>/dev/null || echo "false")
             SERVED_VER=$(echo "$BODY" | jq -r '.build.version // "absent"' 2>/dev/null || echo "absent")
