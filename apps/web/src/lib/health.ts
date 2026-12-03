@@ -13,11 +13,38 @@ export interface HealthIssue {
 
 export interface HealthReport {
   ok: boolean
+  /** app 本身是否活著（#299）：無 app 層 error 才為 true；資料新鮮度問題不影響。deploy 把關用。 */
+  appOk: boolean
   generatedAt: string
   build: BuildInfo
   total: number
   issues: HealthIssue[]
   checks: Record<string, any>
+}
+
+/**
+ * 資料新鮮度／內容類 issue codes（#299）：根因在上游資料管線（同步排程、外部來源、內容產生），
+ * 不是 app 程序本身故障。此清單內的 error 不影響 `appOk`；其餘 error（db_error／import_error／
+ * env_*／各 *_query_error／*_error）一律視為 app 層故障（預設 app 層，保守把關）。
+ * 未來新增 health check 時務必同步分類：資料類加進此清單、app 類不加。
+ */
+export const DATA_FRESHNESS_ISSUE_CODES: ReadonlySet<string> = new Set([
+  'mf_empty',
+  'mf_null_content',
+  'mf_meta_missing',
+  'mf_stale',
+  'mf_fallback',
+  'mf_logs_growing',
+  'cycle_entry_missing',
+  'cycle_entry_stale',
+  'oddlot_empty',
+  'oddlot_stale',
+  'oddlot_future',
+])
+
+/** appOk 純函式（#299，可單測）：不存在 app 層 error 才回傳 true；warn 一律不影響。 */
+export function computeAppOk(issues: HealthIssue[]): boolean {
+  return !issues.some((i) => i.severity === 'error' && !DATA_FRESHNESS_ISSUE_CODES.has(i.code))
 }
 
 /**
@@ -277,6 +304,7 @@ export async function runHealthChecks(): Promise<HealthReport> {
 
   return {
     ok: !issues.some((i) => i.severity === 'error'),
+    appOk: computeAppOk(issues),
     generatedAt: new Date().toISOString(),
     build: resolveBuildInfo(),
     total: issues.length,

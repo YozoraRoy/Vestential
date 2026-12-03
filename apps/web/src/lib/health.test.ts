@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { beforeOddLotSyncDeadline, classifyOddLotFreshness, ODD_LOT_EXPECTED_SYNC_DEADLINE_TW, resolveBuildInfo } from './health'
+import { beforeOddLotSyncDeadline, classifyOddLotFreshness, computeAppOk, DATA_FRESHNESS_ISSUE_CODES, ODD_LOT_EXPECTED_SYNC_DEADLINE_TW, resolveBuildInfo } from './health'
 
 /** 以「台灣時間牆鐘」建構 UTC ms（TW = UTC+8，台灣無日光節約，偏移恆為 8h）。 */
 function twMs(year: number, month: number, day: number, hour: number, minute: number): number {
@@ -112,6 +112,44 @@ describe('resolveBuildInfo (#157)', () => {
       else delete process.env.BUILD_VERSION
       if (prevTime !== undefined) process.env.BUILD_TIME = prevTime
       else delete process.env.BUILD_TIME
+    }
+  })
+})
+describe('computeAppOk（#299 資料新鮮度不綁架 deploy 把關）', () => {
+  it('無 issue 或只有 warn 時回傳 true', () => {
+    expect(computeAppOk([])).toBe(true)
+    expect(computeAppOk([{ code: 'mf_stale', severity: 'warn', message: '' }])).toBe(true)
+    expect(computeAppOk([{ code: 'oddlot_stale', severity: 'warn', message: '' }])).toBe(true)
+  })
+
+  it('只有資料類 error 時仍回傳 true', () => {
+    expect(computeAppOk([{ code: 'oddlot_stale', severity: 'error', message: '' }])).toBe(true)
+    expect(computeAppOk([{ code: 'mf_empty', severity: 'error', message: '' }])).toBe(true)
+    expect(computeAppOk([{ code: 'cycle_entry_missing', severity: 'error', message: '' }])).toBe(true)
+    expect(
+      computeAppOk([
+        { code: 'oddlot_stale', severity: 'error', message: '' },
+        { code: 'mf_meta_missing', severity: 'error', message: '' },
+      ]),
+    ).toBe(true)
+  })
+
+  it('任一 app 層 error 時回傳 false', () => {
+    expect(computeAppOk([{ code: 'db_error', severity: 'error', message: '' }])).toBe(false)
+    expect(computeAppOk([{ code: 'import_error', severity: 'error', message: '' }])).toBe(false)
+    expect(computeAppOk([{ code: 'env_sync_token', severity: 'error', message: '' }])).toBe(false)
+    expect(computeAppOk([{ code: 'mf_query_error', severity: 'error', message: '' }])).toBe(false)
+    expect(
+      computeAppOk([
+        { code: 'oddlot_stale', severity: 'error', message: '' },
+        { code: 'db_error', severity: 'error', message: '' },
+      ]),
+    ).toBe(false)
+  })
+
+  it('資料類清單涵蓋 health.ts 現行全部資料類 codes', () => {
+    for (const code of ['mf_empty', 'mf_null_content', 'mf_meta_missing', 'mf_stale', 'mf_fallback', 'mf_logs_growing', 'cycle_entry_missing', 'cycle_entry_stale', 'oddlot_empty', 'oddlot_stale', 'oddlot_future']) {
+      expect(DATA_FRESHNESS_ISSUE_CODES.has(code)).toBe(true)
     }
   })
 })
