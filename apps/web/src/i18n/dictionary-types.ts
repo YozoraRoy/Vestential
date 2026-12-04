@@ -1419,6 +1419,46 @@ export interface Dict {
     disclaimer: string
     tagline: string
   }
+  etfRebalance: {
+    title: string
+    subtitle: string
+    updatedAtLabel: string
+    upcomingTitle: string
+    recentTitle: string
+    pendingTitle: string
+    pendingBadge: string
+    statsTitle: string
+    announceLabel: string
+    effectiveLabel: string
+    daysLeft: string
+    daysAgo: string
+    todayLabel: string
+    addLabel: string
+    removeLabel: string
+    estFlowLabel: string
+    estBadge: string
+    naLabel: string
+    sourceLinkLabel: string
+    transitionNote: string
+    emptyUpcoming: string
+    emptyRecent: string
+    colWindow: string
+    colMean: string
+    colMedian: string
+    colN: string
+    windowPre10: string
+    windowPre5: string
+    windowPost5: string
+    windowPost10: string
+    insufficientNote: string
+    statsNote: string
+    crossLinksTitle: string
+    dailyMoversDesc: string
+    chipRadarDesc: string
+    loading: string
+    loadFail: string
+    disclaimer: string
+  }
 }
 
 export type LocaleDict = Record<Locale, Dict>

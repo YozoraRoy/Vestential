@@ -1,0 +1,92 @@
+name: Sync ETF rebalance events (ETF 換股事件種子)
+
+# Issue #304（提案 #156）：人工建檔專用，無排程 cron。
+# 每輪審核公告後更新 packages/database/src/etf-rebalance-seed-data.ts 並手動 dispatch 本 workflow，
+# 以 (etf_symbol, effective_date, symbol, action) 冪等 upsert 至 etf_rebalance_events。
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只列出種子輪次、不寫入 DB'
+        required: false
+        default: 'false'
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Open temporary Azure SQL firewall rule
+        run: |
+          NOW=$(date -u +%s)
+          CUTOFF=$((NOW - 14400))
+          for rule in $(az sql server firewall-rule list \
+            --resource-group rg-yuzora_roy_ai \
+            --server sql-stock-platform \
+            --query "[?starts_with(name, 'gha-')].name" -o tsv 2>/dev/null || true); do
+            TS=$(echo "$rule" | awk -F'-' '{print $2}')
+            if [ -n "$TS" ] && [ "$TS" -eq "$TS" ] 2>/dev/null && [ "$TS" -lt "$CUTOFF" ]; then
+              echo "Cleaning stale firewall rule: $rule"
+              az sql server firewall-rule delete \
+                --resource-group rg-yuzora_roy_ai \
+                --server sql-stock-platform \
+                --name "$rule" || true
+            fi
+          done
+          RUNNER_IP=$(curl -fsS --max-time 15 https://api.ipify.org)
+          RULE_NAME="gha-${NOW}-${{ github.run_id }}"
+          echo "Opening temporary firewall rule $RULE_NAME for $RUNNER_IP"
+          az sql server firewall-rule create \
+            --resource-group rg-yuzora_roy_ai \
+            --server sql-stock-platform \
+            --name "$RULE_NAME" \
+            --start-ip-address "$RUNNER_IP" \
+            --end-ip-address "$RUNNER_IP" >/dev/null
+          echo "SQL_FW_RULE=$RULE_NAME" >> "$GITHUB_ENV"
+
+      - name: Load DATABASE_URL from Azure Key Vault
+        run: |
+          DATABASE_URL=$(az keyvault secret show \
+            --vault-name kv-aicontrol-roy \
+            --name VESTENTIAL-DATABASE-URL \
+            --query value -o tsv)
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Failed to load VESTENTIAL-DATABASE-URL from Azure Key Vault kv-aicontrol-roy"
+            exit 1
+          fi
+          echo "::add-mask::$DATABASE_URL"
+          echo "DATABASE_URL=$DATABASE_URL" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Upsert ETF rebalance seed events
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            npm run sync:etf-rebalance --workspace=packages/database -- --dry-run
+          else
+            npm run sync:etf-rebalance --workspace=packages/database
+          fi
+
+      - name: Close temporary Azure SQL firewall rule
+        if: always() && env.SQL_FW_RULE != ''
+        run: |
+          echo "Deleting temporary firewall rule $SQL_FW_RULE"
+          az sql server firewall-rule delete \
+            --resource-group rg-yuzora_roy_ai \
+            --server sql-stock-platform \
+            --name "$SQL_FW_RULE" || true
