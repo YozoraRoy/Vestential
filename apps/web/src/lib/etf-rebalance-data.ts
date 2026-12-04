@@ -10,6 +10,7 @@ import {
   aggregateStats,
   computeWindowReturns,
   groupRounds,
+  toDateStr,
   type EtfRebalancePayload,
   type PriceBar,
   type RebalanceStats,
@@ -168,7 +169,7 @@ export async function getEtfRebalancePayload(): Promise<EtfRebalancePayload> {
   }))
 
   const updatedAt = rows.reduce<string | null>((max, r) => {
-    const d = (r.updated_at ?? '').slice(0, 10)
+    const d = toDateStr(r.updated_at)
     return d && (max == null || d > max) ? d : max
   }, null)
 
