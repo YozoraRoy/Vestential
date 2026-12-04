@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { isSeoSymbol, SEO_ALL_SYMBOLS, SEO_ETF_SYMBOLS, SEO_STOCK_SYMBOLS, seoNeighbors } from './seo-symbols'
 
 describe('seo-symbols', () => {
-  it('個股 200 檔、ETF 30 檔且不重複', () => {
+  it('個股 200 檔、ETF 31 檔且不重複', () => {
     expect(SEO_STOCK_SYMBOLS.length).toBe(200)
-    expect(SEO_ETF_SYMBOLS.length).toBe(30)
+    expect(SEO_ETF_SYMBOLS.length).toBe(31)
     expect(new Set(SEO_ALL_SYMBOLS).size).toBe(SEO_ALL_SYMBOLS.length)
   })
   it('代號格式合法（4–6 碼數字＋可選字母）', () => {
