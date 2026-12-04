@@ -114,11 +114,12 @@ jobs:
               BUILD_TIME="${{ env.BUILD_TIME }}" \
               ARENA_CRON_ENABLED=false
 
-      - name: Set startup command
+      - name: Set startup command & Always On
         run: |
           az webapp config set \
             --name stock-platform-roy \
             --resource-group rg-yuzora_roy_ai \
+            --always-on true \
             --startup-file "cd /home/site/wwwroot/apps/web/.next/standalone/apps/web && node server.js"
 
       - name: Deploy via Kudu zipdeploy (clean, small zip)
@@ -217,4 +218,22 @@ jobs:
           if [ "$HEALTHY" = "0" ]; then
             echo "::error::App did not become healthy after deployment (expected build.version=$EXPECTED_VERSION not served)"
             exit 1
+          fi
+
+      - name: Prewarm /api/ex-dividend (non-blocking)
+        run: |
+          SYNC_TOKEN=$(az keyvault secret show --vault-name kv-aicontrol-roy --name VESTENTIAL-SYNC-TOKEN --query value -o tsv || echo "")
+          if [ -z "$SYNC_TOKEN" ]; then
+            echo "::warning::VESTENTIAL-SYNC-TOKEN unavailable from Key Vault; skipping ex-dividend prewarm"
+            exit 0
+          fi
+          echo "::add-mask::$SYNC_TOKEN"
+          HTTP=$(curl -s -o /tmp/exdiv_warm.json -w "%{http_code}" \
+            --max-time 90 \
+            -X POST \
+            -H "Authorization: Bearer $SYNC_TOKEN" \
+            "https://vestential.com/api/ex-dividend" 2>/dev/null || echo "000")
+          echo "Ex-dividend prewarm HTTP $HTTP"
+          if [ "$HTTP" != "200" ]; then
+            echo "::warning::Ex-dividend prewarm returned HTTP $HTTP (non-blocking)"
           fi

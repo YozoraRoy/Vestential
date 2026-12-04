@@ -2,10 +2,10 @@ name: Ex-dividend prewarm & alert
 
 on:
   schedule:
-    # 台灣 08:30（UTC 00:30）主動讀一次，確保「最後買進日提醒」在盤前寄出。
+    # 台灣 08:30（UTC 00:30）主動同步刷新一次，確保「最後買進日提醒」在盤前寄出。
     # 2026-11-05 事故：原本只靠站上有人讀 /api/ex-dividend 才觸發，
     # 半夜被爬蟲讀到就寄信；現在 alert 端已加 08:30 時間窗＋每日去重，
-    # 這支排程只負責「時間到就敲一下」，重複敲不會重寄。
+    # 且 Issue #305 起改由帶 SYNC_TOKEN 的 POST 同步強制取得當日最新計算結果（不走 SWR 舊快照）。
     # GitHub cron 實測可能延遲 5～15 分鐘，屬平台行為。
     - cron: '30 0 * * 1-5'
   workflow_dispatch:
@@ -15,12 +15,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - name: Trigger ex-dividend route (cold start tolerant)
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Fetch SYNC_TOKEN from Key Vault
+        run: |
+          SYNC_TOKEN=$(az keyvault secret show --vault-name kv-aicontrol-roy --name VESTENTIAL-SYNC-TOKEN --query value -o tsv)
+          if [ -z "$SYNC_TOKEN" ]; then
+            echo "::error::Failed to load VESTENTIAL-SYNC-TOKEN from kv-aicontrol-roy"
+            exit 1
+          fi
+          echo "::add-mask::$SYNC_TOKEN"
+          echo "SYNC_TOKEN=$SYNC_TOKEN" >> "$GITHUB_ENV"
+
+      - name: Trigger ex-dividend route (POST with SYNC_TOKEN)
         run: |
           # 冷啟動＋Yahoo 歷史回補最慢見過 ~85s，故 max-time 180、最多重試 3 次。
           CODE=$(curl -s -o /tmp/exdiv.json -w "%{http_code}" \
             --max-time 180 \
             --retry 3 --retry-delay 15 --retry-all-errors \
+            -X POST \
+            -H "Authorization: Bearer $SYNC_TOKEN" \
             "https://vestential.com/api/ex-dividend" || echo "000")
           echo "HTTP $CODE"
           if [ "$CODE" != "200" ]; then
@@ -33,7 +50,7 @@ jobs:
           items = d.get('items') or []
           today = d.get('today')
           hit = [i for i in items if i.get('ex_last_buy_date') == today]
-          print(f"today={today} items={len(items)} last_buy_today={len(hit)}")
+          print(f"today={today} items={len(items)} last_buy_today={len(hit)} from_cache={d.get('from_cache')} stale={d.get('stale')}")
           for i in hit[:20]:
               print(f"  {i.get('symbol')} ex_date={i.get('ex_date')}")
           if d.get('degraded'):
