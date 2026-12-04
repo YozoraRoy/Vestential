@@ -96,6 +96,19 @@ export const ROUND_TRIP_COST = 0.001425 + 0.001425 + 0.003
 /** 「最近生效」區塊回溯天數。 */
 export const RECENT_WINDOW_DAYS = 90
 
+/**
+ * DB 日期欄位正規化為 'YYYY-MM-DD'：SQLite 回字串、Azure SQL（mssql）
+ * 對 DATETIME2 欄位回 JS Date 物件，兩者都要能處理；無法解析回 null。
+ */
+export function toDateStr(v: unknown): string | null {
+  if (v == null) return null
+  if (v instanceof Date) {
+    return Number.isFinite(v.getTime()) ? v.toISOString().slice(0, 10) : null
+  }
+  const s = String(v)
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null
+}
+
 /** 'YYYY-MM-DD' 字串相減天數（以 UTC 午夜計，避免時區誤差）。 */
 export function daysBetween(fromDate: string, toDate: string): number {
   const from = Date.parse(`${fromDate}T00:00:00Z`)

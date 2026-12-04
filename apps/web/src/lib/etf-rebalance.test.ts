@@ -6,6 +6,7 @@ import {
   groupRounds,
   netOfCost,
   summarizeReturns,
+  toDateStr,
   MIN_SAMPLE,
   ROUND_TRIP_COST,
   type PriceBar,
@@ -18,6 +19,24 @@ function bars(closes: number[], start = '2026-01-01'): PriceBar[] {
     return { date: d.toISOString().slice(0, 10), close }
   })
 }
+
+describe('toDateStr (SQLite string vs Azure Date object)', () => {
+  it('passes through YYYY-MM-DD strings and ISO datetimes', () => {
+    expect(toDateStr('2026-12-04')).toBe('2026-12-04')
+    expect(toDateStr('2026-12-04T01:02:03.000Z')).toBe('2026-12-04')
+  })
+
+  it('converts JS Date objects (mssql DATETIME2) to ISO date', () => {
+    expect(toDateStr(new Date('2026-12-04T05:00:00.000Z'))).toBe('2026-12-04')
+  })
+
+  it('returns null for null/undefined/garbage', () => {
+    expect(toDateStr(null)).toBeNull()
+    expect(toDateStr(undefined)).toBeNull()
+    expect(toDateStr('not-a-date')).toBeNull()
+    expect(toDateStr(new Date('invalid'))).toBeNull()
+  })
+})
 
 describe('daysBetween', () => {
   it('同日為 0、跨月正確', () => {
