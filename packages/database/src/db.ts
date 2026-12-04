@@ -604,6 +604,27 @@ CREATE TABLE IF NOT EXISTS market_focus_subscribers (
       CREATE UNIQUE INDEX IF NOT EXISTS idx_tdcc_dist_key ON tdcc_weekly_distribution(symbol, data_date, level);
       CREATE INDEX IF NOT EXISTS idx_tdcc_dist_symbol_date ON tdcc_weekly_distribution(symbol, data_date);
 
+      CREATE TABLE IF NOT EXISTS etf_rebalance_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        etf_symbol TEXT NOT NULL,
+        index_name TEXT NOT NULL,
+        announce_date TEXT NOT NULL,
+        effective_date TEXT NOT NULL,
+        symbol TEXT NOT NULL,
+        action TEXT NOT NULL,
+        weight_before REAL,
+        weight_after REAL,
+        aum_at_announce REAL,
+        est_flow_twd REAL,
+        source_url TEXT NOT NULL,
+        source_note TEXT,
+        created_at TEXT DEFAULT (datetime('now','localtime')),
+        updated_at TEXT DEFAULT (datetime('now','localtime'))
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_etf_rebalance_key ON etf_rebalance_events(etf_symbol, effective_date, symbol, action);
+      CREATE INDEX IF NOT EXISTS idx_etf_rebalance_effective ON etf_rebalance_events(effective_date);
+      CREATE INDEX IF NOT EXISTS idx_etf_rebalance_etf ON etf_rebalance_events(etf_symbol, effective_date);
+
       CREATE TABLE IF NOT EXISTS cycle_entry_signals (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         edition_date TEXT NOT NULL,
@@ -1562,6 +1583,30 @@ async function getAzurePool(): Promise<sql.ConnectionPool | null> {
         );
         CREATE UNIQUE INDEX idx_tdcc_dist_key ON tdcc_weekly_distribution(symbol, data_date, level);
         CREATE INDEX idx_tdcc_dist_symbol_date ON tdcc_weekly_distribution(symbol, data_date);
+      END
+
+      IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'etf_rebalance_events')
+      BEGIN
+        CREATE TABLE etf_rebalance_events (
+          id INT IDENTITY(1,1) PRIMARY KEY,
+          etf_symbol NVARCHAR(20) NOT NULL,
+          index_name NVARCHAR(120) NOT NULL,
+          announce_date NVARCHAR(10) NOT NULL,
+          effective_date NVARCHAR(10) NOT NULL,
+          symbol NVARCHAR(20) NOT NULL,
+          action NVARCHAR(10) NOT NULL,
+          weight_before FLOAT,
+          weight_after FLOAT,
+          aum_at_announce FLOAT,
+          est_flow_twd FLOAT,
+          source_url NVARCHAR(500) NOT NULL,
+          source_note NVARCHAR(500),
+          created_at DATETIME2 DEFAULT GETDATE(),
+          updated_at DATETIME2 DEFAULT GETDATE()
+        );
+        CREATE UNIQUE INDEX idx_etf_rebalance_key ON etf_rebalance_events(etf_symbol, effective_date, symbol, action);
+        CREATE INDEX idx_etf_rebalance_effective ON etf_rebalance_events(effective_date);
+        CREATE INDEX idx_etf_rebalance_etf ON etf_rebalance_events(etf_symbol, effective_date);
       END
 
       IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'cycle_entry_signals')
@@ -8395,6 +8440,124 @@ export async function getTdccWeeklyDistribution(
     `SELECT * FROM tdcc_weekly_distribution WHERE symbol = @symbol
      ORDER BY data_date DESC, level ASC LIMIT @limit`,
     { symbol, limit },
+  )
+}
+
+/** ETF 換股事件一列（一檔個股在一次審核中的一次進／出；Issue #304／提案 #156）。 */
+export interface EtfRebalanceEventRow {
+  id: number
+  etf_symbol: string
+  index_name: string
+  announce_date: string
+  effective_date: string
+  symbol: string
+  action: string
+  weight_before: number | null
+  weight_after: number | null
+  aum_at_announce: number | null
+  est_flow_twd: number | null
+  source_url: string
+  source_note: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface EtfRebalanceEventInput {
+  etfSymbol: string
+  indexName: string
+  announceDate: string
+  effectiveDate: string
+  symbol: string
+  action: 'add' | 'remove'
+  weightBefore?: number | null
+  weightAfter?: number | null
+  aumAtAnnounce?: number | null
+  sourceUrl: string
+  sourceNote?: string | null
+}
+
+/**
+ * 估算被動資金流（元）：add = +aum × weight_after / 100；remove = −aum × weight_before / 100
+ * （權重為百分比數值）。任一必要輸入缺漏回 null（UI 顯示 N/A，不得造假）。
+ */
+export function computeEtfRebalanceEstFlow(input: {
+  action: 'add' | 'remove'
+  weightBefore?: number | null
+  weightAfter?: number | null
+  aumAtAnnounce?: number | null
+}): number | null {
+  const aum = input.aumAtAnnounce
+  if (aum == null || !Number.isFinite(aum) || aum <= 0) return null
+  if (input.action === 'add') {
+    const w = input.weightAfter
+    if (w == null || !Number.isFinite(w)) return null
+    return Math.round((aum * w) / 100)
+  }
+  const w = input.weightBefore
+  if (w == null || !Number.isFinite(w)) return null
+  return -Math.round((aum * w) / 100)
+}
+
+/** 以 (etf_symbol, effective_date, symbol, action) 冪等 upsert 一批換股事件（Issue #304）。 */
+export async function upsertEtfRebalanceEvents(
+  rows: EtfRebalanceEventInput[],
+): Promise<void> {
+  const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
+  for (const row of rows) {
+    const estFlow = computeEtfRebalanceEstFlow(row)
+    const key = {
+      etfSymbol: row.etfSymbol,
+      effectiveDate: row.effectiveDate,
+      symbol: row.symbol,
+      action: row.action,
+    }
+    const existing = await dbQueryFirst<{ id: number }>(
+      `SELECT id FROM etf_rebalance_events
+       WHERE etf_symbol = @etfSymbol AND effective_date = @effectiveDate
+         AND symbol = @symbol AND action = @action`,
+      key,
+    )
+    const fields = {
+      indexName: row.indexName,
+      announceDate: row.announceDate,
+      weightBefore: row.weightBefore ?? null,
+      weightAfter: row.weightAfter ?? null,
+      aumAtAnnounce: row.aumAtAnnounce ?? null,
+      estFlowTwd: estFlow,
+      sourceUrl: row.sourceUrl,
+      sourceNote: row.sourceNote ?? null,
+      now,
+    }
+    if (existing) {
+      await dbExecute(
+        `UPDATE etf_rebalance_events
+         SET index_name = @indexName, announce_date = @announceDate,
+             weight_before = @weightBefore, weight_after = @weightAfter,
+             aum_at_announce = @aumAtAnnounce, est_flow_twd = @estFlowTwd,
+             source_url = @sourceUrl, source_note = @sourceNote, updated_at = @now
+         WHERE id = @id`,
+        { ...fields, id: existing.id },
+      )
+    } else {
+      await dbExecute(
+        `INSERT INTO etf_rebalance_events
+           (etf_symbol, index_name, announce_date, effective_date, symbol, action,
+            weight_before, weight_after, aum_at_announce, est_flow_twd,
+            source_url, source_note, created_at, updated_at)
+         VALUES (@etfSymbol, @indexName, @announceDate, @effectiveDate, @symbol, @action,
+            @weightBefore, @weightAfter, @aumAtAnnounce, @estFlowTwd,
+            @sourceUrl, @sourceNote, @now, @now)`,
+        { ...key, ...fields },
+      )
+    }
+  }
+}
+
+/** 全部換股事件（生效日新→舊；同輪依 ETF、方向、代號排序）。種子規模小（數百列），全量讀取。 */
+export async function getEtfRebalanceEvents(): Promise<EtfRebalanceEventRow[]> {
+  return dbQueryAll<EtfRebalanceEventRow>(
+    `SELECT * FROM etf_rebalance_events
+     ORDER BY effective_date DESC, etf_symbol ASC, action ASC, symbol ASC`,
   )
 }
 

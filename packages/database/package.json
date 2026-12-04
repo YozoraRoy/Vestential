@@ -21,7 +21,8 @@
     "sync:mops:missing": "npx tsx src/sync-mops.ts --missing-only",
     "sync:validate-gifts": "npx tsx src/sync-validate-gifts.ts",
     "sync:etf-dividend": "npx tsx src/sync-etf-dividend.ts",
-    "sync:tdcc": "npx tsx src/sync-tdcc.ts"
+    "sync:tdcc": "npx tsx src/sync-tdcc.ts",
+    "sync:etf-rebalance": "npx tsx src/sync-etf-rebalance.ts"
   },
   "dependencies": {
     "@stock/core": "*",

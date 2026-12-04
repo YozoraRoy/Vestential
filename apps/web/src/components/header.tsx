@@ -46,11 +46,12 @@ const NAV_COPY: Record<Locale, NavEntry[]> = {
     {
       id: 'stock-research',
       label: '個股研究',
-      matchPrefixes: ['/analyze', '/odd-lot', '/workspace', '/chip-radar', '/daily-movers'],
+      matchPrefixes: ['/analyze', '/odd-lot', '/workspace', '/chip-radar', '/daily-movers', '/etf-rebalance'],
       children: [
         { href: '/analyze', label: '12 AI 智能體個股分析', desc: '基本面、籌碼面與新聞多維度深度報告' },
         { href: '/odd-lot', label: '零股盤中即時情報', desc: '小資熱門零股排行與大戶／散戶價差監控' },
         { href: '/workspace', label: '全功能股票工作台', desc: '一覽所有量化研究、存股與回測工具箱' },
+        { href: '/etf-rebalance', label: 'ETF 換股事件預警', desc: '熱門 ETF 成分股調整、生效日與被動資金流' },
       ],
     },
     {
@@ -93,11 +94,12 @@ const NAV_COPY: Record<Locale, NavEntry[]> = {
     {
       id: 'stock-research',
       label: 'Stock Research',
-      matchPrefixes: ['/analyze', '/odd-lot', '/workspace', '/chip-radar', '/daily-movers'],
+      matchPrefixes: ['/analyze', '/odd-lot', '/workspace', '/chip-radar', '/daily-movers', '/etf-rebalance'],
       children: [
         { href: '/analyze', label: '12-Agent AI Stock Analysis', desc: 'Multi-agent fundamental, technical & news report' },
         { href: '/odd-lot', label: 'Odd-Lot Intraday Radar', desc: 'Most active odd-lot rankings & spread monitor' },
         { href: '/workspace', label: 'Full Stock Workspace', desc: 'All quantitative research & dividend tools' },
+        { href: '/etf-rebalance', label: 'ETF Rebalance Radar', desc: 'Constituent changes, effective dates & passive flows' },
       ],
     },
     {
@@ -140,11 +142,12 @@ const NAV_COPY: Record<Locale, NavEntry[]> = {
     {
       id: 'stock-research',
       label: '銘柄リサーチ',
-      matchPrefixes: ['/analyze', '/odd-lot', '/workspace', '/chip-radar', '/daily-movers'],
+      matchPrefixes: ['/analyze', '/odd-lot', '/workspace', '/chip-radar', '/daily-movers', '/etf-rebalance'],
       children: [
         { href: '/analyze', label: '12 AI 銘柄分析', desc: 'ファンダメンタル・需給・ニュースの多角的分析' },
         { href: '/odd-lot', label: '単元未満株（零股）情報', desc: '人気の少額投資ランキングと価格差モニター' },
         { href: '/workspace', label: '株式ワークスペース', desc: '全クオンツ・配当管理ツール一覧' },
+        { href: '/etf-rebalance', label: 'ETF銘柄入替イベント予報', desc: '構成銘柄の入替、発効日とパッシブフロー' },
       ],
     },
     {
