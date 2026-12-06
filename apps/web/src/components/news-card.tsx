@@ -41,6 +41,13 @@ export async function NewsCard({ item, variant = 'compact' }: NewsCardProps) {
   const hasImpact = Boolean(directionLabel || item.scope || item.horizon || item.affected_sectors || item.action)
   const hasImpactTop = Boolean(directionLabel || item.horizon || item.action)
   const hasFold = Boolean(item.reason || item.scope || item.affected_sectors)
+  const foldLabel = [
+    item.reason ? dict.marketFocus.newsValueReason : null,
+    item.scope ? dict.marketFocus.newsImpactScope : null,
+    item.affected_sectors ? dict.marketFocus.newsImpactSectors : null,
+  ]
+    .filter(Boolean)
+    .join('・')
   const relatedSymbols = (item.related_symbols ?? '')
     .split(',')
     .map((s) => s.trim())
@@ -111,14 +118,23 @@ export async function NewsCard({ item, variant = 'compact' }: NewsCardProps) {
             <LineChart className="w-3.5 h-3.5 text-[var(--accent)]" />
           </span>
           {relatedSymbols.map((sym) => (
-            <Link
-              key={sym}
-              href={localizePath(locale, `/backtest?symbol=${sym}&preset=medium`)}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--accent)]/10 border border-[var(--accent)]/25 text-[var(--accent)] hover:bg-[var(--accent)]/20 transition"
-            >
-              {dict.marketFocus.newsBacktestSymbol.replace('{symbol}', sym)}
-              <ArrowUpRight className="w-3 h-3" />
-            </Link>
+            <span key={sym} className="inline-flex items-center gap-1">
+              <Link
+                href={localizePath(locale, `/stock/${sym}`)}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--accent)]/10 border border-[var(--accent)]/25 text-[var(--accent)] hover:bg-[var(--accent)]/20 transition"
+              >
+                {dict.marketFocus.newsStockSymbol.replace('{symbol}', sym)}
+                <ArrowUpRight className="w-3 h-3" />
+              </Link>
+              <Link
+                href={localizePath(locale, `/backtest?symbol=${sym}&preset=medium`)}
+                aria-label={dict.marketFocus.newsBacktestSymbol.replace('{symbol}', sym)}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-white/20 transition"
+              >
+                {dict.marketFocus.newsBacktestShort}
+                <ArrowUpRight className="w-3 h-3" />
+              </Link>
+            </span>
           ))}
         </div>
       )}
@@ -128,7 +144,7 @@ export async function NewsCard({ item, variant = 'compact' }: NewsCardProps) {
         <details className="group mt-3 pt-3 border-t border-white/5">
           <summary className="cursor-pointer text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition select-none inline-flex items-center gap-1.5 text-xs font-semibold">
             <FileText className="w-3.5 h-3.5" />
-            <span>{dict.marketFocus.newsMoreAnalysis}</span>
+            <span>{foldLabel}</span>
           </summary>
           <div className="mt-2.5 space-y-3">
             {item.reason && (

@@ -122,6 +122,8 @@ export interface Dict {
     updatedLabel: string
     selectedTitle: string
     selectedBadge: string
+    topReadsTitle: string
+    filterAll: string
     empty: string
     methodTitle: string
     methodDesc: string
@@ -166,6 +168,8 @@ export interface Dict {
     newsDirNegative: string
     newsDirNeutral: string
     newsBacktestSymbol: string
+    newsStockSymbol: string
+    newsBacktestShort: string
     windTitle: string
     windBullish: string
     windBearish: string
