@@ -39,6 +39,8 @@ export async function NewsCard({ item, variant = 'compact' }: NewsCardProps) {
       ? 'bg-[var(--accent-red)]/15 text-[var(--accent-red)] border-[var(--accent-red)]/30'
       : 'bg-white/5 text-[var(--text-secondary)] border-white/10'
   const hasImpact = Boolean(directionLabel || item.scope || item.horizon || item.affected_sectors || item.action)
+  const hasImpactTop = Boolean(directionLabel || item.horizon || item.action)
+  const hasFold = Boolean(item.reason || item.scope || item.affected_sectors)
   const relatedSymbols = (item.related_symbols ?? '')
     .split(',')
     .map((s) => s.trim())
@@ -59,6 +61,11 @@ export async function NewsCard({ item, variant = 'compact' }: NewsCardProps) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-secondary)] mt-2">
         {item.source && <span className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10">{item.source}</span>}
         {item.published_at && <span>{formatDateTime(item.published_at, locale)}</span>}
+        {directionLabel && (
+          <span className={`text-[11px] px-2 py-0.5 rounded-full border font-semibold ${directionCls}`}>
+            {directionLabel}
+          </span>
+        )}
       </div>
 
       {/* AI 說人話重點摘要（核心主體） */}
@@ -72,56 +79,28 @@ export async function NewsCard({ item, variant = 'compact' }: NewsCardProps) {
         </div>
       )}
 
-      {/* 價值投資遴選原因 */}
-      {item.reason && (
-        <div className="mt-3 pt-3 border-t border-white/5">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-green)] mb-1.5">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>{dict.marketFocus.newsValueReason}</span>
-          </div>
-          <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{item.reason}</p>
-        </div>
-      )}
-
-      {/* Issue #19：新聞影響結構化（影響方向＋族群＋時程＋行動） */}
-      {hasImpact && (
+      {/* Issue #19：新聞影響結構化（時程＋行動留在外層；方向徽章已移至來源列、範圍／族群收進折疊區） */}
+      {hasImpactTop && (
         <div className="mt-3 pt-3 border-t border-white/5">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] mb-1.5">
             <Gauge className="w-3.5 h-3.5" />
             <span>{dict.marketFocus.newsImpactTitle}</span>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
-            {directionLabel && (
-              <span className={`text-[11px] px-2 py-0.5 rounded-full border font-semibold ${directionCls}`}>
-                {directionLabel}
-              </span>
-            )}
-            {item.horizon && (
+          {item.horizon && (
+            <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
               <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[var(--text-secondary)]">
                 {dict.marketFocus.newsImpactHorizon}：{item.horizon}
               </span>
-            )}
-          </div>
-          <dl className="space-y-1 text-xs leading-relaxed">
-            {item.scope && (
-              <div className="flex gap-1.5">
-                <dt className="shrink-0 text-[var(--text-secondary)]">{dict.marketFocus.newsImpactScope}：</dt>
-                <dd className="text-[var(--text-primary)]">{item.scope}</dd>
-              </div>
-            )}
-            {item.affected_sectors && (
-              <div className="flex gap-1.5">
-                <dt className="shrink-0 text-[var(--text-secondary)]">{dict.marketFocus.newsImpactSectors}：</dt>
-                <dd className="text-[var(--text-primary)]">{item.affected_sectors}</dd>
-              </div>
-            )}
-            {item.action && (
+            </div>
+          )}
+          {item.action && (
+            <dl className="space-y-1 text-xs leading-relaxed">
               <div className="flex gap-1.5">
                 <dt className="shrink-0 text-[var(--text-secondary)]">{dict.marketFocus.newsImpactAction}：</dt>
                 <dd className="text-[var(--text-primary)]">{item.action}</dd>
               </div>
-            )}
-          </dl>
+            </dl>
+          )}
         </div>
       )}
 
@@ -142,6 +121,43 @@ export async function NewsCard({ item, variant = 'compact' }: NewsCardProps) {
             </Link>
           ))}
         </div>
+      )}
+
+      {/* 次要分析（遴選原因／影響範圍／相關族群）收折，點開才看；回測 chip 維持在折疊區外 */}
+      {hasFold && (
+        <details className="group mt-3 pt-3 border-t border-white/5">
+          <summary className="cursor-pointer text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition select-none inline-flex items-center gap-1.5 text-xs font-semibold">
+            <FileText className="w-3.5 h-3.5" />
+            <span>{dict.marketFocus.newsMoreAnalysis}</span>
+          </summary>
+          <div className="mt-2.5 space-y-3">
+            {item.reason && (
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-green)] mb-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>{dict.marketFocus.newsValueReason}</span>
+                </div>
+                <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{item.reason}</p>
+              </div>
+            )}
+            {(item.scope || item.affected_sectors) && (
+              <dl className="space-y-1 text-xs leading-relaxed">
+                {item.scope && (
+                  <div className="flex gap-1.5">
+                    <dt className="shrink-0 text-[var(--text-secondary)]">{dict.marketFocus.newsImpactScope}：</dt>
+                    <dd className="text-[var(--text-primary)]">{item.scope}</dd>
+                  </div>
+                )}
+                {item.affected_sectors && (
+                  <div className="flex gap-1.5">
+                    <dt className="shrink-0 text-[var(--text-secondary)]">{dict.marketFocus.newsImpactSectors}：</dt>
+                    <dd className="text-[var(--text-primary)]">{item.affected_sectors}</dd>
+                  </div>
+                )}
+              </dl>
+            )}
+          </div>
+        </details>
       )}
 
       {/* 摘要與遴選原因皆缺時的最小兜底 */}

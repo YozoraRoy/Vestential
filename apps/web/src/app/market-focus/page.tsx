@@ -57,10 +57,10 @@ export default async function MarketFocusPage() {
   }
   const windLamp =
     wind?.direction === 'bullish'
-      ? { dot: 'bg-[var(--accent-green)]', label: dict.marketFocus.windBullish }
+      ? { dot: 'bg-[var(--accent-green)]', ring: 'ring-[var(--accent-green)]/30', card: 'border-[var(--accent-green)]/30 bg-[var(--accent-green)]/5', label: dict.marketFocus.windBullish }
       : wind?.direction === 'bearish'
-        ? { dot: 'bg-[var(--accent-red)]', label: dict.marketFocus.windBearish }
-        : { dot: 'bg-amber-400', label: dict.marketFocus.windNeutral }
+        ? { dot: 'bg-[var(--accent-red)]', ring: 'ring-[var(--accent-red)]/30', card: 'border-[var(--accent-red)]/30 bg-[var(--accent-red)]/5', label: dict.marketFocus.windBearish }
+        : { dot: 'bg-amber-400', ring: 'ring-amber-400/30', card: 'border-amber-400/30 bg-amber-400/5', label: dict.marketFocus.windNeutral }
 
   const graph: object[] = [
     {
@@ -124,10 +124,10 @@ export default async function MarketFocusPage() {
             </div>
             {/* Issue #49 川普風向燈小卡：只在 direction != none 時渲染，置於總覽文字上方 */}
             {showWind ? (
-              <div aria-label={dict.marketFocus.windTitle} className="mb-4 rounded-lg border border-white/10 bg-white/5 px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <span aria-hidden="true" className={`inline-block w-2.5 h-2.5 rounded-full ${windLamp.dot}`} />
-                  <span className="text-sm font-semibold text-[var(--text-primary)]">{dict.marketFocus.windTitle} · {windLamp.label}</span>
+              <div aria-label={dict.marketFocus.windTitle} className={`mb-4 rounded-lg border px-4 py-4 ${windLamp.card}`}>
+                <div className="flex items-center gap-2.5">
+                  <span aria-hidden="true" className={`inline-block w-4 h-4 shrink-0 rounded-full ring-4 ${windLamp.dot} ${windLamp.ring}`} />
+                  <span className="text-base font-bold text-[var(--text-primary)]">{dict.marketFocus.windTitle} · {windLamp.label}</span>
                 </div>
                 <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-primary)]">{wind.note}</p>
                 {windUrls.length > 0 ? (

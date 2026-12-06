@@ -163,6 +163,7 @@ export const en: Dict = {
     newsValueReason: 'Why It Made the Value Pick',
     newsFallback: 'The AI summary and selection reason are still being prepared. Please visit the original article for details.',
     newsExcerptToggle: 'View original article excerpt (reference)',
+    newsMoreAnalysis: 'More analysis',
     newsReadOriginal: 'Read the full article at the source',
     ttsPlay: 'Play overview audio',
     ttsPause: 'Pause',
