@@ -237,7 +237,9 @@ export function MarketFocusTtsBar({ summary, locale, t: tProp }: MarketFocusTtsB
 
   if (!supported) return null
 
-  const mainLabel = status === 'playing' ? t.ttsPause : status === 'paused' ? t.ttsResume : t.ttsPlay
+  const estMinutes = Math.max(1, Math.round(summary.length / 260))
+  const playLabel = `${t.ttsPlay}・${t.ttsAboutMinutes.replace('{min}', String(estMinutes))}`
+  const mainLabel = status === 'playing' ? t.ttsPause : status === 'paused' ? t.ttsResume : playLabel
 
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label={t.ttsPlay}>

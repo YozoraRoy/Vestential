@@ -1,4 +1,4 @@
-import { Newspaper, Sparkles, RefreshCw } from 'lucide-react'
+import { ArrowUpRight, Newspaper, Sparkles, RefreshCw } from 'lucide-react'
 import Link from 'next/link'
 import { getDict, getLocale } from '@/i18n/server'
 import { localizePath } from '@/i18n/paths'
@@ -75,10 +75,28 @@ export default async function MarketFocusPage({
 
   const windLamp =
     wind?.direction === 'bullish'
-      ? { dot: 'bg-[var(--accent-green)]', ring: 'ring-[var(--accent-green)]/30', card: 'border-[var(--accent-green)]/30 bg-[var(--accent-green)]/5', label: dict.marketFocus.windBullish }
+      ? { dot: 'bg-[var(--accent-green)]', ring: 'ring-[var(--accent-green)]/30', card: 'border-[var(--accent-green)]/30 bg-[var(--accent-green)]/5', bar: 'border-[var(--accent-green)]', label: dict.marketFocus.windBullish }
       : wind?.direction === 'bearish'
-        ? { dot: 'bg-[var(--accent-red)]', ring: 'ring-[var(--accent-red)]/30', card: 'border-[var(--accent-red)]/30 bg-[var(--accent-red)]/5', label: dict.marketFocus.windBearish }
-        : { dot: 'bg-amber-400', ring: 'ring-amber-400/30', card: 'border-amber-400/30 bg-amber-400/5', label: dict.marketFocus.windNeutral }
+        ? { dot: 'bg-[var(--accent-red)]', ring: 'ring-[var(--accent-red)]/30', card: 'border-[var(--accent-red)]/30 bg-[var(--accent-red)]/5', bar: 'border-[var(--accent-red)]', label: dict.marketFocus.windBearish }
+        : { dot: 'bg-amber-400', ring: 'ring-amber-400/30', card: 'border-amber-400/30 bg-amber-400/5', bar: 'border-amber-400', label: dict.marketFocus.windNeutral }
+
+  // Issue #321：總覽四段式切分（第一段為一句話主標；舊格式單段資料退回原樣渲染）
+  const summaryParas = (meta?.summary ?? '')
+    .split(/\n\s*\n/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const leadPara = summaryParas.length > 1 ? summaryParas[0] : null
+  const bodyParas = leadPara ? summaryParas.slice(1) : summaryParas
+  const leadBarCls = showWind ? windLamp.bar : 'border-[var(--accent)]'
+  // Issue #321：今日相關個股 chips（自當日精選新聞 related_symbols 去重聚合，最多 6 檔）
+  const relatedToday: string[] = []
+  for (const it of focus) {
+    for (const s of (it.related_symbols ?? '').split(',').map((x) => x.trim())) {
+      if (/^\d{4,6}$/.test(s) && !relatedToday.includes(s)) relatedToday.push(s)
+      if (relatedToday.length >= 6) break
+    }
+    if (relatedToday.length >= 6) break
+  }
 
   const graph: object[] = [
     {
@@ -173,13 +191,37 @@ export default async function MarketFocusPage({
               </div>
             ) : null}
             <MarketFocusTtsBar summary={meta.summary} locale={locale} t={dict.marketFocus} />
-            <p className="text-sm leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap mt-3">{meta.summary}</p>
+            {leadPara ? (
+              <p className={`mt-4 border-l-4 pl-4 text-lg font-bold leading-relaxed text-[var(--text-primary)] ${leadBarCls}`}>
+                {leadPara}
+              </p>
+            ) : null}
+            {bodyParas.map((para, i) => (
+              <p key={i} className="text-sm leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap mt-3">
+                {para}
+              </p>
+            ))}
             {meta.generated_at && (
               <p className="flex items-center gap-1.5 mt-3 text-xs text-[var(--text-secondary)]">
                 <RefreshCw className="w-3.5 h-3.5" />
                 {dict.marketFocus.updatedLabel}{formatDateTime(meta.generated_at, locale)}
               </p>
             )}
+            {relatedToday.length > 0 ? (
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/5 pt-3">
+                <span className="text-xs font-semibold text-[var(--text-secondary)]">{dict.marketFocus.overviewRelatedTitle}</span>
+                {relatedToday.map((sym) => (
+                  <Link
+                    key={sym}
+                    href={localizePath(locale, `/stock/${sym}`)}
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/25 bg-[var(--accent)]/10 px-2 py-0.5 text-[11px] font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)]/20"
+                  >
+                    {sym}
+                    <ArrowUpRight className="h-3 w-3" />
+                  </Link>
+                ))}
+              </div>
+            ) : null}
           </div>
         </section>
       ) : null}

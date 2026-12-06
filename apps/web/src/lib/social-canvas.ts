@@ -254,7 +254,7 @@ function renderClassic(ctx: any, data: SocialCardData, maxWidth: number) {
   }
 
   // ── 總覽摘要（auto-wrap，最多 7 行，保留底部 CTA 空間）────────────
-  const summary = data.meta.summary ?? ''
+  const summary = (data.meta.summary ?? '').replace(/\s*\n\s*/g, ' ')
   ctx.font = `400 34px "${FONT_NAME}"`
   ctx.fillStyle = '#d1d5db'
   const summaryLines = wrapText(ctx, summary, maxWidth, 7)
