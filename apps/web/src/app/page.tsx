@@ -35,6 +35,7 @@ import { taipeiTodayStr } from '@/lib/twse-calendar'
 import { resolveStockName } from '@stock/cycle-entry'
 import { normalizeStockCode, resolveStockDisplayName } from '@stock/core'
 import { resolveServerStockNames } from '@/lib/stock-names-server'
+import { pickTopReads } from '@/lib/market-focus-top-reads'
 import { HomeHeroSearch } from '@/components/home-hero-search'
 
 const BASE_URL = 'https://vestential.com'
@@ -59,20 +60,6 @@ export async function generateMetadata() {
       card: 'summary_large_image',
     },
   }
-}
-
-/** 過濾掉「相關族群：無／空」的無關社會新聞，保留最多 3 則高純度財經情報 */
-function selectTopMarketFocus(items: MarketFocusItem[], limit = 3): MarketFocusItem[] {
-  const valid = items.filter((it) => {
-    const sec = (it.affected_sectors ?? '').trim()
-    if (!sec) return false
-    const lower = sec.toLowerCase()
-    if (sec === '無' || sec === '无' || sec === '—' || sec === '-' || lower === 'none' || lower === 'n/a') {
-      return false
-    }
-    return true
-  })
-  return (valid.length > 0 ? valid : items).slice(0, limit)
 }
 
 function formatShortTime(raw?: string | null): string {
@@ -428,7 +415,7 @@ export default async function Home() {
 
   // 並行讀取首頁第 2、3、4 層所需的真實動態數據（含安全 fallback）
   const [rawFocus, latestMarketLevel, cycleMeta, giftCal, divRows] = await Promise.all([
-    getMarketFocus(15).catch(() => [] as MarketFocusItem[]),
+    getMarketFocus(20, 2).catch(() => [] as MarketFocusItem[]),
     getLatestMarketLevel().catch(() => null),
     getLatestCycleEntryMeta().catch(() => null),
     getGiftCalendarData({ view: 'active', limit: 200 }).catch(() => null),
@@ -470,7 +457,8 @@ export default async function Home() {
     .sort((a, b) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0))
     .slice(0, 3)
 
-  const focusList = selectTopMarketFocus(rawFocus, 3)
+  // Issue #331：與 /market-focus「今日必讀」共用同一選材（pickTopReads）與同一新聞池，全站單一排名
+  const focusList = pickTopReads(rawFocus, 3).top
 
   const cycleSignals = cycleMeta?.editionDate
     ? await getCycleEntrySignalsByEdition(cycleMeta.editionDate).catch(() => [])
