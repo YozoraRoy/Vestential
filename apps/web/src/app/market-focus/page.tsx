@@ -8,6 +8,7 @@ import { SectionHeading } from '@/components/section-heading'
 import { NewsCard } from '@/components/news-card'
 import { MarketFocusSubscribe } from '@/components/market-focus-subscribe'
 import { MarketFocusTtsBar } from '@/components/market-focus-tts-bar'
+import { pickTopReads } from '@/lib/market-focus-top-reads'
 
 const BASE_URL = 'https://vestential.com'
 
@@ -38,9 +39,15 @@ function formatDateTime(s: string, locale: string): string {
   return dt.toLocaleDateString(locale) + ' ' + dt.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
 }
 
-export default async function MarketFocusPage() {
+export default async function MarketFocusPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ dir?: string }>
+}) {
   const dict = await getDict()
   const locale = await getLocale()
+  const { dir } = await searchParams
+  const activeDir = dir === 'positive' || dir === 'negative' || dir === 'neutral' ? dir : null
   // Issue #49：總覽 meta 讀取多帶 wind 欄（同一頁並行讀取，不新增 endpoint）
   const [focus, meta, wind] = await Promise.all([getMarketFocus(20, 2), getMarketFocusMeta(), getMarketFocusWind().catch(() => null)])
 
@@ -55,6 +62,17 @@ export default async function MarketFocusPage() {
       windUrls = []
     }
   }
+  // Issue #322：方向篩選（?dir=）與「今日必讀」置頂挑選（篩選狀態不拆必讀區）
+  const dirCounts = {
+    positive: focus.filter((i) => i.impact_direction === 'positive').length,
+    negative: focus.filter((i) => i.impact_direction === 'negative').length,
+    neutral: focus.filter((i) => i.impact_direction === 'neutral').length,
+  }
+  const picked = activeDir ? null : pickTopReads(focus, 3)
+  const filteredNews = activeDir ? focus.filter((i) => i.impact_direction === activeDir) : []
+  const filterChipCls = (active: boolean) =>
+    `text-xs px-3 py-1.5 rounded-full border font-semibold transition ${active ? 'bg-[var(--accent)]/15 border-[var(--accent)]/40 text-[var(--accent)]' : 'bg-white/5 border-white/10 text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`
+
   const windLamp =
     wind?.direction === 'bullish'
       ? { dot: 'bg-[var(--accent-green)]', ring: 'ring-[var(--accent-green)]/30', card: 'border-[var(--accent-green)]/30 bg-[var(--accent-green)]/5', label: dict.marketFocus.windBullish }
@@ -180,12 +198,53 @@ export default async function MarketFocusPage() {
       <section aria-labelledby="market-news" className="mb-10">
         <SectionHeading id="market-news" title={dict.marketFocus.selectedTitle} badge={dict.marketFocus.selectedBadge} />
 
+        {/* Issue #322：影響方向篩選列（Server 端 ?dir= 切換，零 client JS） */}
         {focus.length > 0 ? (
-          <ul className="grid grid-cols-1 gap-4 md:gap-5 lg:grid-cols-2">
-            {focus.map((item) => (
-              <NewsCard key={item.id} item={item} variant="full" />
+          <div className="flex flex-wrap items-center gap-2 mb-6">
+            <Link href={localizePath(locale, '/market-focus')} className={filterChipCls(!activeDir)}>
+              {dict.marketFocus.filterAll} ({focus.length})
+            </Link>
+            {(['positive', 'negative', 'neutral'] as const).map((d) => (
+              <Link key={d} href={localizePath(locale, `/market-focus?dir=${d}`)} className={filterChipCls(activeDir === d)}>
+                {d === 'positive' ? dict.marketFocus.newsDirPositive : d === 'negative' ? dict.marketFocus.newsDirNegative : dict.marketFocus.newsDirNeutral} ({dirCounts[d]})
+              </Link>
             ))}
-          </ul>
+          </div>
+        ) : null}
+
+        {activeDir ? (
+          filteredNews.length > 0 ? (
+            <ul className="grid grid-cols-1 gap-4 md:gap-5 lg:grid-cols-2">
+              {filteredNews.map((item) => (
+                <NewsCard key={item.id} item={item} variant="full" />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-[var(--text-secondary)]">{dict.marketFocus.empty}</p>
+          )
+        ) : focus.length > 0 ? (
+          <>
+            {picked && picked.top.length > 0 ? (
+              <div className="mb-8">
+                <h3 className="flex items-center gap-2 text-lg font-bold text-[var(--text-primary)] mb-4">
+                  <Sparkles className="w-4 h-4 text-[var(--accent)]" />
+                  {dict.marketFocus.topReadsTitle}
+                </h3>
+                <ul className="grid grid-cols-1 gap-4 md:gap-5">
+                  {picked.top.map((item) => (
+                    <NewsCard key={item.id} item={item} variant="full" />
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {picked && picked.rest.length > 0 ? (
+              <ul className="grid grid-cols-1 gap-4 md:gap-5 lg:grid-cols-2">
+                {picked.rest.map((item) => (
+                  <NewsCard key={item.id} item={item} variant="full" />
+                ))}
+              </ul>
+            ) : null}
+          </>
         ) : (
           <p className="text-sm text-[var(--text-secondary)]">{dict.marketFocus.empty}</p>
         )}
