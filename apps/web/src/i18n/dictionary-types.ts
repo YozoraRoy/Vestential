@@ -119,6 +119,7 @@ export interface Dict {
     aiPickBadge: string
     intro: string
     summaryTitle: string
+    overviewRelatedTitle: string
     updatedLabel: string
     selectedTitle: string
     selectedBadge: string
@@ -149,6 +150,7 @@ export interface Dict {
     newsMoreAnalysis: string
     newsReadOriginal: string
     ttsPlay: string
+    ttsAboutMinutes: string
     ttsPause: string
     ttsResume: string
     ttsStop: string

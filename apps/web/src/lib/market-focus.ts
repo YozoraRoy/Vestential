@@ -451,7 +451,9 @@ export async function fetchArticleContent(url: string): Promise<{ content: strin
 }
 
 // ─── 當日 AI 總覽 ────────────────────────────────────────────────
-export const SUMMARY_SYSTEM_PROMPT = `你是 Vestential 的市場焦點主筆。請根據今日精選新聞，為投資人撰寫一份精簡、客觀、說人話的「當日市場總覽」（約 250~400 字）。
+export const SUMMARY_SYSTEM_PROMPT = `你是 Vestential 的市場焦點主筆。請根據今日精選新聞，為投資人撰寫一份精簡、客觀、說人話的「當日市場總覽」（總長約 280~430 字）。
+
+版式（嚴格執行）：summary 必須是四段純文字，段落之間以空行分隔。第一段是一句話結論（30 字內），直接點出今日最關鍵的事實與方向，作為整份總覽的主標。第二段寫盤勢主軸（台股走勢、量能、族群強弱）。第三段寫國際政經（影響台股的外部事件與數據）。第四段寫本日留意（接下來要看的事件、數據或價位）。嚴禁任何 Markdown 語法：不得出現 **、##、---，不得以符號或數字編號條列；段落分隔只能用空行。
 
 核心原則（參考 speak-human-tw 去 AI 味規範，嚴格執行）：
 1. 開門見山：第一句直接切入今日市場發生的核心事實或關鍵數據，嚴禁「今天的市場氛圍有點...的味道」、「在瞬息萬變的市場中」等公式化開場。
@@ -504,6 +506,18 @@ export function sanitizeTrumpWind(raw: unknown): TrumpWind {
   return { direction: dir as TrumpWind['direction'], note }
 }
 
+/** 總覽 sanitize（Issue #321）：剝除 LLM 偶發夾帶的 Markdown 符號，並正規化段落空行。 */
+export function sanitizeSummaryText(raw: string): string {
+  return raw
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/__(.+?)__/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s*/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/`+/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 /** 依精選新聞生成當日市場總覽;失敗時以新聞標題兜底。 */
 export async function generateDailySummary(items: MarketFocusItem[]): Promise<DailySummaryResult> {
   let threw = false
@@ -527,7 +541,7 @@ export async function generateDailySummary(items: MarketFocusItem[]): Promise<Da
     const last = rawText.lastIndexOf('}')
     if (first !== -1 && last > first) rawText = rawText.slice(first, last + 1)
     const parsed = JSON.parse(rawText) as { summary?: string; trump_wind?: unknown }
-    const summary = typeof parsed?.summary === 'string' ? parsed.summary.trim() : ''
+    const summary = typeof parsed?.summary === 'string' ? sanitizeSummaryText(parsed.summary) : ''
     if (summary) {
       // 風向燈相關新聞錨點：取本次精選中 tag='trump' 的 URL（最多 8 則），供前台燈卡連結
       const withSource = items.filter((it) => it.tag === 'trump' && it.source_url).map((it) => it.source_url as string)
