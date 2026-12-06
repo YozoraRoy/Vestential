@@ -163,6 +163,7 @@ export const zhTW: Dict = {
     newsValueReason: '價值投資遴選原因',
     newsFallback: 'AI 摘要與遴選原因尚在整理中，請前往原文閱讀詳情。',
     newsExcerptToggle: '查看新聞原文摘錄（參考）',
+    newsMoreAnalysis: '更多分析',
     newsReadOriginal: '前往新聞出處閱讀原文',
     ttsPlay: '播放總覽語音',
     ttsPause: '暫停',

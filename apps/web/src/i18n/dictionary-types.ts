@@ -144,6 +144,7 @@ export interface Dict {
     newsValueReason: string
     newsFallback: string
     newsExcerptToggle: string
+    newsMoreAnalysis: string
     newsReadOriginal: string
     ttsPlay: string
     ttsPause: string

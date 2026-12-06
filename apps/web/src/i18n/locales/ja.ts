@@ -163,6 +163,7 @@ export const ja: Dict = {
     newsValueReason: 'バリュー選定の理由',
     newsFallback: 'AI の要約と選定理由は整理中です。詳しくは原文をご覧ください。',
     newsExcerptToggle: '原文抜粋を見る（参考）',
+    newsMoreAnalysis: '詳細分析',
     newsReadOriginal: '出典で全文を読む',
     ttsPlay: 'サマリーを音声再生',
     ttsPause: '一時停止',
