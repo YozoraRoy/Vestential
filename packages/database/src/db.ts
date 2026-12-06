@@ -21,7 +21,9 @@ let _dbFailed = false
 
 // ─── Azure SQL (cloud) ───────────────────────────────────────────
 let _pool: sql.ConnectionPool | null = null
-let _poolFailed = false
+let _poolConnectPromise: Promise<sql.ConnectionPool | null> | null = null
+let _poolRetryAfter = 0
+const AZURE_RETRY_COOLDOWN_MS = 30_000
 
 // ─── Shared state ────────────────────────────────────────────────
 let _giftsSeeded = false
@@ -871,12 +873,23 @@ CREATE TABLE IF NOT EXISTS market_focus_subscribers (
 
 // ─── Azure SQL connection pool ───────────────────────────────────
 async function getAzurePool(): Promise<sql.ConnectionPool | null> {
-  if (_pool) return _pool
-  if (_poolFailed) return null
+  if (_pool) {
+    if (_pool.connected) return _pool
+    _pool = null
+  }
+  if (Date.now() < _poolRetryAfter) return null
+  if (_poolConnectPromise) return _poolConnectPromise
 
-  try {
-    _pool = await sql.connect(DATABASE_URL)
-    console.log('[AzureSQL] Connected successfully')
+  _poolConnectPromise = (async () => {
+    try {
+      const pool = await sql.connect(DATABASE_URL)
+      pool.on('error', (err) => {
+        console.error('[AzureSQL] Pool error (resetting pool for reconnect):', err)
+        if (_pool === pool) _pool = null
+      })
+      _pool = pool
+      _poolRetryAfter = 0
+      console.log('[AzureSQL] Connected successfully')
 
     await _pool.request().query(`
       IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'odd_lot_trades')
@@ -1877,12 +1890,18 @@ async function getAzurePool(): Promise<sql.ConnectionPool | null> {
       END
     `)
 
-    return _pool
-  } catch (err) {
-    console.error('[AzureSQL] Failed to connect (falling back to memory):', err)
-    _poolFailed = true
-    return null
-  }
+      return _pool
+    } catch (err) {
+      console.error(`[AzureSQL] Failed to connect (retry after ${AZURE_RETRY_COOLDOWN_MS / 1000}s):`, err)
+      _pool = null
+      _poolRetryAfter = Date.now() + AZURE_RETRY_COOLDOWN_MS
+      return null
+    } finally {
+      _poolConnectPromise = null
+    }
+  })()
+
+  return _poolConnectPromise
 }
 
 // ─── Unified public API ──────────────────────────────────────────
@@ -1904,7 +1923,10 @@ export function getAzurePoolPublic(): Promise<sql.ConnectionPool | null> {
 }
 
 export function hasDb(): boolean {
-  if (isAzureSql) return !_poolFailed
+  if (isAzureSql) {
+    if (_pool) return _pool.connected
+    return Date.now() >= _poolRetryAfter
+  }
   return getSqliteDb() !== null
 }
 

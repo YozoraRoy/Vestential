@@ -1424,6 +1424,8 @@ export const zhTW: Dict = {
     drawdownNote: '貼息幅度以收盤價計算',
     daysUnit: '天',
     noData: '尚無足夠的除息紀錄可評估填息力',
+    upstreamError: '資料來源暫時異常，請稍後再試',
+    staleNotice: '目前顯示快取資料',
     loading: '載入中…',
     disclaimer: '填息力評分由歷史除息與股價回測計算（填息率 50%＋速度 30%＋近期穩定度 20%），觀測窗以下一次除息日或 250 個交易日為限。歷史填息表現不代表未來，評分僅供研究參考，不構成投資建議。',
     gradeExcellent: '填息王',

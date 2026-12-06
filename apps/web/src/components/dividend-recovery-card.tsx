@@ -22,6 +22,9 @@ interface ApiResponse {
   mode: FillMode
   period: number
   summary: DividendRecoverySummary | null
+  stale?: boolean
+  cachedAt?: string
+  error?: string
 }
 
 const GRADE_DICT_KEY: Record<RecoveryGrade, string> = {
@@ -48,22 +51,36 @@ export function DividendRecoveryCard({ symbol }: { symbol: string }) {
   const [mode, setMode] = useState<FillMode>('close')
   const [period, setPeriod] = useState<PeriodYears>(5)
   const [data, setData] = useState<DividendRecoverySummary | null>(null)
+  const [staleInfo, setStaleInfo] = useState<{ stale: boolean; cachedAt?: string } | null>(null)
+  const [upstreamFailed, setUpstreamFailed] = useState(false)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
+    setUpstreamFailed(false)
+    setStaleInfo(null)
     fetch(`/api/stocks/${encodeURIComponent(symbol)}/dividend-recovery?mode=${mode}&period=${period}y`)
-      .then((r) => (r.ok ? (r.json() as Promise<ApiResponse>) : null))
-      .then((json) => {
+      .then(async (r) => {
+        const json = (await r.json().catch(() => null)) as ApiResponse | null
+        if (!r.ok || json?.error === 'upstream_error') {
+          if (!cancelled) {
+            setData(null)
+            setUpstreamFailed(true)
+            setLoading(false)
+          }
+          return
+        }
         if (!cancelled) {
           setData(json?.summary ?? null)
+          setStaleInfo(json?.stale ? { stale: true, cachedAt: json.cachedAt } : null)
           setLoading(false)
         }
       })
       .catch(() => {
         if (!cancelled) {
           setData(null)
+          setUpstreamFailed(true)
           setLoading(false)
         }
       })
@@ -123,6 +140,8 @@ export function DividendRecoveryCard({ symbol }: { symbol: string }) {
 
       {loading ? (
         <p className="mt-3 text-sm text-[var(--text-secondary)]">{t.loading}</p>
+      ) : upstreamFailed ? (
+        <p className="mt-3 text-sm text-amber-700 dark:text-amber-400">{t.upstreamError}</p>
       ) : !data || data.eventCount === 0 || data.score == null ? (
         <p className="mt-3 text-sm text-[var(--text-secondary)]">{t.noData}</p>
       ) : (
@@ -223,6 +242,12 @@ export function DividendRecoveryCard({ symbol }: { symbol: string }) {
 
           <p className="mt-3 text-xs leading-relaxed text-[var(--text-secondary)]">
             {t.disclaimer} {t.drawdownNote}
+            {staleInfo?.stale && (
+              <span className="ml-2 text-amber-700 dark:text-amber-400">
+                （{t.staleNotice}
+                {staleInfo.cachedAt ? ` · ${staleInfo.cachedAt.slice(0, 16).replace('T', ' ')} UTC` : ''}）
+              </span>
+            )}
           </p>
         </>
       )}

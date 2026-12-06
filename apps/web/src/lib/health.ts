@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { dbQueryFirst, getMarketFocusMeta, getLatestCycleEntryMeta, cleanupMarketFocusLogs } from '@stock/database'
+import { dbQueryFirst, getMarketFocusMeta, getLatestCycleEntryMeta, cleanupMarketFocusLogs, hasDb } from '@stock/database'
 import { getLastMarketTradingDay, isTaiwanMarketTradingDay, formatDateIso } from '@/utils/taiwan-calendar'
 import { FALLBACK_SUMMARY_PREFIX } from '@/lib/email'
 import type { BuildInfo } from '@/lib/deploy-build-check'
@@ -256,7 +256,10 @@ export async function runHealthChecks(): Promise<HealthReport> {
 
   // ── 資料庫連線 ─────────────────────────────────────────────────
   try {
-    await dbQueryFirst('SELECT 1 AS ok')
+    const dbRow = await dbQueryFirst<{ ok: number }>('SELECT 1 AS ok')
+    if (dbRow?.ok !== 1 || !hasDb()) {
+      throw new Error('資料庫查詢未回傳預期結果（可能已退回記憶體兜底）')
+    }
     checks.db = { ok: true }
   } catch (e: any) {
     checks.db = { ok: false, error: e.message }

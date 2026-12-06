@@ -1424,6 +1424,8 @@ export const en: Dict = {
     drawdownNote: 'Dip measured on closing prices',
     daysUnit: 'days',
     noData: 'Not enough ex-dividend history to evaluate',
+    upstreamError: 'Data source temporarily unavailable, please try again later',
+    staleNotice: 'Showing cached data',
     loading: 'Loading…',
     disclaimer: 'The recovery score is backtested from historical ex-dividend events and prices (recovery rate 50% + speed 30% + recent stability 20%), with each observation window capped at the next ex-date or 250 trading days. Past recovery performance does not guarantee future results; for research only, not investment advice.',
     gradeExcellent: 'Recovery King',

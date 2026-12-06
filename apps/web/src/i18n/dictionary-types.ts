@@ -1374,6 +1374,8 @@ export interface Dict {
     drawdownNote: string
     daysUnit: string
     noData: string
+    upstreamError: string
+    staleNotice: string
     loading: string
     disclaimer: string
     gradeExcellent: string

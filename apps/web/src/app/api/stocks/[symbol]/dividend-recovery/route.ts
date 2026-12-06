@@ -7,9 +7,11 @@ export const runtime = 'nodejs'
 
 /**
  * GET /api/stocks/[symbol]/dividend-recovery?mode=close|high&period=3y|5y
- * （Issue #249；period 與三態／回撤／進度欄位為 #276）
+ * （Issue #249；period 與三態／回撤／進度欄位為 #276；#318 區分上游失敗與資料不足）
  * 填息力評分卡資料：歷次除息填息明細＋三維評分摘要。
- * 無配息／無歷史資料 → 200 空摘要（graceful），不觸發 LLM。
+ * - 真實無配息紀錄 → 200 空摘要（grade: 'insufficient'）。
+ * - 上游（DB／Yahoo）失敗且有 last-good 快取 → 200（stale: true）。
+ * - 上游失敗且無快取 → 503 upstream_error（不再偽裝成資料不足）。
  */
 export async function GET(req: Request, { params }: { params: Promise<{ symbol: string }> }) {
   const { symbol: rawParam } = await params
@@ -22,14 +24,32 @@ export async function GET(req: Request, { params }: { params: Promise<{ symbol: 
   const mode: FillMode = modeParam === 'high' ? 'high' : 'close'
   const periodYears = searchParams.get('period') === '3y' ? 3 : 5
 
-  const result = await getDividendRecovery(symbol, mode, periodYears).catch(() => null)
-  if (!result) {
+  try {
+    const result = await getDividendRecovery(symbol, mode, periodYears)
+    if (result.upstreamError) {
+      return NextResponse.json(
+        {
+          symbol,
+          mode,
+          period: periodYears,
+          summary: null,
+          error: 'upstream_error',
+          message: result.upstreamError,
+        },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } },
+      )
+    }
+
+    return NextResponse.json(result, {
+      headers: {
+        'Cache-Control': result.stale ? 'public, max-age=60' : 'public, max-age=3600',
+      },
+    })
+  } catch (err) {
+    console.error('[dividend-recovery] unexpected route error', { symbol, mode, periodYears, err })
     return NextResponse.json(
-      { symbol, mode, period: periodYears, summary: null, error: 'data unavailable' },
-      { status: 200, headers: { 'Cache-Control': 'public, max-age=300' } },
+      { symbol, mode, period: periodYears, summary: null, error: 'upstream_error' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } },
     )
   }
-  return NextResponse.json(result, {
-    headers: { 'Cache-Control': 'public, max-age=3600' },
-  })
 }
