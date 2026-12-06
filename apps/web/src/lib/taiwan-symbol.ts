@@ -6,7 +6,8 @@
  */
 
 /** 台股格式（大小寫不敏感；呼叫端先 trim，後端另做正規化）。 */
-const TAIWAN_SYMBOL_RE = /^\d{4,6}(\.(TW|TWO))?$/i
+/** 台股代號：4–6 位數字＋可選單一英文字尾（ETF 慣例：L／R 槓桿反向、A 主動式、B 債券、U 期貨）＋可選 .TW/.TWO 後綴。 */
+const TAIWAN_SYMBOL_RE = /^\d{4,6}[A-Z]?(\.(TW|TWO))?$/i
 
 /** 去前後空白後是否符合台股格式。 */
 export function isTaiwanSymbol(input: string): boolean {
