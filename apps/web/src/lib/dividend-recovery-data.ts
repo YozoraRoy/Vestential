@@ -14,10 +14,12 @@ import { getTwseDividendsInWindow, hasDb, taipeiTodayStr, type TwseDividendRow }
 import { yahooFinanceProvider, type OHLCV } from '@stock/market-data'
 import {
   evaluateDividendRecovery,
+  withNonDistributingGrade,
   type DividendRecoverySummary,
   type FillMode,
   type HistoricalBar,
 } from '@/lib/fill-dividend-recovery'
+import { isNonDistributingEtf } from '@/lib/non-distributing-etfs'
 
 const FRESH_TTL_MS = 15 * 60 * 1000
 const LAST_GOOD_TTL_MS = 6 * 60 * 60 * 1000
@@ -184,7 +186,10 @@ async function computeDividendRecovery(
     .filter((r) => r.symbol === symbol && r.ex_date < today && r.cash_dividend > 0)
     .map((r) => ({ exDate: r.ex_date, cashDividend: r.cash_dividend }))
 
-  const summary = evaluateDividendRecovery(events, bars, { mode, periodYears })
+  const summary = withNonDistributingGrade(
+    evaluateDividendRecovery(events, bars, { mode, periodYears }),
+    isNonDistributingEtf(symbol),
+  )
   const result: DividendRecoveryResult = { symbol, mode, period: periodYears, summary }
 
   if (summary.eventCount > 0) {

@@ -1440,6 +1440,8 @@ export const zhTW: Dict = {
     gradeAverage: '普通',
     gradeWarning: '貼息警示',
     gradeInsufficient: '資料不足',
+    gradeNonDistributing: '不配息',
+    nonDistributingNote: '本檔為不配息（累積型）ETF：收益直接再投入基金資產、不發放現金股利，因此沒有除息與填息紀錄，填息指標不適用。',
   },
   tdccChips: {
     title: '集保籌碼健檢',

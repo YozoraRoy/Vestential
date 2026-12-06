@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isSeoSymbol, seoNeighbors } from '@/lib/seo-symbols'
+import { isNonDistributingEtf } from '@/lib/non-distributing-etfs'
 import { getStockPageData } from '@/lib/stock-page-data'
 import { DividendRecoveryCard } from '@/components/dividend-recovery-card'
 import { DividendCompositionCard } from '@/components/dividend-composition-card'
@@ -140,7 +141,11 @@ export default async function StockPage({ params }: { params: Promise<{ symbol: 
         <section className={card}>
           <h2 className={h2}>近 5 年除息與填息</h2>
           {data.dividendHistory.length === 0 ? (
-            <p className={sub}>近 5 年無現金股利除息紀錄（或資料尚未收錄）。</p>
+            <p className={sub}>
+              {isNonDistributingEtf(symbol)
+                ? '本檔為不配息（累積型）ETF，收益不分配，故無除息紀錄。'
+                : '近 5 年無現金股利除息紀錄（或資料尚未收錄）。'}
+            </p>
           ) : (
             <>
               {data.fillStats && (
