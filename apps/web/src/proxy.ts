@@ -50,7 +50,10 @@ export function proxy(req: NextRequest) {
   // 設定 x-locale header，供後端以 resolved 語系渲染
   const requestHeaders = new Headers(req.headers)
   requestHeaders.set('x-locale', resolved)
-  const response = NextResponse.rewrite(new URL(nextPathname || '/', url), {
+  // rewrite 目標須保留原始 query string，否則 server 端 searchParams 恆為空（Issue #325）
+  const target = new URL(nextPathname || '/', url)
+  target.search = url.search
+  const response = NextResponse.rewrite(target, {
     request: { headers: requestHeaders },
   })
 
