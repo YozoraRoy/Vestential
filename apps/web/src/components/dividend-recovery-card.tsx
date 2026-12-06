@@ -33,6 +33,7 @@ const GRADE_DICT_KEY: Record<RecoveryGrade, string> = {
   average: 'gradeAverage',
   warning: 'gradeWarning',
   insufficient: 'gradeInsufficient',
+  non_distributing: 'gradeNonDistributing',
 }
 
 const GRADE_COLOR: Record<RecoveryGrade, string> = {
@@ -41,6 +42,7 @@ const GRADE_COLOR: Record<RecoveryGrade, string> = {
   average: '#a16207',
   warning: '#b91c1c',
   insufficient: '#6b7280',
+  non_distributing: '#0284c7',
 }
 
 type PeriodYears = 3 | 5
@@ -143,7 +145,9 @@ export function DividendRecoveryCard({ symbol }: { symbol: string }) {
       ) : upstreamFailed ? (
         <p className="mt-3 text-sm text-amber-700 dark:text-amber-400">{t.upstreamError}</p>
       ) : !data || data.eventCount === 0 || data.score == null ? (
-        <p className="mt-3 text-sm text-[var(--text-secondary)]">{t.noData}</p>
+        <p className="mt-3 text-sm text-[var(--text-secondary)]">
+          {data?.grade === 'non_distributing' ? t.nonDistributingNote : t.noData}
+        </p>
       ) : (
         <>
           <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">

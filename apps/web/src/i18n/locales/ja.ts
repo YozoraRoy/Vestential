@@ -1440,6 +1440,8 @@ export const ja: Dict = {
     gradeAverage: '普通',
     gradeWarning: '権利落ち価格未回復の警告',
     gradeInsufficient: 'データ不足',
+    gradeNonDistributing: '無配当',
+    nonDistributingNote: '本ファンドは無配当（累積型）ETFです：収益は現金で分配されずファンド資産に再投資されるため、権利落ち・回復の記録はなく、回復指標は適用されません。',
   },
   tdccChips: {
     title: 'TDCC 株主構成チェック',

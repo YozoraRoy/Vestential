@@ -70,7 +70,7 @@ export interface DividendRecoveryEventResult {
   elapsedDays: number
 }
 
-export type RecoveryGrade = 'excellent' | 'steady' | 'average' | 'warning' | 'insufficient'
+export type RecoveryGrade = 'excellent' | 'steady' | 'average' | 'warning' | 'insufficient' | 'non_distributing'
 
 export interface DividendRecoverySummary {
   eventCount: number
@@ -96,6 +96,19 @@ export const RECOVERY_GRADE_LABELS: Record<RecoveryGrade, string> = {
   average: '普通',
   warning: '貼息警示',
   insufficient: '資料不足',
+  non_distributing: '不配息',
+}
+
+/**
+ * 不配息（累積型）ETF 的狀態覆寫（Issue #328）：經判定為不配息且實際事件數為 0 時，
+ * grade 改為 non_distributing，避免以「資料不足」誤導；已有事件者維持引擎計算結果。
+ */
+export function withNonDistributingGrade(
+  summary: DividendRecoverySummary,
+  isNonDistributing: boolean,
+): DividendRecoverySummary {
+  if (!isNonDistributing || summary.eventCount > 0) return summary
+  return { ...summary, grade: 'non_distributing', gradeLabel: RECOVERY_GRADE_LABELS.non_distributing }
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/

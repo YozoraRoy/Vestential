@@ -1440,6 +1440,8 @@ export const en: Dict = {
     gradeAverage: 'Average',
     gradeWarning: 'Below Ex-Price Warning',
     gradeInsufficient: 'Insufficient Data',
+    gradeNonDistributing: 'Non-distributing',
+    nonDistributingNote: 'This is a non-distributing (accumulating) ETF: income is reinvested into the fund instead of being paid out, so there are no ex-dividend or recovery records and the recovery score does not apply.',
   },
   tdccChips: {
     title: 'TDCC Shareholding Checkup',

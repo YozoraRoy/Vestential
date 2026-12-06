@@ -1390,6 +1390,8 @@ export interface Dict {
     gradeAverage: string
     gradeWarning: string
     gradeInsufficient: string
+    gradeNonDistributing: string
+    nonDistributingNote: string
   }
   tdccChips: {
     title: string
