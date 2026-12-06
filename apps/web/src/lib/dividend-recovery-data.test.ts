@@ -19,19 +19,20 @@ function makeDividends() {
   ]
 }
 
-describe('getDividendRecovery（Issue #318 上游失敗區分與 last-good 快取）', () => {
+describe('getDividendRecovery（Issue #318 上游失敗區分、快取與效能優化）', () => {
   beforeEach(() => {
     clearDividendRecoveryCache()
   })
 
-  it('Yahoo 拋錯且無 last-good 快取時，回傳 upstreamError（不偽裝成資料不足）', async () => {
+  it('Yahoo 拋出 429/timeout 時直接中止不重試 .TWO，無快取時回傳 upstreamError', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const getHistory = vi.fn(async () => {
+      throw new Error('429 Too Many Requests')
+    })
     try {
       const deps: DividendRecoveryDeps = {
-        getHistory: async () => {
-          throw new Error('429 Too Many Requests')
-        },
-        getTwseDividendsByYear: async () => makeDividends(),
+        getHistory,
+        getTwseDividendsInWindow: async () => makeDividends(),
         hasDb: () => true,
         todayStr: () => '2026-12-06',
         now: () => Date.parse('2026-12-06T02:00:00Z'),
@@ -40,6 +41,7 @@ describe('getDividendRecovery（Issue #318 上游失敗區分與 last-good 快�
       const res = await getDividendRecovery('0056', 'close', 5, deps)
       expect(res.summary).toBeNull()
       expect(res.upstreamError).toContain('Yahoo history failed')
+      expect(getHistory).toHaveBeenCalledTimes(1)
       expect(errSpy).toHaveBeenCalled()
     } finally {
       errSpy.mockRestore()
@@ -51,7 +53,7 @@ describe('getDividendRecovery（Issue #318 上游失敗區分與 last-good 快�
     try {
       const deps: DividendRecoveryDeps = {
         getHistory: async () => [],
-        getTwseDividendsByYear: async () => makeDividends(),
+        getTwseDividendsInWindow: async () => makeDividends(),
         hasDb: () => true,
         todayStr: () => '2026-12-06',
         now: () => Date.parse('2026-12-06T02:00:00Z'),
@@ -70,7 +72,7 @@ describe('getDividendRecovery（Issue #318 上游失敗區分與 last-good 快�
     try {
       const deps: DividendRecoveryDeps = {
         getHistory: async () => makeBars(),
-        getTwseDividendsByYear: async () => [],
+        getTwseDividendsInWindow: async () => [],
         hasDb: () => false,
         todayStr: () => '2026-12-06',
         now: () => Date.parse('2026-12-06T02:00:00Z'),
@@ -84,13 +86,16 @@ describe('getDividendRecovery（Issue #318 上游失敗區分與 last-good 快�
     }
   })
 
-  it('先成功取得摘要後，Yahoo／DB 短暫失敗時降級回傳 last-good 快取並標示 stale', async () => {
+  it('15 分鐘內命中新鮮快取不再重打上游；超過 15 分鐘若上游失敗則降級回傳 last-good 快取並標示 stale', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
+      const getHistory = vi.fn(async (sym: string) => (sym === '0056.TW' ? makeBars() : []))
+      const getDivs = vi.fn(async () => makeDividends())
+
       const okDeps: DividendRecoveryDeps = {
-        getHistory: async (sym) => (sym === '0056.TW' ? makeBars() : []),
-        getTwseDividendsByYear: async (y) => (y === '2025' ? makeDividends() : []),
+        getHistory,
+        getTwseDividendsInWindow: getDivs,
         hasDb: () => true,
         todayStr: () => '2026-12-06',
         now: () => Date.parse('2026-12-06T02:00:00Z'),
@@ -100,13 +105,25 @@ describe('getDividendRecovery（Issue #318 上游失敗區分與 last-good 快�
       expect(okRes.upstreamError).toBeUndefined()
       expect(okRes.stale).toBeUndefined()
       expect(okRes.summary?.eventCount).toBe(1)
-      expect(okRes.summary?.filledCount).toBe(1)
+      expect(getHistory).toHaveBeenCalledTimes(1)
+      expect(getDivs).toHaveBeenCalledTimes(1)
 
+      // 5 分鐘後命中新鮮快取，不重打上游
+      const cachedRes = await getDividendRecovery('0056', 'close', 5, {
+        ...okDeps,
+        now: () => Date.parse('2026-12-06T02:05:00Z'),
+      })
+      expect(cachedRes.stale).toBeUndefined()
+      expect(cachedRes.summary?.eventCount).toBe(1)
+      expect(getHistory).toHaveBeenCalledTimes(1)
+      expect(getDivs).toHaveBeenCalledTimes(1)
+
+      // 30 分鐘後新鮮快取過期且上游失敗，降級回傳 last-good
       const failDeps: DividendRecoveryDeps = {
         getHistory: async () => {
           throw new Error('network timeout')
         },
-        getTwseDividendsByYear: async () => [],
+        getTwseDividendsInWindow: async () => [],
         hasDb: () => false,
         todayStr: () => '2026-12-06',
         now: () => Date.parse('2026-12-06T02:30:00Z'),
@@ -127,7 +144,7 @@ describe('getDividendRecovery（Issue #318 上游失敗區分與 last-good 快�
   it('DB 與 Yahoo 皆正常但標的真的無除息紀錄時，回傳 normal insufficient 摘要（非 upstreamError）', async () => {
     const deps: DividendRecoveryDeps = {
       getHistory: async (sym) => (sym === '9999.TW' ? makeBars() : []),
-      getTwseDividendsByYear: async () => [],
+      getTwseDividendsInWindow: async () => [],
       hasDb: () => true,
       todayStr: () => '2026-12-06',
       now: () => Date.parse('2026-12-06T02:00:00Z'),
