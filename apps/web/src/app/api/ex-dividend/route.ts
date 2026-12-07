@@ -14,6 +14,9 @@ export type { ExDividendItem, ExDividendTrackingItem }
 const CACHE_HEADERS = {
   'Cache-Control': 'public, s-maxage=1800, stale-while-revalidate=3600',
 }
+const DEGRADED_CACHE_HEADERS = {
+  'Cache-Control': 'public, s-maxage=60',
+}
 
 /**
  * Issue #67 / #123 / #305：未來 30 天上市＋ETF 除權息清單＋每檔填息統計＋進度追蹤。
@@ -30,13 +33,17 @@ export async function GET(req: NextRequest) {
 
     const result = await getExDividendWithSwr({ forceRefresh })
 
+    const headers = forceRefresh
+      ? { 'Cache-Control': 'no-store' }
+      : (result.payload.degraded || result.stale ? DEGRADED_CACHE_HEADERS : CACHE_HEADERS)
+
     return NextResponse.json(
       {
         ...result.payload,
         from_cache: result.fromCache,
         stale: result.stale,
       },
-      { headers: forceRefresh ? { 'Cache-Control': 'no-store' } : CACHE_HEADERS },
+      { headers },
     )
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : 'ex-dividend read failed'

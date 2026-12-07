@@ -115,8 +115,8 @@
 9. **節慶社群發布 (`social-festival.yml`)**：
     - 時間：每日 UTC 00:00（＝台灣 08:00）。
     - 行為：節日當天觸發 `/api/cron/festival` 全自動發賀圖＋貼文（去重 `festival:{id}:{date}`）；非節日回 skipped。另見 `docs/features-guide.md` §8.2。
-10. **持倉現價＋除息快取同步 (`sync-portfolio-prices.yml`)**：
-    - 時間：每個交易日台灣時間 **16:00**（`0 8 * * 1-5` UTC；假日由 API 內 `isTwseTradingDay` 再擋一次）。
+10. **持倉現價＋除息快取同步（VM `stock-portfolio-sync.timer`；`sync-portfolio-prices.yml` 僅留手動備援）**：
+    - 時間：每個交易日台灣時間 **16:20**（由 VM `vm-opencode-travel` 的 systemd timer 觸發；假日由 API 內 `isTwseTradingDay` 再擋一次）。（Issue #335 起因 GitHub Actions 排程長期延遲而自 `cron` 移轉至 VM。）
     - 行為：呼叫 `POST /api/portfolio/sync`（`SYNC_TOKEN` 驗證）全掃持倉現價；**順帶更新當年除息快取**（TWSE `TWT48U` 每日 CSV → `twse_dividends` 表，缺檔才抓、同日不重抓）＋**殖利率歷史回填**（`ensureYieldHistoryBackfill`，#95 起 6 年窗 `(Y-5)-01` 起、每輪上限 6 個月、以 `agent_settings.twse_dividends.covered_months` 記錄已回填月、斷點續抓；失敗不擋主流程＋告警沿用既有機制）。資料源與當年（YTD）／5 年平均（去年為止 5 個完整年度）規則見 `docs/features-guide.md` §1.8。
 
 **一次性資料修復端點（`SYNC_TOKEN` 維運用；Issue #95）**：`POST /api/admin/dividends/repair`
@@ -389,3 +389,25 @@ az webapp config appsettings list --name stock-platform-roy `
 | **SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`)** | 連線 `SMTP_HOST:SMTP_PORT`（`587`），依序執行 `EHLO` → `STARTTLS` → `AUTH LOGIN` → `QUIT`（不寄信） | 回傳 `235 Authentication successful` |
 | **Google / LINE OAuth (`GOOGLE_CLIENT_*`, `LINE_CLIENT_*`, `THREADS_APP_*`)** | 需瀏覽器互動取得授權碼（authorization code），無法以無狀態唯讀 API 單獨驗證 | 核對與 Azure App Settings 是否一致 |
 | **Azure SQL (`apps/web/.env.azure` 之 `DATABASE_URL`)** | 執行 `node packages/database/scripts/diag-size.mjs`（需先暫時放行單一來源 IP 防火牆，用完即刪） | 正常輸出 `DATABASE SIZE`、`TOP TABLES`、`ROW COUNTS` |
+
+---
+
+## 8. Azure SQL 防火牆與 GitHub Actions 同步規範（2026-12-02 事故檢討）
+
+### 8.1 事件經過與根因
+- **現象**：2026-12-02 執行 ETF 配息組成回補（Issue #273）時，`0056`、`00713`、`00918` 等多檔在 GitHub Actions 顯示執行成功，但正式站查詢卻無資料；`00939`、`00940` 卻正常寫入。
+- **根因（雙重問題疊加）**：
+  1. **浮動 IP 未被防火牆放行**：GitHub-hosted runner（`ubuntu-latest`）使用浮動公網 IP（例如實測出現 `64.236.153.102`），部分 IP 不在 `sql-stock-platform` 既有的 `AppServiceRange1/2` 範圍內。
+  2. **DB 層靜默退回記憶體資料庫**：連不上 Azure SQL 時，舊版資料庫初始化靜默退回記憶體／本地模式，導致同步腳本照常跑完、workflow 亮綠燈，但所有寫入在 runner 銷毀後全數蒸發。
+
+### 8.2 雙層防護架構（PR #278 + PR #280）
+1. **第二道防線 — 連線守門（PR #278）**：寫入型同步腳本啟動時驗證必須連上真實 Azure SQL，連線失敗直接 fail-fast 亮紅燈，絕不靜默退回記憶體資料庫。
+2. **第一道防線 — 動態暫時防火牆規則（PR #280）**：在 `.github/workflows/sync-etf-dividend.yml` 與 `.github/workflows/sync-data.yml` 加入：
+   - **開頭清理殘留**：列出 `gha-*` 規則，僅刪除建立時間超過 **4 小時（14,400 秒）** 者，避免多支 workflow 併發執行時誤刪隔壁正在跑的規則。
+   - **動態建立**：抓取 `https://api.ipify.org` 取得當下 runner `/32` IP，建立 `gha-<epoch>-<run_id>` 規則（使用 `AZURE_CREDENTIALS` 服務主體）。
+   - **結束清理**：`if: always() && env.SQL_FW_RULE != ''` 刪除本次建立的規則。
+3. **固定節點白名單**：已為 VM `vm-opencode-travel` 建立獨立防火牆規則 `VmOpencodeTravel`（`20.151.218.16`）。
+
+### 8.3 開發規範
+- 凡新增任何**直連 `VESTENTIAL-DATABASE-URL` 的 GitHub Actions workflow**，一律須複製上述動態開關防火牆步驟並保留 DB 連線守門。
+- 嚴禁為圖方便在 Azure SQL 開啟 `0.0.0.0/0` 全網段白名單。

@@ -115,8 +115,8 @@ The system uses **12 GitHub Actions workflows** (8 scheduled jobs + 1 manual bac
 9. **Festival social publishing (`social-festival.yml`)**:
     - Time: daily at UTC 00:00 (= 08:00 Taiwan time).
     - Behaviour: on the festival day it triggers `/api/cron/festival` to fully automatically post the greeting image + message (deduplication `festival:{id}:{date}`); on non-festival days it returns skipped. See also §8.2 of `docs/features-guide.md`.
-10. **Holding prices + ex-dividend cache sync (`sync-portfolio-prices.yml`)**:
-    - Time: **16:00** Taiwan time on every trading day (`0 8 * * 1-5` UTC; holidays are blocked once more inside the API by `isTwseTradingDay`).
+10. **Holding prices + ex-dividend cache sync (VM `stock-portfolio-sync.timer`; `sync-portfolio-prices.yml` kept for manual dispatch only)**:
+    - Time: **16:20** Taiwan time on every trading day (triggered by systemd timer on VM `vm-opencode-travel`; holidays are blocked once more inside the API by `isTwseTradingDay`). (Moved from GitHub Actions `schedule` in Issue #335 due to chronic 9–12h scheduling delays.)
     - Behaviour: calls `POST /api/portfolio/sync` (authenticated with `SYNC_TOKEN`) to sweep all holding prices; **it also updates the current-year ex-dividend cache as a side task** (TWSE `TWT48U` daily CSV → the `twse_dividends` table, fetched only when missing and not re-fetched on the same day) **plus the yield history backfill** (`ensureYieldHistoryBackfill`, since #95 a 6-year window starting at `(Y-5)-01`, capped at 6 months per run, with backfilled months recorded in `agent_settings.twse_dividends.covered_months` and resumable; a failure does not block the main flow and alerting follows the existing mechanism). For the data sources and the current-year (YTD) / 5-year average (the 5 complete years up to last year) rules see §1.8 of `docs/features-guide.md`.
 
 ### 3.1 Market-focus scheduler (Azure Logic App)

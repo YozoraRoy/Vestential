@@ -1,11 +1,8 @@
-name: Sync portfolio prices (post-close holdings refresh)
+name: Sync portfolio prices (manual fallback; scheduled on VM)
 
+# Issue #335：GitHub Actions schedule 長期延遲 9–12 小時，已改由 VM systemd timer
+# （stock-portfolio-sync.timer，每個交易日 16:20 CST）負責定時觸發；本 workflow 僅保留手動觸發備援。
 on:
-  schedule:
-    # 每個台灣交易日（UTC 08:17 = TW 16:17，盤後）同步全持倉現價；
-    # 刻意錯開整點 :00 以避開 GitHub Actions 排程尖峰延遲。
-    # 假日由 API 內 isTwseTradingDay(taipeiTodayStr()) 再擋一次（回 skipped，不算失敗）。
-    - cron: '17 8 * * 1-5'
   workflow_dispatch:
 
 jobs:

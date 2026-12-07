@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   alertExDividendFetchFailed: vi.fn(async () => {}),
   alertExLastBuyCountdown: vi.fn(async () => {}),
   alertFillCompleted: vi.fn(async () => {}),
+  reportServerError: vi.fn(async () => {}),
 }))
 
 vi.mock('@stock/database', () => ({
@@ -54,9 +55,14 @@ vi.mock('@/lib/ex-dividend-alerts', () => ({
   alertFillCompleted: mocks.alertFillCompleted,
 }))
 
+vi.mock('@/lib/server-alert', () => ({
+  reportServerError: mocks.reportServerError,
+}))
+
 import {
   EX_DIVIDEND_CACHE_TTL_MS,
   EX_DIVIDEND_SNAPSHOT_KEY,
+  getExDividendWithSwr,
   resetExDividendCacheForTests,
 } from '@/lib/ex-dividend-cache'
 import { GET, POST } from './route'
@@ -240,5 +246,72 @@ describe('Issue #305 /api/ex-dividend SWR + DB snapshot + single-flight + SYNC_T
     const authJson = await postAuth.json()
     expect(authJson.from_cache).toBe(false)
     expect(mocks.getBatchQuotes).toHaveBeenCalledTimes(2)
+  })
+
+  it('Issue #336：inFlightRefresh 逾時後釋放鎖定，下次請求可重新刷新並上報告警', async () => {
+    // 1. 先塞入一份過期快照
+    const staleSnap = {
+      date: '2026-12-04',
+      cachedAt: Date.now() - EX_DIVIDEND_CACHE_TTL_MS - 1000,
+      payload: {
+        success: true,
+        today: '2026-12-04',
+        window_end: '2027-01-03',
+        cache_as_of: '2026-12-03',
+        is_trading_day: true,
+        degraded: true,
+        degraded_reason: 'stale-cache',
+        notice: 'test',
+        source: 'test',
+        coverage: [],
+        truncated: false,
+        total: 1,
+        tracking_items: [],
+        items: [{ symbol: '2330' }],
+        cached_at: new Date(Date.now() - EX_DIVIDEND_CACHE_TTL_MS - 1000).toISOString(),
+      },
+    }
+    mocks.getAgentSetting.mockResolvedValueOnce(JSON.stringify(staleSnap))
+
+    // 2. 讓第一次背景刷新永遠 hang 住，觸發短 timeout (20ms)
+    mocks.getTwseDividendsByYear.mockImplementationOnce(() => new Promise(() => {}))
+
+    const r1 = await getExDividendWithSwr({ today: '2026-12-04', refreshTimeoutMs: 20 })
+    expect(r1.stale).toBe(true)
+    expect(r1.payload.degraded).toBe(true)
+
+    // 等待超時釋放與告警寫入
+    await new Promise((r) => setTimeout(r, 60))
+    expect(mocks.reportServerError).toHaveBeenCalledTimes(1)
+
+    // 3. 恢復正常 DB 與 cache_as_of=2026-12-04，再次請求應能啟動新一次背景刷新並恢復
+    mocks.getTwseDividendsByYear.mockResolvedValue([
+      { symbol: '0050', ex_date: '2026-12-10', cash_dividend: 2.0, prev_close: 190 },
+    ])
+    mocks.getDividendsCacheInfo.mockResolvedValueOnce({ cacheAsOf: '2026-12-04', isTradingDay: true })
+
+    const r2 = await getExDividendWithSwr({ today: '2026-12-04', refreshTimeoutMs: 1000 })
+    expect(r2.stale).toBe(true)
+    await new Promise((r) => setTimeout(r, 40))
+
+    const r3 = await getExDividendWithSwr({ today: '2026-12-04', refreshTimeoutMs: 1000 })
+    expect(r3.stale).toBe(false)
+    expect(r3.payload.degraded).toBe(false)
+    expect(r3.payload.cache_as_of).toBe('2026-12-04')
+    expect(r3.payload.items[0].symbol).toBe('0050')
+  })
+
+  it('Issue #336：degraded=true 或 stale=true 時降級 Cache-Control（不給長效 CDN 快取）', async () => {
+    mocks.getDividendsCacheInfo.mockResolvedValueOnce({ cacheAsOf: '2026-12-03', isTradingDay: true })
+    const resDegraded = await GET(new NextRequest('http://localhost/api/ex-dividend'))
+    expect(resDegraded.status).toBe(200)
+    expect(resDegraded.headers.get('cache-control')).toBe('public, s-maxage=60')
+
+    // 正常新鮮且未降級時才給長效快取
+    resetExDividendCacheForTests()
+    mocks.getDividendsCacheInfo.mockResolvedValueOnce({ cacheAsOf: '2026-12-04', isTradingDay: true })
+    const resFresh = await GET(new NextRequest('http://localhost/api/ex-dividend'))
+    expect(resFresh.status).toBe(200)
+    expect(resFresh.headers.get('cache-control')).toBe('public, s-maxage=1800, stale-while-revalidate=3600')
   })
 })

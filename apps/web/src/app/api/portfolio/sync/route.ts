@@ -26,6 +26,7 @@ import {
   type YieldBackfillResult,
 } from '../../../../lib/twse-dividends'
 import { measureStage, withStageDeadline } from '../../../../lib/sync-stage'
+import { refreshExDividendSnapshot } from '../../../../lib/ex-dividend-cache'
 
 /**
  * Issue #240：各階段時限（ms）。Cloudflare 回應上限約 100 秒，價格同步之後的
@@ -188,6 +189,17 @@ export async function POST(req: Request) {
           () => console.warn('[PortfolioSync/schedule] yield backfill stage deadline exceeded'),
         ),
       )
+      // #336：若除息資料剛更新，主動預熱並翻新 /api/ex-dividend 快照（best-effort，受 15s 時限保護）
+      if (divStage.value.value.status === 'updated') {
+        await withStageDeadline(
+          refreshExDividendSnapshot(today, 15_000).catch((err) => {
+            console.warn('[PortfolioSync/schedule] ex-dividend snapshot prewarm failed:', (err as Error)?.message || err)
+          }),
+          15_000,
+          undefined,
+          () => console.warn('[PortfolioSync/schedule] ex-dividend snapshot prewarm deadline exceeded'),
+        )
+      }
       return NextResponse.json({
         success: true,
         scope: 'schedule',

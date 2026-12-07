@@ -18,9 +18,12 @@ import {
   alertExLastBuyCountdown,
   alertFillCompleted,
 } from './ex-dividend-alerts'
+import { reportServerError } from './server-alert'
 
 export const EX_DIVIDEND_SNAPSHOT_KEY = 'ex_dividend.snapshot_v1'
 export const EX_DIVIDEND_CACHE_TTL_MS = 30 * 60 * 1000 // 30 分鐘快取（Issue #123）
+export const EX_DIVIDEND_REFRESH_TIMEOUT_MS = 45 * 1000 // single-flight 總超時保護（Issue #336）
+export const EX_DIVIDEND_YAHOO_CALL_TIMEOUT_MS = 15 * 1000 // 單次 Yahoo 請求超時保護（Issue #336）
 
 const WINDOW_DAYS = 30
 const HISTORY_YEARS = 5
@@ -107,6 +110,23 @@ function addDaysStr(iso: string, n: number): string {
 
 function toTaipeiDate(ts: number): string {
   return new Date(ts).toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' })
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  if (!Number.isFinite(ms) || ms <= 0) return promise
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)
+    promise.then(
+      (v) => {
+        clearTimeout(timer)
+        resolve(v)
+      },
+      (err) => {
+        clearTimeout(timer)
+        reject(err)
+      },
+    )
+  })
 }
 
 async function mapPool<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -243,7 +263,10 @@ async function computeExDividendSnapshot(today: string): Promise<CachedExDividen
   // quoteType＋名稱一批查（v7 batch；失敗即 unknown，不擋主流程）。
   const quoteMap = new Map<string, { quoteType: string; name: string | null }>()
   try {
-    const batch = await provider.getBatchQuotes?.(yahooSymbols)
+    const batchPromise = provider.getBatchQuotes?.(yahooSymbols)
+    const batch = batchPromise
+      ? await withTimeout(batchPromise, EX_DIVIDEND_YAHOO_CALL_TIMEOUT_MS, 'ExDividend getBatchQuotes')
+      : undefined
     for (const q of batch ?? []) {
       const base = (q.symbol ?? '').toUpperCase().replace(/\.TW$/, '')
       quoteMap.set(base, { quoteType: q.quoteType ?? '', name: q.name ?? null })
@@ -274,7 +297,11 @@ async function computeExDividendSnapshot(today: string): Promise<CachedExDividen
     const start = `${todayYear - HISTORY_YEARS}-${today.slice(5)}`
     let bars: { date: string; close: number }[] = []
     try {
-      const history = await provider.getHistory(yahooSymbol, 'TW', start, today)
+      const history = await withTimeout(
+        provider.getHistory(yahooSymbol, 'TW', start, today),
+        EX_DIVIDEND_YAHOO_CALL_TIMEOUT_MS,
+        `ExDividend getHistory(${symbol})`,
+      )
       const byDate = new Map<string, number>()
       for (const h of history) {
         if (!Number.isFinite(h.close) || h.close <= 0) continue
@@ -474,14 +501,26 @@ async function computeExDividendSnapshot(today: string): Promise<CachedExDividen
 
 /**
  * single-flight 刷新：同時刻多個呼叫共用同一個進行中的計算 Promise。
+ * 加上硬性總超時保護（Issue #336），避免外部呼叫 hang 住導致 inFlightRefresh 永久卡死。
  * 失敗時不覆蓋既有 inMemoryCache。
  */
-export async function refreshExDividendSnapshot(today = taipeiTodayStr()): Promise<CachedExDividendData> {
+export async function refreshExDividendSnapshot(
+  today = taipeiTodayStr(),
+  timeoutMs = EX_DIVIDEND_REFRESH_TIMEOUT_MS,
+): Promise<CachedExDividendData> {
   if (inFlightRefresh) return inFlightRefresh
-  inFlightRefresh = computeExDividendSnapshot(today).finally(() => {
-    inFlightRefresh = null
+  let current: Promise<CachedExDividendData>
+  current = withTimeout(
+    computeExDividendSnapshot(today),
+    timeoutMs,
+    'ExDividend snapshot refresh',
+  ).finally(() => {
+    if (inFlightRefresh === current) {
+      inFlightRefresh = null
+    }
   })
-  return inFlightRefresh
+  inFlightRefresh = current
+  return current
 }
 
 /**
@@ -494,12 +533,14 @@ export async function getExDividendWithSwr(options?: {
   forceRefresh?: boolean
   today?: string
   now?: number
+  refreshTimeoutMs?: number
 }): Promise<{ payload: ExDividendPayload; fromCache: boolean; stale: boolean }> {
   const today = options?.today ?? taipeiTodayStr()
   const now = options?.now ?? Date.now()
+  const timeoutMs = options?.refreshTimeoutMs ?? EX_DIVIDEND_REFRESH_TIMEOUT_MS
 
   if (options?.forceRefresh) {
-    const fresh = await refreshExDividendSnapshot(today)
+    const fresh = await refreshExDividendSnapshot(today, timeoutMs)
     return { payload: fresh.payload, fromCache: false, stale: false }
   }
 
@@ -510,15 +551,21 @@ export async function getExDividendWithSwr(options?: {
   if (inMemoryCache !== null) {
     const isFresh = inMemoryCache.date === today && (now - inMemoryCache.cachedAt < EX_DIVIDEND_CACHE_TTL_MS)
     if (!isFresh) {
-      // 背景 SWR 刷新（受 single-flight 保護；失敗僅記錄，不覆蓋現有快照）
-      void refreshExDividendSnapshot(today).catch((err) => {
-        console.error('[ExDividend] background SWR refresh failed (keeping stale snapshot):', err)
+      // 背景 SWR 刷新（受 single-flight＋timeout 保護；失敗記錄並上報告警，不覆蓋現有快照）
+      void refreshExDividendSnapshot(today, timeoutMs).catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err ?? 'unknown error')
+        console.error('[ExDividend] background SWR refresh failed (keeping stale snapshot):', msg)
+        void reportServerError({
+          route: 'GET /api/ex-dividend (SWR background refresh)',
+          status: 500,
+          error: msg,
+        })
       })
     }
     return { payload: inMemoryCache.payload, fromCache: true, stale: !isFresh }
   }
 
-  // 全新冷啟動且 DB 尚無任何快照：同步等待首次計算（受 single-flight 保護）
-  const initial = await refreshExDividendSnapshot(today)
+  // 全新冷啟動且 DB 尚無任何快照：同步等待首次計算（受 single-flight＋timeout 保護）
+  const initial = await refreshExDividendSnapshot(today, timeoutMs)
   return { payload: initial.payload, fromCache: false, stale: false }
 }
