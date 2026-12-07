@@ -8,6 +8,11 @@ import type {
   DividendCompositionData,
   DividendCompositionPeriod,
 } from '@/lib/dividend-composition'
+import {
+  classifyPeriod54c,
+  estimatePaymentsPerYear,
+} from '@/lib/dividend-health-check'
+import { DividendHealthCheck } from './dividend-health-check'
 
 const SEGMENT_LABEL: Record<CompositionSegmentKey, string> = {
   dividend: '股利所得',
@@ -48,6 +53,8 @@ function StageBadge({ stage }: { stage: DividendCompositionPeriod['stage'] }) {
 export function DividendCompositionCard({ data }: { data: DividendCompositionData }) {
   const c = data.current
   const hasSplit = c.dividend54cRatio != null || c.dividend71Ratio != null
+  const c54 = classifyPeriod54c(c)
+  const paymentsPerYear = estimatePaymentsPerYear(data.history.map((p) => p.evalDate))
   return (
     <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -89,6 +96,19 @@ export function DividendCompositionCard({ data }: { data: DividendCompositionDat
           {c.dividend71Ratio != null && <>，71 海外所得 {pct(c.dividend71Ratio)}</>}
           。54C 占比與股利所得稅、二代健保補充保費有關，實際以定案公告與個人申報為準。
         </p>
+      )}
+
+      {c.amountPerUnit != null && c.amountPerUnit > 0 && (
+        <DividendHealthCheck
+          amountPerUnit={c.amountPerUnit}
+          stage={c.stage}
+          equalizationRatio={c.ratios.equalization}
+          interestRatio={c.ratios.interest}
+          c54Ratio={c54.ratio}
+          c54Source={c54.source}
+          paymentsPerYear={paymentsPerYear}
+          historyCount={data.history.length}
+        />
       )}
 
       {c.totalRatio > 0 && c.totalRatio < 0.995 && (
