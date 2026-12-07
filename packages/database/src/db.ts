@@ -627,6 +627,20 @@ CREATE TABLE IF NOT EXISTS market_focus_subscribers (
       CREATE INDEX IF NOT EXISTS idx_etf_rebalance_effective ON etf_rebalance_events(effective_date);
       CREATE INDEX IF NOT EXISTS idx_etf_rebalance_etf ON etf_rebalance_events(etf_symbol, effective_date);
 
+      CREATE TABLE IF NOT EXISTS recognition_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        method TEXT NOT NULL,
+        used_fallback INTEGER NOT NULL DEFAULT 0,
+        positions_count INTEGER NOT NULL DEFAULT 0,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        outcome TEXT NOT NULL,
+        error_class TEXT,
+        created_at TEXT DEFAULT (datetime('now','localtime'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_recognition_events_created_at ON recognition_events(created_at);
+      CREATE INDEX IF NOT EXISTS idx_recognition_events_user ON recognition_events(user_id, created_at);
+
       CREATE TABLE IF NOT EXISTS cycle_entry_signals (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         edition_date TEXT NOT NULL,
@@ -1620,6 +1634,23 @@ async function getAzurePool(): Promise<sql.ConnectionPool | null> {
         CREATE UNIQUE INDEX idx_etf_rebalance_key ON etf_rebalance_events(etf_symbol, effective_date, symbol, action);
         CREATE INDEX idx_etf_rebalance_effective ON etf_rebalance_events(effective_date);
         CREATE INDEX idx_etf_rebalance_etf ON etf_rebalance_events(etf_symbol, effective_date);
+      END
+
+      IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'recognition_events')
+      BEGIN
+        CREATE TABLE recognition_events (
+          id INT IDENTITY(1,1) PRIMARY KEY,
+          user_id INT NOT NULL,
+          method NVARCHAR(16) NOT NULL,
+          used_fallback BIT NOT NULL DEFAULT 0,
+          positions_count INT NOT NULL DEFAULT 0,
+          duration_ms INT NOT NULL DEFAULT 0,
+          outcome NVARCHAR(16) NOT NULL,
+          error_class NVARCHAR(80),
+          created_at DATETIME2 DEFAULT GETDATE()
+        );
+        CREATE INDEX idx_recognition_events_created_at ON recognition_events(created_at);
+        CREATE INDEX idx_recognition_events_user ON recognition_events(user_id, created_at);
       END
 
       IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'cycle_entry_signals')
@@ -9924,4 +9955,177 @@ export async function getStockMultilingualNames(symbols: string[]): Promise<
     if (r) out[r.symbol] = r
   }
   return out
+}
+
+// ─── 截圖辨識品質埋點 (Issue #333) ───────────────────────────────────────────
+
+export interface RecognitionEventInput {
+  userId: number
+  method: 'vision' | 'ocr' | 'unknown'
+  usedFallback: boolean
+  positionsCount: number
+  durationMs: number
+  outcome: 'success' | 'empty' | 'error'
+  errorClass?: string | null
+}
+
+export interface RecognitionPathStats {
+  method: string
+  total: number
+  success: number
+  empty: number
+  error: number
+  successRate: number
+  shareRate: number
+  avgDurationMs: number
+}
+
+export interface RecognitionEventStats {
+  total: number
+  success: number
+  empty: number
+  error: number
+  successRate: number
+  emptyRate: number
+  errorRate: number
+  fallbackRate: number
+  avgDurationMs: number
+  byMethod: RecognitionPathStats[]
+}
+
+/** 寫入單筆截圖辨識結果埋點（best-effort：失敗只記錄警告，絕不阻斷辨識回應）。 */
+export async function logRecognitionEvent(input: RecognitionEventInput): Promise<void> {
+  const errCls = input.errorClass ? String(input.errorClass).slice(0, 80) : null
+  const durationMs = Math.max(0, Math.round(input.durationMs))
+  const positionsCount = Math.max(0, Math.round(input.positionsCount))
+  const usedFallback = input.usedFallback ? 1 : 0
+
+  if (isAzureSql) {
+    const pool = await getAzurePool()
+    if (!pool) return
+    try {
+      await pool.request()
+        .input('uid', sql.Int, input.userId)
+        .input('method', sql.NVarChar(16), input.method)
+        .input('fb', sql.Bit, usedFallback)
+        .input('cnt', sql.Int, positionsCount)
+        .input('dur', sql.Int, durationMs)
+        .input('outcome', sql.NVarChar(16), input.outcome)
+        .input('err', sql.NVarChar(80), errCls)
+        .query(`
+          INSERT INTO recognition_events
+            (user_id, method, used_fallback, positions_count, duration_ms, outcome, error_class)
+          VALUES (@uid, @method, @fb, @cnt, @dur, @outcome, @err)
+        `)
+    } catch (e) {
+      console.warn('[AzureSQL] logRecognitionEvent failed:', (e as Error)?.message || e)
+    }
+    return
+  }
+
+  const db = getSqliteDb()
+  if (!db) return
+  try {
+    db.prepare(`
+      INSERT INTO recognition_events
+        (user_id, method, used_fallback, positions_count, duration_ms, outcome, error_class)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(input.userId, input.method, usedFallback, positionsCount, durationMs, input.outcome, errCls)
+  } catch (e) {
+    console.warn('[SQLite] logRecognitionEvent failed:', (e as Error)?.message || e)
+  }
+}
+
+/** 聚合查詢截圖辨識品質指標（總嘗試、成功/空/錯誤率、vision vs ocr 路徑占比與各自成功率）。 */
+export async function getRecognitionEventStats(options?: {
+  sinceDays?: number
+}): Promise<RecognitionEventStats> {
+  const days = options?.sinceDays && options.sinceDays > 0 ? Math.round(options.sinceDays) : null
+  type AggRow = {
+    method: string
+    total: number
+    success_cnt: number
+    empty_cnt: number
+    error_cnt: number
+    fallback_cnt: number
+    sum_dur: number
+  }
+
+  let rows: AggRow[] = []
+  if (isAzureSql) {
+    const pool = await getAzurePool()
+    if (pool) {
+      const req = pool.request()
+      const where = days ? 'WHERE created_at >= DATEADD(day, -@days, GETDATE())' : ''
+      if (days) req.input('days', sql.Int, days)
+      const res = await req.query(`
+        SELECT
+          method,
+          COUNT(*) AS total,
+          SUM(CASE WHEN outcome = 'success' THEN 1 ELSE 0 END) AS success_cnt,
+          SUM(CASE WHEN outcome = 'empty' THEN 1 ELSE 0 END) AS empty_cnt,
+          SUM(CASE WHEN outcome = 'error' THEN 1 ELSE 0 END) AS error_cnt,
+          SUM(CASE WHEN used_fallback = 1 THEN 1 ELSE 0 END) AS fallback_cnt,
+          SUM(CAST(duration_ms AS BIGINT)) AS sum_dur
+        FROM recognition_events
+        ${where}
+        GROUP BY method
+      `)
+      rows = (res.recordset || []) as AggRow[]
+    }
+  } else {
+    const db = getSqliteDb()
+    if (db) {
+      const where = days ? `WHERE created_at >= datetime('now', '-' || ? || ' days', 'localtime')` : ''
+      const stmt = db.prepare(`
+        SELECT
+          method,
+          COUNT(*) AS total,
+          SUM(CASE WHEN outcome = 'success' THEN 1 ELSE 0 END) AS success_cnt,
+          SUM(CASE WHEN outcome = 'empty' THEN 1 ELSE 0 END) AS empty_cnt,
+          SUM(CASE WHEN outcome = 'error' THEN 1 ELSE 0 END) AS error_cnt,
+          SUM(CASE WHEN used_fallback = 1 THEN 1 ELSE 0 END) AS fallback_cnt,
+          SUM(duration_ms) AS sum_dur
+        FROM recognition_events
+        ${where}
+        GROUP BY method
+      `)
+      rows = (days ? stmt.all(days) : stmt.all()) as AggRow[]
+    }
+  }
+
+  const total = rows.reduce((s, r) => s + Number(r.total || 0), 0)
+  const success = rows.reduce((s, r) => s + Number(r.success_cnt || 0), 0)
+  const empty = rows.reduce((s, r) => s + Number(r.empty_cnt || 0), 0)
+  const error = rows.reduce((s, r) => s + Number(r.error_cnt || 0), 0)
+  const fallback = rows.reduce((s, r) => s + Number(r.fallback_cnt || 0), 0)
+  const sumDur = rows.reduce((s, r) => s + Number(r.sum_dur || 0), 0)
+
+  const rate = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 10000) / 10000 : 0)
+
+  return {
+    total,
+    success,
+    empty,
+    error,
+    successRate: rate(success, total),
+    emptyRate: rate(empty, total),
+    errorRate: rate(error, total),
+    fallbackRate: rate(fallback, total),
+    avgDurationMs: total > 0 ? Math.round(sumDur / total) : 0,
+    byMethod: rows.map((r) => {
+      const mTotal = Number(r.total || 0)
+      const mSuccess = Number(r.success_cnt || 0)
+      return {
+        method: r.method,
+        total: mTotal,
+        success: mSuccess,
+        empty: Number(r.empty_cnt || 0),
+        error: Number(r.error_cnt || 0),
+        successRate: rate(mSuccess, mTotal),
+        shareRate: rate(mTotal, total),
+        avgDurationMs: mTotal > 0 ? Math.round(Number(r.sum_dur || 0) / mTotal) : 0,
+      }
+    }),
+  }
 }

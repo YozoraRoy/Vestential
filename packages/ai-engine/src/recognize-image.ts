@@ -25,6 +25,33 @@ export interface RecognizePortfolioImageResult {
   method: 'vision' | 'ocr'
 }
 
+/** 辨識失敗時攜帶最後執行路徑與錯誤分類，供 API 層寫入埋點分母。 */
+export class RecognizeImageError extends Error {
+  readonly method: 'vision' | 'ocr'
+  readonly usedFallback: boolean
+  readonly errorClass: string
+
+  constructor(
+    message: string,
+    meta: { method: 'vision' | 'ocr'; usedFallback: boolean; errorClass: string },
+  ) {
+    super(message)
+    this.name = 'RecognizeImageError'
+    this.method = meta.method
+    this.usedFallback = meta.usedFallback
+    this.errorClass = meta.errorClass
+  }
+}
+
+export function classifyRecognizeError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err ?? '')
+  if (/Request too large|tokens per minute|TPM|rate_limit_exceeded/i.test(msg)) return 'tpm_rate_limit'
+  if (/OCR 無法讀取圖片文字/.test(msg)) return 'ocr_empty'
+  if (/欄位不完整|JSON 格式/.test(msg)) return 'zod_or_json_invalid'
+  if (/timeout|timed out|ETIMEDOUT|ECONNABORTED/i.test(msg)) return 'timeout'
+  return 'llm_error'
+}
+
 // 辨識輸出採「盡量寬鬆」：不同券商 App 截圖欄位差異大（有的根本沒有股號/成本/現價），
 // 缺漏的由使用者在前端的可編輯確認表格補齊後再存。只強制 market 與 shares。
 const RecognizedPositionSchema = z.object({
@@ -52,7 +79,7 @@ const IMAGE_JPEG_QUALITY = Number(process.env.RECOGNIZE_IMAGE_QUALITY) || 82
 const OCR_PREPROCESS_MAX_W = Number(process.env.RECOGNIZE_OCR_MAX_W) || 2400
 const OCR_PREPROCESS_MAX_H = Number(process.env.RECOGNIZE_OCR_MAX_H) || 3000
 const OCR_PSM = process.env.RECOGNIZE_OCR_PSM || '6'
-const OCR_LANG = process.env.RECOGNIZE_OCR_LANG || 'eng+chi_sim'
+const OCR_LANG = process.env.RECOGNIZE_OCR_LANG || 'eng+chi_tra'
 // OCR 文字送給 LLM 的上限（字元數）。Groq 等 fallback 的 TPM 上限極低（如 8000/min），
 // 若不截斷，光文字就可能觸發 Request too large / TPM 限制（API 413）。
 const OCR_MAX_CHARS = Number(process.env.RECOGNIZE_OCR_MAX_CHARS) || 2400
@@ -278,10 +305,18 @@ export async function recognizePortfolioImage(imageDataUrl: string): Promise<Rec
       }
     } catch (e: any) {
       const msg = e?.message || ''
+      const usedFallback = usedFallbackAny || (llm instanceof FallbackClient ? llm.fallbackCalls > 0 : false)
       if (/Request too large|tokens per minute|TPM|rate_limit_exceeded/i.test(msg)) {
-        throw new Error('圖片辨識的文字量超出辨識模型的單分鐘 Token 限制（TPM）。請換成更精簡的截圖（如單一庫存頁面）後再試')
+        throw new RecognizeImageError(
+          '圖片辨識的文字量超出辨識模型的單分鐘 Token 限制（TPM）。請換成更精簡的截圖（如單一庫存頁面）後再試',
+          { method, usedFallback, errorClass: 'tpm_rate_limit' },
+        )
       }
-      throw e
+      throw new RecognizeImageError(msg || '圖片辨識失敗', {
+        method,
+        usedFallback,
+        errorClass: classifyRecognizeError(e),
+      })
     }
 
     lastRaw = raw
@@ -320,5 +355,10 @@ export async function recognizePortfolioImage(imageDataUrl: string): Promise<Rec
 
   console.error('[RecognizeImage] 所有嘗試皆失敗。最後輸出:', lastRaw, '問題:', lastIssues)
   const detail = lastIssues?.length ? `（${lastIssues.slice(0, 3).join('；')}）` : ''
-  throw new Error(`AI 辨識結果欄位不完整${detail}，請確認圖片清楚後重試`)
+  const usedFallback = usedFallbackAny || (llm instanceof FallbackClient ? llm.fallbackCalls > 0 : false)
+  throw new RecognizeImageError(`AI 辨識結果欄位不完整${detail}，請確認圖片清楚後重試`, {
+    method,
+    usedFallback,
+    errorClass: 'zod_or_json_invalid',
+  })
 }

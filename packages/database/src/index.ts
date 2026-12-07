@@ -127,6 +127,12 @@ export {
   getStockMultilingualNames,
 } from './db.js'
 export type { StockNameRow, StockNameUpsertInput } from './db.js'
+export { logRecognitionEvent, getRecognitionEventStats } from './db.js'
+export type {
+  RecognitionEventInput,
+  RecognitionEventStats,
+  RecognitionPathStats,
+} from './db.js'
 export {
   syncTwseAndTpexStockNames,
   ensureTwStockNamesSynced,

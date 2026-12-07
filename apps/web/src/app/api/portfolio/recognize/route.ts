@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { recognizePortfolioImage } from '@stock/ai-engine'
-import { consumeRecognitionQuota, getRecognitionUsage, refundRecognitionQuota } from '@stock/database'
+import { recognizePortfolioImage, RecognizeImageError } from '@stock/ai-engine'
+import { consumeRecognitionQuota, getRecognitionUsage, logRecognitionEvent, refundRecognitionQuota } from '@stock/database'
 import { enrichRecognizedPositions } from '../../../../lib/portfolio'
 import { DAILY_RECOGNITION_LIMIT, getCurrentUserFromCookies, getTaiwanDateStr } from '../../../../lib/auth'
 import { reportServerError } from '../../../../lib/server-alert'
@@ -77,12 +77,25 @@ async function handlePost(req: Request) {
       )
     }
 
+    const startedAt = Date.now()
     let result
     try {
       result = await recognizePortfolioImage(imageDataUrl)
-    } catch (e) {
+    } catch (e: any) {
       // 技術性失敗（LLM/OCR 錯誤）不應消耗使用者額度，補回本次扣的。
       await refundRecognitionQuota(user.id, getTaiwanDateStr())
+      const errMethod = e instanceof RecognizeImageError ? e.method : 'unknown'
+      const errFallback = e instanceof RecognizeImageError ? e.usedFallback : false
+      const errClass = e instanceof RecognizeImageError ? e.errorClass : 'unknown_error'
+      await logRecognitionEvent({
+        userId: user.id,
+        method: errMethod,
+        usedFallback: errFallback,
+        positionsCount: 0,
+        durationMs: Date.now() - startedAt,
+        outcome: 'error',
+        errorClass: errClass,
+      })
       throw e
     }
 
@@ -90,6 +103,15 @@ async function handlePost(req: Request) {
     if (result.positions.length === 0) {
       await refundRecognitionQuota(user.id, getTaiwanDateStr())
     }
+
+    await logRecognitionEvent({
+      userId: user.id,
+      method: result.method,
+      usedFallback: result.usedFallback,
+      positionsCount: result.positions.length,
+      durationMs: Date.now() - startedAt,
+      outcome: result.positions.length > 0 ? 'success' : 'empty',
+    })
 
     // 自動補齊：用 Yahoo 搜尋/報價把空缺欄位（代號/名稱/現價）填好。
     // 補齊是 best-effort，失敗保留原值，不影響辨識與額度結果。
