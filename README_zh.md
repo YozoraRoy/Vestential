@@ -112,6 +112,7 @@ npm run dev
   Monorepo 結構、12-Agent 協作邏輯、0.3 秒熔斷門禁、Primary/Fallback 雙模型備援、持久化儲存機制與 2026-09 新增模組。
 - ☁️ **[Azure 部署與維運手冊](./docs/deployment-and-ops_zh.md)**  
   GitHub Actions 自動化 CI/CD、繞過 Oryx 記憶體不足的打包技巧、Secrets 清單、Issue 驅動開發鏈路（`/dev-loop`）、9 個定時排程＋自動部署、社群憑證維運與排錯步驟。
+  > **註（每日優化規劃與巡檢）**：台股平台之每日網站巡檢與優化規劃建單（原 VM `opencode-stock-audit`）已統一移轉至 **AI Control Center（`YozoraRoy/ai-control-center` 的 `/audit` 頁面，見 Issue #31）** 單一託管，本專案端不另設第二套重複排程。
 - 🔐 **[身分驗證與配額規範手冊](./docs/auth-and-quota_zh.md)**  
   Google 與 LINE OAuth 申請流程、JWT Session 安全規範、分級 AI 分析配額（一般每日 1 次／管理員每日 3 次）與 10 次圖片辨識配額機制。
 - ✉️ **[品牌專屬客服信箱建置手冊](./docs/custom-domain-email-setup_zh.md)**  
