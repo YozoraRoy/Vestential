@@ -113,19 +113,26 @@ async function computeStats(rows: EtfRebalanceEventRow[], today: string): Promis
   return aggregateStats(events)
 }
 
+/**
+ * 統計改 stale-while-revalidate（Issue #342）：computeStats 要逐檔抓 Yahoo
+ * 歷史價格（約 150–250 檔），單次重算數秒至數十秒，await 它會讓整支 API
+ * 被統計拖住（實測 8.5–16.4s）。改為：有快取先回（過期亦可），無快取回
+ * null 並在背景單飛啟動計算；事件區塊先行渲染，統計暖好後自然出現。
+ */
 async function getStats(rows: EtfRebalanceEventRow[], today: string): Promise<RebalanceStats | null> {
   if (statsCache && Date.now() - statsCache.at < STATS_CACHE_TTL_MS) return statsCache.stats
-  if (statsInFlight) return statsInFlight
-  statsInFlight = computeStats(rows, today)
-    .then((stats) => {
-      if (stats) statsCache = { at: Date.now(), stats }
-      return stats
-    })
-    .catch(() => null)
-    .finally(() => {
-      statsInFlight = null
-    })
-  return statsInFlight
+  if (!statsInFlight) {
+    statsInFlight = computeStats(rows, today)
+      .then((stats) => {
+        if (stats) statsCache = { at: Date.now(), stats }
+        return stats
+      })
+      .catch(() => null)
+      .finally(() => {
+        statsInFlight = null
+      })
+  }
+  return statsCache?.stats ?? null
 }
 
 export async function getEtfRebalancePayload(): Promise<EtfRebalancePayload> {
