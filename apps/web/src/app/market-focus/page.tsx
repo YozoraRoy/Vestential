@@ -9,6 +9,7 @@ import { NewsCard } from '@/components/news-card'
 import { MarketFocusSubscribe } from '@/components/market-focus-subscribe'
 import { MarketFocusTtsBar } from '@/components/market-focus-tts-bar'
 import { pickTopReads } from '@/lib/market-focus-top-reads'
+import { splitSummaryParagraphs } from '@/lib/market-focus'
 
 const BASE_URL = 'https://vestential.com'
 
@@ -81,10 +82,7 @@ export default async function MarketFocusPage({
         : { dot: 'bg-amber-400', ring: 'ring-amber-400/30', card: 'border-amber-400/30 bg-amber-400/5', bar: 'border-amber-400', label: dict.marketFocus.windNeutral }
 
   // Issue #321：總覽四段式切分（第一段為一句話主標；舊格式單段資料退回原樣渲染）
-  const summaryParas = (meta?.summary ?? '')
-    .split(/\n\s*\n/)
-    .map((s) => s.trim())
-    .filter(Boolean)
+  const summaryParas = splitSummaryParagraphs(meta?.summary ?? '')
   const leadPara = summaryParas.length > 1 ? summaryParas[0] : null
   const bodyParas = leadPara ? summaryParas.slice(1) : summaryParas
   const leadBarCls = showWind ? windLamp.bar : 'border-[var(--accent)]'

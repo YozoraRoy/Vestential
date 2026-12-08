@@ -508,7 +508,8 @@ export function sanitizeTrumpWind(raw: unknown): TrumpWind {
 
 /** 總覽 sanitize（Issue #321）：剝除 LLM 偶發夾帶的 Markdown 符號，並正規化段落空行。 */
 export function sanitizeSummaryText(raw: string): string {
-  return raw
+  const cleaned = raw
+    .replace(/\r\n?/g, '\n')
     .replace(/\*\*(.+?)\*\*/g, '$1')
     .replace(/__(.+?)__/g, '$1')
     .replace(/^\s{0,3}#{1,6}\s*/gm, '')
@@ -516,6 +517,31 @@ export function sanitizeSummaryText(raw: string): string {
     .replace(/`+/g, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
+
+  // LLM 常在 JSON 字串內將四段總覽壓成單換行 \n；若無雙換行且為 3~6 段非空行，正規化為 \n\n
+  if (!/\n\s*\n/.test(cleaned)) {
+    const lines = cleaned.split('\n').map((s) => s.trim()).filter(Boolean)
+    if (lines.length >= 3 && lines.length <= 6) {
+      return lines.join('\n\n')
+    }
+  }
+  return cleaned
+}
+
+/** 總覽段落切分（Issue #321）：優先以雙換行切分；若只有 1 段但含單換行多段，相容退回單換行切分。 */
+export function splitSummaryParagraphs(summary: string): string[] {
+  const normalized = summary.replace(/\r\n?/g, '\n').trim()
+  if (!normalized) return []
+  const byDouble = normalized
+    .split(/\n\s*\n/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  if (byDouble.length > 1) return byDouble
+  const bySingle = normalized
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  return bySingle.length > 1 ? bySingle : byDouble
 }
 
 /** 依精選新聞生成當日市場總覽;失敗時以新聞標題兜底。 */
