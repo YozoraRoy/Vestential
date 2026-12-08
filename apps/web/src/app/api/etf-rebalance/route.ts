@@ -18,7 +18,11 @@ export async function GET() {
   try {
     await migrate()
     const payload = await getEtfRebalancePayload()
-    return NextResponse.json(payload)
+    // 資料為人工建檔事件＋日頻統計，短時快取即可（Issue #342）；SWR 讓
+    // 重複請求由 HTTP 快取吸收，背景重驗不阻塞訪客。
+    return NextResponse.json(payload, {
+      headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600' },
+    })
   } catch (error) {
     console.error('[API/etf-rebalance] Failed:', error)
     return NextResponse.json(
