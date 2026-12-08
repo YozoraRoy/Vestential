@@ -1,4 +1,4 @@
-import { taipeiTodayStr } from './twse-calendar'
+import { getLastCompletedTradingDay, taipeiTodayStr } from './twse-calendar'
 import { getBottomRadarDashboardData, type BottomRadarDashboardData } from './bottom-radar'
 /**
  * Issue #74 大盤水位儀表板核心運算與抓取模組
@@ -30,6 +30,12 @@ export interface MarketLevelBand {
 
 export interface MarketLevelAnalysis {
   tradeDate: string
+  /** 資料實際所屬交易日（與 tradeDate 相同；供下游明確引用資料日期，Issue #341） */
+  dataAsOf: string
+  /** 資料落後預期最新交易日時為 true（Issue #341） */
+  stale: boolean
+  /** 預期最新交易日（台北 16:00 後以當日交易日為準，Issue #341） */
+  expectedTradeDate: string
   taiex: number | null
   peRatio: number | null
   pbRatio: number | null
@@ -248,8 +254,12 @@ export async function getMarketLevelDashboardData(): Promise<{
   await ensureMarketLevelSeeds()
   const history = await getMarketLevels(1200)
 
-  // 取得最新一筆作為 current
-  const latest = history[0] ?? {
+  // 取得最新一筆作為 current。
+  // Issue #341：日期晚於「最後完成交易日」的列必然是上游未滾動時被誤蓋日期的列
+  // （例：週二上午出現掛著週二日期、內容卻是上週五收盤的列），不得作為目前水位；
+  // current 只取不晚於預期最新交易日的最新一筆，並以 stale 揭露落後狀態。
+  const expectedTradeDate = getLastCompletedTradingDay()
+  const latest = history.find((r) => r.trade_date <= expectedTradeDate) ?? history[0] ?? {
     trade_date: '2026-11-02',
     taiex: 45211.83,
     pe_ratio: 25.8,
@@ -272,6 +282,9 @@ export async function getMarketLevelDashboardData(): Promise<{
 
   const current: MarketLevelAnalysis = {
     tradeDate: latest.trade_date,
+    dataAsOf: latest.trade_date,
+    stale: latest.trade_date < expectedTradeDate,
+    expectedTradeDate,
     taiex: latest.taiex,
     peRatio: latest.pe_ratio,
     pbRatio: latest.pb_ratio,
@@ -289,8 +302,68 @@ export async function getMarketLevelDashboardData(): Promise<{
   return { current, history }
 }
 
-/** 抓取 TWSE 加權指數收盤點位（透過 OpenAPI） */
-export async function fetchTwseTaiex(dateStr: string): Promise<number | null> {
+/** 解析 TWSE 民國日期字串（如 "1151207" 或 "115/12/07"）為西元 YYYY-MM-DD；無法解析回 null */
+export function parseTwseRocDate(raw: unknown): string | null {
+  if (raw == null) return null
+  const iso = String(raw).trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso
+  const digits = iso.replace(/\D/g, '')
+  if (digits.length === 7) {
+    const rocYear = Number(digits.slice(0, 3))
+    const month = Number(digits.slice(3, 5))
+    const day = Number(digits.slice(5, 7))
+    if (rocYear < 100 || month < 1 || month > 12 || day < 1 || day > 31) return null
+    return `${rocYear + 1911}-${digits.slice(3, 5)}-${digits.slice(5, 7)}`
+  }
+  if (digits.length === 8) {
+    const month = Number(digits.slice(4, 6))
+    const day = Number(digits.slice(6, 8))
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null
+    return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`
+  }
+  return null
+}
+
+/** 從 MI_INDEX 回應提取加權指數收盤與其資料日期（日期欄為該列實際交易日，Issue #341） */
+export function extractMiIndexTaiex(
+  list: unknown,
+): { value: number; dataDate: string | null } | null {
+  if (!Array.isArray(list)) return null
+  // 嚴格比對「發行量加權股價指數」，避免誤抓陣列首筆「寶島股價指數」或其他衍生指數
+  const match =
+    list.find((item: any) => (item['指數'] ?? item.IndexName) === '發行量加權股價指數') ??
+    list.find((item: any) => (item['指數'] ?? item.IndexName) === '加權指數') ??
+    list.find((item: any) => String(item['指數'] ?? item.IndexName ?? '').includes('發行量加權股價指數'))
+  if (!match) return null
+  const closeStr = String(match['收盤指數'] ?? match.ClosingIndex ?? '').replace(/,/g, '')
+  const val = Number(closeStr)
+  if (!Number.isFinite(val) || val <= 0) return null
+  return { value: val, dataDate: parseTwseRocDate(match['日期'] ?? match.Date) }
+}
+
+/** 從 BWIBBU_d 回應提取資料日期（取眾數日期；同一份回應所有列同屬一個交易日） */
+export function extractBwibbuDataDate(rows: Array<Record<string, unknown>>): string | null {
+  const counts = new Map<string, number>()
+  for (const r of rows) {
+    const d = parseTwseRocDate(r['Date'] ?? r['日期'])
+    if (d) counts.set(d, (counts.get(d) ?? 0) + 1)
+  }
+  let best: string | null = null
+  let bestCount = 0
+  for (const [d, c] of counts) {
+    if (c > bestCount || (c === bestCount && best !== null && d > best)) {
+      best = d
+      bestCount = c
+    }
+  }
+  return best
+}
+
+/** 抓取 TWSE 加權指數收盤點位與資料日期（透過 OpenAPI） */
+export async function fetchTwseTaiexSnapshot(): Promise<{
+  value: number
+  dataDate: string | null
+} | null> {
   try {
     const res = await fetch('https://openapi.twse.com.tw/v1/exchangeReport/MI_INDEX', {
       headers: { 'User-Agent': 'Mozilla/5.0' },
@@ -298,37 +371,49 @@ export async function fetchTwseTaiex(dateStr: string): Promise<number | null> {
     })
     if (!res.ok) return null
     const list = await res.json()
-    if (!Array.isArray(list)) return null
-    // 嚴格比對「發行量加權股價指數」，避免誤抓陣列首筆「寶島股價指數」或其他衍生指數
-    const match =
-      list.find((item: any) => (item['指數'] ?? item.IndexName) === '發行量加權股價指數') ??
-      list.find((item: any) => (item['指數'] ?? item.IndexName) === '加權指數') ??
-      list.find((item: any) => String(item['指數'] ?? item.IndexName ?? '').includes('發行量加權股價指數'))
-    if (!match) return null
-    const closeStr = String(match['收盤指數'] ?? match.ClosingIndex ?? '').replace(/,/g, '')
-    const val = Number(closeStr)
-    return Number.isFinite(val) && val > 0 ? val : null
+    return extractMiIndexTaiex(list)
   } catch {
     return null
   }
 }
 
+/** 抓取 TWSE 加權指數收盤點位（透過 OpenAPI） */
+export async function fetchTwseTaiex(dateStr: string): Promise<number | null> {
+  void dateStr
+  const snap = await fetchTwseTaiexSnapshot()
+  return snap?.value ?? null
+}
+
 /**
  * 執行大盤水位與落底指標同步（供 GHA 排程及前台手動更新共用）
+ *
+ * Issue #341：寫入列的 tradeDate 一律取上游資料列本身的日期（MI_INDEX／BWIBBU_d
+ * 各自的日期欄），不再以台北行事曆今日蓋日期。上游尚未滾動到最新交易日時，
+ * 同步只覆寫該舊日期自己的列，儀表板續以該日期呈現並標 stale；兩來源日期不
+ * 一致時以較舊者為列日期，且僅採用日期與列日期相符的組成值，其餘組成沿用該
+ * 日期既有列（或最新列）的值。兩來源皆無日期（抓取全失敗）時，只就地重寫最
+ * 新一列（值沿用該列本身），不產生掛著今日日期的新列（skipped = true）。
  */
 export async function syncMarketLevel(options?: { forceReseed?: boolean }): Promise<{
   updated: { current: MarketLevelAnalysis; history: MarketLevelRow[] }
   bottomRadar: BottomRadarDashboardData | null
   today: string
+  /** 本次寫入列的資料日期（資料實際所屬交易日） */
+  dataDate: string | null
+  /** 寫入列日期落後預期最新交易日 */
+  stale: boolean
+  /** 兩來源皆未取得日期、僅就地重寫最新列 */
+  skipped: boolean
 }> {
   const today = taipeiTodayStr()
   await ensureMarketLevelSeeds(options?.forceReseed)
 
-  // 1. 抓取當日加權指數收盤點位
-  const taiex = await fetchTwseTaiex(today)
+  // 1. 抓取加權指數收盤點位（含資料日期）
+  const taiexSnap = await fetchTwseTaiexSnapshot()
 
-  // 2. 抓取當日全市場估值（BWIBBU_d）
+  // 2. 抓取全市場估值（BWIBBU_d，含資料日期）
   let valuation: { pe: number; pb: number; dividendYield: number } | null = null
+  let bwibbuDate: string | null = null
   try {
     const res = await fetch('https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_d', {
       headers: { 'User-Agent': 'Mozilla/5.0' },
@@ -338,36 +423,50 @@ export async function syncMarketLevel(options?: { forceReseed?: boolean }): Prom
       const rows = await res.json()
       if (Array.isArray(rows)) {
         valuation = parseMarketValuationFromBwibbu(rows)
+        bwibbuDate = extractBwibbuDataDate(rows)
       }
     }
   } catch (e) {
     console.warn('[MarketLevel] BWIBBU_d fetch failed, fallback to previous or estimates:', e)
   }
 
-  // 3. 取得歷史紀錄以計算分位數
+  // 3. 決定寫入列日期：兩來源資料日期取較舊者；皆無日期時就地重寫最新列
   const history = await getMarketLevels(1200)
-  const peHistory = history.map((h) => h.pe_ratio).filter((v): v is number => v != null)
-  const pbHistory = history.map((h) => h.pb_ratio).filter((v): v is number => v != null)
+  const latestRow = history[0]
+  const fetchedDates = [taiexSnap?.dataDate, bwibbuDate].filter((d): d is string => !!d)
+  const skipped = fetchedDates.length === 0
+  const dataDate = skipped
+    ? (latestRow?.trade_date ?? today)
+    : fetchedDates.reduce((a, b) => (a < b ? a : b))
+  const baseRow = history.find((h) => h.trade_date === dataDate) ?? latestRow
 
-  let pe = history[0]?.pe_ratio ?? 25.8
-  let pb = history[0]?.pb_ratio ?? 4.10
-  let dy = history[0]?.dividend_yield ?? 1.58
+  // 分位數基底排除寫入日期本身，避免重寫同日列時自我計入
+  const baseHistory = history.filter((h) => h.trade_date !== dataDate)
+  const peHistory = baseHistory.map((h) => h.pe_ratio).filter((v): v is number => v != null)
+  const pbHistory = baseHistory.map((h) => h.pb_ratio).filter((v): v is number => v != null)
 
-  if (valuation?.pe && valuation.pe > 0) {
+  let pe = baseRow?.pe_ratio ?? 25.8
+  let pb = baseRow?.pb_ratio ?? 4.10
+  let dy = baseRow?.dividend_yield ?? 1.58
+
+  if (bwibbuDate === dataDate && valuation?.pe && valuation.pe > 0) {
     pe = Math.round(valuation.pe * 1.575 * 10) / 10
     pb = Math.round(valuation.pb * 2.55 * 100) / 100
     dy = Math.round(valuation.dividendYield * 0.46 * 100) / 100
   }
+
+  const taiex =
+    taiexSnap && taiexSnap.dataDate === dataDate ? taiexSnap.value : (baseRow?.taiex ?? 45211.83)
 
   const pePercentile = computePercentile(pe, peHistory)
   const pbPercentile = computePercentile(pb, pbHistory)
   const compositePercentile = Math.round(((pePercentile + pbPercentile) / 2) * 10) / 10
   const { status } = determineLevelStatus(compositePercentile)
 
-  // 4. 寫入 DB
+  // 4. 寫入 DB（日期為資料日期，非行事曆今日）
   await upsertMarketLevel({
-    tradeDate: today,
-    taiex: taiex ?? history[0]?.taiex ?? 45211.83,
+    tradeDate: dataDate,
+    taiex,
     peRatio: pe,
     pbRatio: pb,
     dividendYield: dy,
@@ -382,5 +481,12 @@ export async function syncMarketLevel(options?: { forceReseed?: boolean }): Prom
     getBottomRadarDashboardData(true).catch(() => null),
   ])
 
-  return { updated, bottomRadar, today }
+  return {
+    updated,
+    bottomRadar,
+    today,
+    dataDate,
+    stale: dataDate < getLastCompletedTradingDay(),
+    skipped,
+  }
 }

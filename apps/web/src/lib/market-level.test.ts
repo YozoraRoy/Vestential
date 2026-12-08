@@ -5,6 +5,9 @@ import {
   computeMedian,
   determineLevelStatus,
   parseMarketValuationFromBwibbu,
+  parseTwseRocDate,
+  extractMiIndexTaiex,
+  extractBwibbuDataDate,
   getMarketLevelDashboardData,
   MARKET_LEVEL_META,
 } from './market-level'
@@ -74,10 +77,48 @@ describe('Issue #74 大盤水位演算法與指標計算', () => {
     expect(valuation.dividendYield).toBe(3.0)
   })
 
+  it('parseTwseRocDate：民國日期轉西元、ISO 透傳、非法值回 null', () => {
+    expect(parseTwseRocDate('1151207')).toBe('2026-12-07')
+    expect(parseTwseRocDate('115/12/07')).toBe('2026-12-07')
+    expect(parseTwseRocDate('1151204')).toBe('2026-12-04')
+    expect(parseTwseRocDate('2026-12-07')).toBe('2026-12-07')
+    expect(parseTwseRocDate('1151307')).toBeNull()
+    expect(parseTwseRocDate('abc')).toBeNull()
+    expect(parseTwseRocDate(null)).toBeNull()
+    expect(parseTwseRocDate(undefined)).toBeNull()
+  })
+
+  it('extractMiIndexTaiex：嚴格比對加權指數並帶出資料日期（Issue #341）', () => {
+    const fixture = [
+      { 指數: '寶島股價指數', 收盤指數: '20,123.45', 日期: '1151204' },
+      { 指數: '發行量加權股價指數', 收盤指數: '40,963.46', 日期: '1151204' },
+    ]
+    expect(extractMiIndexTaiex(fixture)).toEqual({ value: 40963.46, dataDate: '2026-12-04' })
+    expect(extractMiIndexTaiex([{ 指數: '寶島股價指數', 收盤指數: '1.0', 日期: '1151204' }])).toBeNull()
+    expect(extractMiIndexTaiex('not-an-array')).toBeNull()
+    expect(extractMiIndexTaiex([])).toBeNull()
+  })
+
+  it('extractBwibbuDataDate：取眾數資料日期（Issue #341）', () => {
+    const rows = [
+      { Date: '1151207' },
+      { Date: '1151207' },
+      { Date: '1151207' },
+      { Date: '1151204' },
+      { Date: '-' },
+    ]
+    expect(extractBwibbuDataDate(rows)).toBe('2026-12-07')
+    expect(extractBwibbuDataDate([])).toBeNull()
+    expect(extractBwibbuDataDate([{ Date: '-' }])).toBeNull()
+  })
+
   it('getMarketLevelDashboardData：回傳當前水位分析與河流圖歷史', async () => {
     const data = await getMarketLevelDashboardData()
     expect(data.current).toBeDefined()
     expect(data.current.tradeDate).toBeDefined()
+    expect(data.current.dataAsOf).toBe(data.current.tradeDate)
+    expect(typeof data.current.stale).toBe('boolean')
+    expect(data.current.expectedTradeDate).toBeDefined()
     expect(data.current.levelStatus).toBeDefined()
     expect(data.current.peBand).toBeDefined()
     expect(data.current.pbBand).toBeDefined()

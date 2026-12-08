@@ -73,6 +73,8 @@ const MARKET_COPY = {
     pageBadge: '加權指數估值位階',
     pageSubtitle: '以 TWSE 官方每日 PER、PBR 與殖利率，計算 5 年滾動歷史分位與常態分布帶',
     tradeDateLabel: '數據基準交易日',
+    staleNotice: (d: string, e: string) =>
+      `資料尚未更新至最新交易日：目前顯示 ${d} 收盤水位（預期最新交易日 ${e}）`,
     refreshTitle: '立即同步最新加權指數與估值位階數據',
     refreshing: '同步中...',
     refreshBtn: '手動更新',
@@ -227,6 +229,8 @@ const MARKET_COPY = {
     pageBadge: 'TAIEX Valuation Regime',
     pageSubtitle: 'Computes 5-year rolling historical percentiles & normal-distribution bands from official TWSE PER, PBR & dividend yield',
     tradeDateLabel: 'Trade Date',
+    staleNotice: (d: string, e: string) =>
+      `Data has not rolled to the latest trading day yet: showing the ${d} close (expected ${e})`,
     refreshTitle: 'Sync latest TAIEX valuation & regime data',
     refreshing: 'Syncing...',
     refreshBtn: 'Sync Now',
@@ -381,6 +385,8 @@ const MARKET_COPY = {
     pageBadge: 'TWSE 加権指数バリュエーション',
     pageSubtitle: 'TWSE 公式の日次 PER・PBR・配当利回りから 5年ローリング歴史分位と正規分布バンドを算出',
     tradeDateLabel: '基準営業日',
+    staleNotice: (d: string, e: string) =>
+      `最新営業日のデータは未更新です：${d} 終値ベースの水準を表示中（想定 ${e}）`,
     refreshTitle: '最新の加権指数とバリュエーションデータを同期',
     refreshing: '同期中...',
     refreshBtn: '手動更新',
@@ -512,6 +518,9 @@ interface MarketLevelBand {
 
 interface MarketLevelAnalysis {
   tradeDate: string
+  dataAsOf?: string
+  stale?: boolean
+  expectedTradeDate?: string
   taiex: number | null
   peRatio: number | null
   pbRatio: number | null
@@ -798,6 +807,18 @@ export default function MarketLevelPage() {
             </button>
           </div>
         </div>
+
+        {current.stale && (
+          <div className="text-xs px-4 py-2.5 rounded-xl border bg-amber-500/10 text-amber-300 border-amber-500/30 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
+            <span>
+              {copy.staleNotice(
+                current.dataAsOf ?? current.tradeDate,
+                current.expectedTradeDate ?? '',
+              )}
+            </span>
+          </div>
+        )}
 
         {refreshMsg && (
           <div

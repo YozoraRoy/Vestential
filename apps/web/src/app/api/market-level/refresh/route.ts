@@ -47,11 +47,15 @@ export async function POST() {
     return NextResponse.json({
       success: true,
       throttled: false,
-      message: `已成功同步最新大盤水位與落底指標（${result.today}）`,
+      message: result.stale
+        ? `已同步，但上游資料日期仍為 ${result.dataDate ?? result.today}（尚未發布最新交易日資料），頁面將標示資料日期`
+        : `已成功同步最新大盤水位與落底指標（${result.dataDate ?? result.today}）`,
       current: result.updated.current,
       history: result.updated.history,
       bottomRadar: result.bottomRadar,
       today: result.today,
+      dataDate: result.dataDate,
+      stale: result.stale,
       disclaimer: COMPLIANCE_DISCLAIMER,
       timestamp: new Date().toISOString(),
     })
