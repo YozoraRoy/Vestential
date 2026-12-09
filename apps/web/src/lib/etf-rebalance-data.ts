@@ -1,10 +1,20 @@
 /**
  * ETF 換股事件衝擊預警（Issue #304／提案 #156）資料組裝：
  * 事件讀 DB（etf_rebalance_events，人工建檔、唯讀），名稱以站內名稱主檔解析；
- * 歷史統計以 Yahoo 還原收盤即時計算（比照 stock-page-data 的 .TW/.TWO 雙候選），
- * 程序內快取 6 小時。全部 best-effort：DB 或價格來源失敗只讓對應區塊缺席，不拋錯。
+ * 歷史統計不再於請求路徑即時計算（Issue #342：computeStats 逐檔抓 Yahoo
+ * 歷史價，單次重算數秒至數十秒，兩輪程序內快取修復仍有 9.30s／522 逾時）。
+ * 改由排程呼叫 refreshEtfRebalanceStatsSnapshot() 預算後寫入
+ * etf_rebalance_stats_snapshot，請求路徑只讀快照單列；快照缺／壞時 stats
+ * 為 null，絕不阻塞、絕不觸發背景重算。
  */
-import { getEtfRebalanceEvents, taipeiTodayStr, type EtfRebalanceEventRow } from '@stock/database'
+import {
+  getEtfRebalanceEvents,
+  getEtfRebalanceStatsSnapshot,
+  saveEtfRebalanceStatsSnapshot,
+  taipeiTodayStr,
+  type EtfRebalanceEventRow,
+  type EtfRebalanceStatsSnapshotRow,
+} from '@stock/database'
 import { yahooFinanceProvider } from '@stock/market-data'
 import {
   aggregateStats,
@@ -18,11 +28,9 @@ import {
 } from '@/lib/etf-rebalance'
 import { resolveServerStockNames } from '@/lib/stock-names-server'
 
-/** 統計快取 TTL：事件窗口報酬日頻變化，6 小時足夠。 */
-const STATS_CACHE_TTL_MS = 6 * 60 * 60 * 1000
 /** Payload 記憶體快取 TTL（Issue #342）：5 分鐘，消除重複請求對 5 DTU Azure SQL 的負擔。 */
 const PAYLOAD_CACHE_TTL_MS = 5 * 60 * 1000
-/** stats 仍在背景暖機時的短快取 TTL，避免 stats: null 鎖住 5 分鐘。 */
+/** 快照尚未建立時（stats 為 null）的短快取 TTL，避免空統計鎖住 5 分鐘。 */
 const PAYLOAD_WARMING_TTL_MS = 10 * 1000
 /** 名稱主檔記憶體快取 TTL：6 小時，避免 N+1 迴圈查詢 Azure SQL。 */
 const NAMES_CACHE_TTL_MS = 6 * 60 * 60 * 1000
@@ -86,8 +94,6 @@ async function fetchTwBars(symbol: string, startDate: string, endDate: string): 
   return []
 }
 
-let statsCache: { at: number; stats: RebalanceStats } | null = null
-let statsInFlight: Promise<RebalanceStats | null> | null = null
 type ResolvedNamesMap = Awaited<ReturnType<typeof resolveServerStockNames>>
 let namesCache: { at: number; map: ResolvedNamesMap } | null = null
 let payloadCache: { at: number; today: string; payload: EtfRebalancePayload } | null = null
@@ -98,14 +104,11 @@ let payloadInFlight: Promise<{
 
 export function invalidateEtfRebalanceCache(): void {
   payloadCache = null
-  statsCache = null
 }
 
 export function resetEtfRebalanceCacheForTests(): void {
   payloadCache = null
   payloadInFlight = null
-  statsCache = null
-  statsInFlight = null
   namesCache = null
 }
 
@@ -140,32 +143,52 @@ async function computeStats(rows: EtfRebalanceEventRow[], today: string): Promis
 }
 
 /**
- * 統計改 stale-while-revalidate（Issue #342）：computeStats 要逐檔抓 Yahoo
- * 歷史價格（約 150–250 檔），單次重算數秒至數十秒，await 它會讓整支 API
- * 被統計拖住（實測 8.5–16.4s）。改為：有快取先回（過期亦可），無快取回
- * null 並在背景單飛啟動計算；事件區塊先行渲染，統計暖好後自然出現。
+ * 解析 DB 快照列為統計＋計算時間。快照缺失或 JSON／形狀損壞時回 null，
+ * 由呼叫端以降級處理（stats 為 null），絕不拋錯、不觸發重算。
  */
-function getStatsSwr(rows: EtfRebalanceEventRow[], today: string): RebalanceStats | null {
-  if (rows.length === 0) return null
-  if (statsCache && Date.now() - statsCache.at < STATS_CACHE_TTL_MS) return statsCache.stats
-  if (!statsInFlight) {
-    statsInFlight = computeStats(rows, today)
-      .then((stats) => {
-        if (stats) {
-          statsCache = { at: Date.now(), stats }
-          // stats 剛暖機完成：清除還在 stats=null 的短暫 payload 快取，讓下一請求立刻拿到完整統計
-          if (payloadCache && payloadCache.payload.stats == null) {
-            payloadCache = null
-          }
-        }
-        return stats
-      })
-      .catch(() => null)
-      .finally(() => {
-        statsInFlight = null
-      })
+function parseSnapshotStats(
+  row: EtfRebalanceStatsSnapshotRow | null,
+): { stats: RebalanceStats; computedAt: string } | null {
+  if (!row || typeof row.stats_json !== 'string' || typeof row.computed_at !== 'string') return null
+  try {
+    const parsed: unknown = JSON.parse(row.stats_json)
+    if (
+      parsed == null ||
+      typeof parsed !== 'object' ||
+      !('add' in parsed) ||
+      !('remove' in parsed) ||
+      typeof (parsed as { eventCount?: unknown }).eventCount !== 'number'
+    ) {
+      return null
+    }
+    return { stats: parsed as RebalanceStats, computedAt: row.computed_at }
+  } catch {
+    return null
   }
-  return statsCache?.stats ?? null
+}
+
+export interface EtfRebalanceStatsRefreshResult {
+  stats: RebalanceStats | null
+  computedAt: string | null
+  /** 本次重算是否成功寫入快照。 */
+  written: boolean
+}
+
+/**
+ * 排程端刷新統計快照（Issue #342）：讀事件 → 現有 computeStats（逐檔抓 Yahoo
+ * 歷史價，耗時數秒至數十秒，僅允許在排程路徑執行）→ 寫入 DB 快照。
+ * 無歷史事件可算（stats 為 null）時不覆寫既有快照。寫入成功後清除 payload
+ * 記憶體快取，讓下一請求立刻拿到新統計。
+ */
+export async function refreshEtfRebalanceStatsSnapshot(): Promise<EtfRebalanceStatsRefreshResult> {
+  const today = taipeiTodayStr()
+  const rows = await getEtfRebalanceEvents().catch(() => [] as EtfRebalanceEventRow[])
+  const stats = await computeStats(rows, today).catch(() => null)
+  if (!stats) return { stats: null, computedAt: null, written: false }
+  const computedAt = new Date().toISOString()
+  await saveEtfRebalanceStatsSnapshot(JSON.stringify(stats), computedAt)
+  payloadCache = null
+  return { stats, computedAt, written: true }
 }
 
 async function resolveNamesCached(symbols: string[]): Promise<ResolvedNamesMap> {
@@ -259,10 +282,14 @@ export async function getEtfRebalancePayloadWithTiming(): Promise<EtfRebalancePa
     }, null)
 
     const tStats = Date.now()
-    const stats = getStatsSwr(rows, today)
+    // Issue #342：請求路徑只讀 DB 快照單列 SELECT，不即時計算、不觸發背景重算；
+    // 快照缺／壞時 stats 為 null（降級），快照過期照樣回傳，由頁面揭露計算時間。
+    const snapshot = parseSnapshotStats(await getEtfRebalanceStatsSnapshot().catch(() => null))
+    const stats = snapshot?.stats ?? null
+    const statsComputedAt = snapshot?.computedAt ?? null
     const statsMs = Date.now() - tStats
 
-    const payload: EtfRebalancePayload = { updatedAt, upcoming, recent, upcomingReviews, stats }
+    const payload: EtfRebalancePayload = { updatedAt, upcoming, recent, upcomingReviews, stats, statsComputedAt }
     payloadCache = { at: Date.now(), today, payload }
     return { payload, timings: { eventsMs, namesMs, statsMs } }
   })().finally(() => {

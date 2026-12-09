@@ -67,6 +67,8 @@ export interface EtfRebalancePayload {
   recent: RebalanceRound[]
   upcomingReviews: UpcomingReview[]
   stats: RebalanceStats | null
+  /** 統計快照計算完成時間（ISO 8601 UTC）；無快照時 null。 */
+  statsComputedAt: string | null
 }
 
 export type WindowKey = 'pre10' | 'pre5' | 'post5' | 'post10'

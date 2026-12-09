@@ -1513,6 +1513,7 @@ export const zhTW: Dict = {
     windowPost10: '生效後 10 日',
     insufficientNote: '樣本不足（n < 8）',
     statsNote: '口徑：以生效日為 T=0，採還原收盤計算窗口報酬，跨五檔 ETF 依納入／刪除方向合併；數字為淨額，已扣除來回交易成本 0.585%（買賣手續費各 0.1425%＋證交稅 0.3%，未含券商折讓差異）。n < 8 顯示 N/A。',
+    statsComputedAtLabel: '統計快照更新時間：{time}（台北時間）',
     crossLinksTitle: '相關工具',
     dailyMoversDesc: '每日強弱勢股與量能異動榜',
     chipRadarDesc: '法人連買連賣與籌碼異常雷達',
