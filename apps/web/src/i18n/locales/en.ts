@@ -1513,6 +1513,7 @@ export const en: Dict = {
     windowPost10: '10 days after',
     insufficientNote: 'Insufficient sample (n < 8)',
     statsNote: 'Method: T=0 is the effective date; window returns use adjusted closes, pooled across the five ETFs by add/remove direction. Figures are net of round-trip trading costs of 0.585% (0.1425% buy + 0.1425% sell commission + 0.3% transaction tax; broker discounts not reflected). N/A when n < 8.',
+    statsComputedAtLabel: 'Stats snapshot updated: {time} (Taipei time)',
     crossLinksTitle: 'Related tools',
     dailyMoversDesc: 'Daily movers and volume anomaly rankings',
     chipRadarDesc: 'Institutional streak and chip anomaly radar',

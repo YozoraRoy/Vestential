@@ -1463,6 +1463,7 @@ export interface Dict {
     windowPost10: string
     insufficientNote: string
     statsNote: string
+    statsComputedAtLabel: string
     crossLinksTitle: string
     dailyMoversDesc: string
     chipRadarDesc: string

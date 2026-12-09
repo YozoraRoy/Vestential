@@ -22,7 +22,8 @@ function ensureMigratedOnce(): Promise<void> {
  * Issue #304（提案 #156）／Issue #342：ETF 換股事件衝擊預警（唯讀）。
  *
  * - 事件源＝etf_rebalance_events 人工事件表（指數公司／投信公告摘錄，附出處）；
- * - 歷史統計改走 SWR（無快取時背景暖機，不阻塞主回應）＋ Node 記憶體 5 分鐘 TTL 快取；
+ * - 歷史統計改走 DB 快照：排程 POST /api/cron/etf-rebalance-stats 預算後寫入
+ *   etf_rebalance_stats_snapshot，本路由只讀快照單列，不即時計算、不觸發背景重算；
  * - GET /api/etf-rebalance
  */
 export async function GET() {
@@ -46,7 +47,7 @@ export async function GET() {
   } catch (error) {
     console.error('[API/etf-rebalance] Failed:', error)
     return NextResponse.json(
-      { updatedAt: null, upcoming: [], recent: [], upcomingReviews: [], stats: null },
+      { updatedAt: null, upcoming: [], recent: [], upcomingReviews: [], stats: null, statsComputedAt: null },
       { status: 200 },
     )
   }

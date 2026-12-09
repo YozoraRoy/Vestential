@@ -42,6 +42,22 @@ function fmtFlow(v: number | null, na: string): string {
   return `${yi > 0 ? '+' : ''}${yi.toFixed(1)} 億`
 }
 
+/** 快照計算時間（ISO UTC）→ 台北時間顯示；解析失敗回原文。 */
+function fmtSnapshotTime(iso: string, locale: Locale): string {
+  const d = new Date(iso)
+  if (!Number.isFinite(d.getTime())) return iso
+  const tag = locale === 'ja' ? 'ja-JP' : locale === 'en' ? 'en-US' : 'zh-TW'
+  return d.toLocaleString(tag, {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
+
 function DaysChip({ days, t }: { days: number; t: RebalanceCopy }) {
   const label = days === 0 ? t.todayLabel : days > 0 ? t.daysLeft.replace('{days}', String(days)) : t.daysAgo.replace('{days}', String(-days))
   return (
@@ -303,6 +319,11 @@ export default function EtfRebalancePage() {
               <div className="rounded-xl border border-white/10 bg-[var(--bg-card)] px-5 py-4">
                 <StatsTable stats={data.stats} t={t} />
               </div>
+              {data.statsComputedAt && (
+                <p className="mt-2 text-xs text-[var(--text-secondary)]">
+                  {t.statsComputedAtLabel.replace('{time}', fmtSnapshotTime(data.statsComputedAt, locale))}
+                </p>
+              )}
             </section>
           )}
 

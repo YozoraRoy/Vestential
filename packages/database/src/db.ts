@@ -641,6 +641,14 @@ CREATE TABLE IF NOT EXISTS market_focus_subscribers (
       CREATE INDEX IF NOT EXISTS idx_recognition_events_created_at ON recognition_events(created_at);
       CREATE INDEX IF NOT EXISTS idx_recognition_events_user ON recognition_events(user_id, created_at);
 
+      CREATE TABLE IF NOT EXISTS etf_rebalance_stats_snapshot (
+        snapshot_key TEXT PRIMARY KEY,
+        stats_json TEXT NOT NULL,
+        computed_at TEXT NOT NULL,
+        created_at TEXT DEFAULT (datetime('now','localtime')),
+        updated_at TEXT DEFAULT (datetime('now','localtime'))
+      );
+
       CREATE TABLE IF NOT EXISTS cycle_entry_signals (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         edition_date TEXT NOT NULL,
@@ -1651,6 +1659,17 @@ async function getAzurePool(): Promise<sql.ConnectionPool | null> {
         );
         CREATE INDEX idx_recognition_events_created_at ON recognition_events(created_at);
         CREATE INDEX idx_recognition_events_user ON recognition_events(user_id, created_at);
+      END
+
+      IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'etf_rebalance_stats_snapshot')
+      BEGIN
+        CREATE TABLE etf_rebalance_stats_snapshot (
+          snapshot_key NVARCHAR(40) PRIMARY KEY,
+          stats_json NVARCHAR(MAX) NOT NULL,
+          computed_at NVARCHAR(30) NOT NULL,
+          created_at DATETIME2 DEFAULT GETDATE(),
+          updated_at DATETIME2 DEFAULT GETDATE()
+        );
       END
 
       IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'cycle_entry_signals')
@@ -8612,6 +8631,52 @@ export async function getEtfRebalanceEvents(): Promise<EtfRebalanceEventRow[]> {
     `SELECT * FROM etf_rebalance_events
      ORDER BY effective_date DESC, etf_symbol ASC, action ASC, symbol ASC`,
   )
+}
+
+/** ETF 換股歷史統計快照列（Issue #342）：排程預算後寫入、API 只讀。 */
+export interface EtfRebalanceStatsSnapshotRow {
+  snapshot_key: string
+  stats_json: string
+  computed_at: string
+  created_at?: string | null
+  updated_at?: string | null
+}
+
+/** 統計快照鍵：目前僅一列快照，固定 'stats'。 */
+export const ETF_REBALANCE_STATS_SNAPSHOT_KEY = 'stats'
+
+/** 讀取統計快照；無快照回 null（請求路徑不觸發重算，由排程補寫）。 */
+export async function getEtfRebalanceStatsSnapshot(): Promise<EtfRebalanceStatsSnapshotRow | null> {
+  const row = await dbQueryFirst<EtfRebalanceStatsSnapshotRow>(
+    `SELECT snapshot_key, stats_json, computed_at, created_at, updated_at
+     FROM etf_rebalance_stats_snapshot WHERE snapshot_key = @snapshotKey`,
+    { snapshotKey: ETF_REBALANCE_STATS_SNAPSHOT_KEY },
+  )
+  return row ?? null
+}
+
+/** 按 key 冪等 upsert 統計快照（排程寫入端）。 */
+export async function saveEtfRebalanceStatsSnapshot(statsJson: string, computedAt: string): Promise<void> {
+  const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
+  const existing = await dbQueryFirst<{ snapshot_key: string }>(
+    'SELECT snapshot_key FROM etf_rebalance_stats_snapshot WHERE snapshot_key = @snapshotKey',
+    { snapshotKey: ETF_REBALANCE_STATS_SNAPSHOT_KEY },
+  )
+  if (existing) {
+    await dbExecute(
+      `UPDATE etf_rebalance_stats_snapshot
+       SET stats_json = @statsJson, computed_at = @computedAt, updated_at = @now
+       WHERE snapshot_key = @snapshotKey`,
+      { statsJson, computedAt, now, snapshotKey: ETF_REBALANCE_STATS_SNAPSHOT_KEY },
+    )
+  } else {
+    await dbExecute(
+      `INSERT INTO etf_rebalance_stats_snapshot
+         (snapshot_key, stats_json, computed_at, created_at, updated_at)
+       VALUES (@snapshotKey, @statsJson, @computedAt, @now, @now)`,
+      { snapshotKey: ETF_REBALANCE_STATS_SNAPSHOT_KEY, statsJson, computedAt, now },
+    )
+  }
 }
 
 /** ETF 配息組成一列（一則 MOPS 公告；同一評價日可有多列形成版本鏈）。 */

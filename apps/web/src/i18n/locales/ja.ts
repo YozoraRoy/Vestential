@@ -1513,6 +1513,7 @@ export const ja: Dict = {
     windowPost10: '発効後10日',
     insufficientNote: 'サンプル不足（n < 8）',
     statsNote: '算出方法：効力日をT=0とし、調整後終値で期間リターンを計算、5本のETFを横断して追加／除外方向別に合算。数値は往復取引コスト0.585%（売買手数料各0.1425%＋証券取引税0.3%、証券会社の割引差は未反映）を差し引いた純額です。n < 8 の場合は N/A と表示します。',
+    statsComputedAtLabel: '統計スナップショット更新日時：{time}（台北時間）',
     crossLinksTitle: '関連ツール',
     dailyMoversDesc: '日次の値動き・出来高異常ランキング',
     chipRadarDesc: '機関投資家の連続売買と需給異常レーダー',

@@ -1,0 +1,55 @@
+name: Sync ETF rebalance stats snapshot
+
+# Issue #342：歷史統計改走 DB 快照。computeStats 逐檔抓 Yahoo 歷史價，
+# 單次重算數秒至數十秒，放在請求路徑上阻塞 /api/etf-rebalance（實測 8.5–16.4s，
+# 兩輪程序內快取修復仍有 9.30s／522 逾時）。改由本 workflow 於收盤後觸發
+# POST /api/cron/etf-rebalance-stats 預算後寫入 etf_rebalance_stats_snapshot，
+# API 只讀快照單列。快照過期照樣回傳、頁面註記時間戳，絕不阻塞。
+
+on:
+  schedule:
+    # 週一至週五 08:00 UTC（台北 16:00，台股收盤後）刷新統計快照
+    - cron: '0 8 * * 1-5'
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Load SYNC_TOKEN from Azure Key Vault
+        run: |
+          SYNC_TOKEN=$(az keyvault secret show \
+            --vault-name kv-aicontrol-roy \
+            --name VESTENTIAL-SYNC-TOKEN \
+            --query value -o tsv)
+          if [ -z "$SYNC_TOKEN" ]; then
+            echo "::error::Failed to load VESTENTIAL-SYNC-TOKEN from Azure Key Vault kv-aicontrol-roy"
+            exit 1
+          fi
+          echo "::add-mask::$SYNC_TOKEN"
+          echo "SYNC_TOKEN=$SYNC_TOKEN" >> "$GITHUB_ENV"
+
+      - name: Trigger etf-rebalance stats refresh on Azure
+        run: |
+          echo "Triggering etf-rebalance stats refresh at $(date -u)"
+          CODE=$(curl -s -o /tmp/etf_rebalance_stats_resp.json -w "%{http_code}" \
+            --max-time 300 \
+            -X POST \
+            -H "Authorization: Bearer $SYNC_TOKEN" \
+            -H "Content-Type: application/json" \
+            "https://vestential.com/api/cron/etf-rebalance-stats")
+          echo "HTTP $CODE"
+          cat /tmp/etf_rebalance_stats_resp.json
+          echo ""
+          if [ "$CODE" != "200" ]; then
+            echo "::error::etf-rebalance stats refresh failed (HTTP $CODE)"
+            exit 1
+          fi
