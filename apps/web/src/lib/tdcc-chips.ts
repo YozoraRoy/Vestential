@@ -28,6 +28,36 @@ export interface TdccRawRecord {
 
 export type ChipQuadrant = 'ACCUMULATION' | 'DISTRIBUTION' | 'TURNOVER' | 'NEUTRAL'
 
+/**
+ * 警示燈號（Ticket #347，Spec #290 本體）：
+ * 綠燈＝籌碼趨於集中、紅燈＝籌碼趨於分散、黃燈＝換手／變化不大、
+ * 灰燈＝資料不足（未滿 4 週）或無法判定。燈號為持股結構健檢資訊，非進出訊號。
+ */
+export type TdccAlertLight = 'green' | 'yellow' | 'red' | 'gray'
+
+/** 資料充足度：未滿 4 週回傳 insufficient_data，杜絕虛假趨勢預測（Spec v1.0）。 */
+export type TdccDataStatus = 'ok' | 'insufficient_data'
+
+/** 趨勢判讀所需最少週數（Spec v1.0：歷史資料未滿 4 週時回傳 insufficient_data）。 */
+export const TDCC_MIN_WEEKS_FOR_TREND = 4
+
+/** 四象限＋資料充足度 → 警示燈號（純函式）。 */
+export function getTdccAlertLight(
+  quadrant: ChipQuadrant | null,
+  isSufficientData: boolean,
+): TdccAlertLight {
+  if (!isSufficientData || quadrant == null) return 'gray'
+  switch (quadrant) {
+    case 'ACCUMULATION':
+      return 'green'
+    case 'DISTRIBUTION':
+      return 'red'
+    case 'TURNOVER':
+    case 'NEUTRAL':
+      return 'yellow'
+  }
+}
+
 export interface TdccWeeklyMetric {
   dataDate: string
   /** 千張大戶持股比 %（分級 15） */
@@ -58,6 +88,12 @@ export interface TdccAnalysisResult {
   bigHolderStreak: number
   /** 四象限診斷；週數 < 2 無法判定時為 null */
   quadrant: ChipQuadrant | null
+  /** 資料是否足以做趨勢判讀（週數 ≥ 4，Spec v1.0） */
+  isSufficientData: boolean
+  /** 未滿 4 週為 insufficient_data */
+  dataStatus: TdccDataStatus
+  /** 警示燈號（依四象限＋資料充足度） */
+  alertLight: TdccAlertLight
 }
 
 export const TDCC_BIG_LEVEL = 15
@@ -120,12 +156,12 @@ export function analyzeTdccChips(
 
   let streak = 0
   if (history.length >= 2) {
-    const lastDelta = history[history.length - 1]!.bigHolderDeltaPp ?? 0
+    const lastDelta = history[history.length - 1]!.bigHolderDeltaPp!
     if (lastDelta > DELTA_EPS_PP || lastDelta < -DELTA_EPS_PP) {
       const sign = lastDelta > 0 ? 1 : -1
       let count = 0
       for (let i = history.length - 1; i >= 1; i--) {
-        const d = history[i]!.bigHolderDeltaPp ?? 0
+        const d = history[i]!.bigHolderDeltaPp!
         if (sign > 0 ? d > DELTA_EPS_PP : d < -DELTA_EPS_PP) count++
         else break
       }
@@ -143,7 +179,17 @@ export function analyzeTdccChips(
     else quadrant = 'TURNOVER'
   }
 
-  return { symbol, weekCount: history.length, latest, history, bigHolderStreak: streak, quadrant }
+  return {
+    symbol,
+    weekCount: history.length,
+    latest,
+    history,
+    bigHolderStreak: streak,
+    quadrant,
+    isSufficientData: history.length >= TDCC_MIN_WEEKS_FOR_TREND,
+    dataStatus: history.length >= TDCC_MIN_WEEKS_FOR_TREND ? 'ok' : 'insufficient_data',
+    alertLight: getTdccAlertLight(quadrant, history.length >= TDCC_MIN_WEEKS_FOR_TREND),
+  }
 }
 
 /** TDCC 代號欄為定寬格式（如 `2330  `），trim＋大寫正規化。 */
@@ -168,14 +214,14 @@ export function parseTdccCsvForSymbol(text: string, symbol: string): TdccRawReco
     if (!line || line.startsWith('資料日期')) continue
     const parts = line.split(',')
     if (parts.length < 6) continue
-    if (normalizeTdccSymbol(parts[1] ?? '') !== target) continue
+    if (normalizeTdccSymbol(parts[1]!) !== target) continue
     const level = Number(parts[2])
     if (!Number.isInteger(level) || level < 1 || level > 15) continue
     const people = Number(parts[3])
     const shares = Number(parts[4])
     const ratioPct = Number(parts[5])
     if (![people, shares, ratioPct].every(Number.isFinite)) continue
-    out.push({ dataDate: tdccDateToIso((parts[0] ?? '').trim()), level, people, shares, ratioPct })
+    out.push({ dataDate: tdccDateToIso((parts[0]!).trim()), level, people, shares, ratioPct })
   }
   return out
 }

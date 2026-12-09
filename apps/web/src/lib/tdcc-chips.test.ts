@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   analyzeTdccChips,
+  getTdccAlertLight,
+  normalizeTdccSymbol,
   parseTdccCsvForSymbol,
   summarizeTdccWeek,
+  tdccDateToIso,
+  TDCC_MIN_WEEKS_FOR_TREND,
   type TdccRawRecord,
 } from './tdcc-chips'
 
@@ -165,5 +169,193 @@ describe('parseTdccCsvForSymbol', () => {
     const recs = parseTdccCsvForSymbol('﻿' + csv, '2317')
     expect(recs).toHaveLength(1)
     expect(recs[0]?.ratioPct).toBe(50)
+  })
+
+  it('欄位不足、非整數分級、非數值欄位皆跳過不報錯', () => {
+    const bad = [
+      '資料日期,證券代號,持股分級,人數,股數,占集保庫存數比例%',
+      '20261127,2330  ,15,1464,21808829716,84.09',
+      '20261127,2330  ,15,1464', // 欄位不足
+      '20261127,2330  ,X,1464,100,1.00', // 非整數分級
+      '20261127,2330  ,14,abc,100,1.00', // 人數非數值
+      '20261127,2330  ,13,10,xyz,1.00', // 股數非數值
+      '20261127,2330  ,12,10,100,abc', // 比例非數值
+      '', // 空行
+    ].join('\n')
+    const recs = parseTdccCsvForSymbol(bad, '2330')
+    expect(recs).toHaveLength(1)
+    expect(recs[0]?.level).toBe(15)
+  })
+
+  it('空字串回空陣列', () => {
+    expect(parseTdccCsvForSymbol('', '2330')).toEqual([])
+  })
+})
+
+describe('normalizeTdccSymbol / tdccDateToIso', () => {
+  it('trim＋大寫正規化', () => {
+    expect(normalizeTdccSymbol(' 2330  ')).toBe('2330')
+    expect(normalizeTdccSymbol('ky')).toBe('KY')
+  })
+
+  it('YYYYMMDD 轉 ISO', () => {
+    expect(tdccDateToIso('20261127')).toBe('2026-11-27')
+  })
+})
+
+describe('getTdccAlertLight 燈號對映', () => {
+  it('資料不足或無法判定 → gray', () => {
+    expect(getTdccAlertLight('ACCUMULATION', false)).toBe('gray')
+    expect(getTdccAlertLight(null, true)).toBe('gray')
+    expect(getTdccAlertLight(null, false)).toBe('gray')
+  })
+
+  it('資料充足：ACCUMULATION 綠燈、DISTRIBUTION 紅燈、TURNOVER／NEUTRAL 黃燈', () => {
+    expect(getTdccAlertLight('ACCUMULATION', true)).toBe('green')
+    expect(getTdccAlertLight('DISTRIBUTION', true)).toBe('red')
+    expect(getTdccAlertLight('TURNOVER', true)).toBe('yellow')
+    expect(getTdccAlertLight('NEUTRAL', true)).toBe('yellow')
+  })
+})
+
+describe('dataStatus / isSufficientData / alertLight（Ticket #347）', () => {
+  it('未滿 4 週：insufficient_data、isSufficientData=false、燈號 gray（縱使象限已可判定）', () => {
+    const r = analyzeTdccChips('2330', [
+      ...week('2026-11-20', { 15: 40, 1: 20 }),
+      ...week('2026-11-27', { 15: 42, 1: 19 }),
+    ])
+    expect(r.weekCount).toBe(2)
+    expect(r.isSufficientData).toBe(false)
+    expect(r.dataStatus).toBe('insufficient_data')
+    expect(r.alertLight).toBe('gray')
+    expect(r.quadrant).toBe('ACCUMULATION')
+  })
+
+  it('無資料：insufficient_data、燈號 gray', () => {
+    const r = analyzeTdccChips('9999', [])
+    expect(r.isSufficientData).toBe(false)
+    expect(r.dataStatus).toBe('insufficient_data')
+    expect(r.alertLight).toBe('gray')
+  })
+
+  it('滿 4 週：ok；ACCUMULATION 綠燈、DISTRIBUTION 紅燈、TURNOVER 黃燈、NEUTRAL 黃燈', () => {
+    const base = (weeks: Array<Partial<Record<number, number>>>) =>
+      weeks.map((ratios, i) =>
+        week(`2026-11-${String(6 + i * 7).padStart(2, '0')}`, ratios),
+      ).flat()
+    const acc = analyzeTdccChips('2330', base([{ 15: 40, 1: 20 }, { 15: 41, 1: 19 }, { 15: 42, 1: 18 }, { 15: 43, 1: 17 }]))
+    expect(acc.dataStatus).toBe('ok')
+    expect(acc.isSufficientData).toBe(true)
+    expect(acc.alertLight).toBe('green')
+    const dist = analyzeTdccChips('2330', base([{ 15: 43, 1: 17 }, { 15: 42, 1: 18 }, { 15: 41, 1: 19 }, { 15: 40, 1: 20 }]))
+    expect(dist.alertLight).toBe('red')
+    const turn = analyzeTdccChips('2330', base([{ 15: 40, 1: 20 }, { 15: 41, 1: 21 }, { 15: 42, 1: 22 }, { 15: 43, 1: 23 }]))
+    expect(turn.quadrant).toBe('TURNOVER')
+    expect(turn.alertLight).toBe('yellow')
+    const neut = analyzeTdccChips('2330', base([{ 15: 40, 1: 20 }, { 15: 40.01, 1: 19.99 }, { 15: 40, 1: 20 }, { 15: 40.01, 1: 19.99 }]))
+    expect(neut.quadrant).toBe('NEUTRAL')
+    expect(neut.alertLight).toBe('yellow')
+  })
+
+  it('TDCC_MIN_WEEKS_FOR_TREND 為 4', () => {
+    expect(TDCC_MIN_WEEKS_FOR_TREND).toBe(4)
+  })
+})
+
+describe('股本異動邊界（減資／增資）：比例不失真', () => {
+  it('減資（股數減半、人數變動）但各級距比例不變 → 指標與 Δ 完全相同', () => {
+    const w1: TdccRawRecord[] = [
+      { dataDate: '2026-11-20', level: 15, people: 1464, shares: 21_808_829_716, ratioPct: 84.09 },
+      { dataDate: '2026-11-20', level: 1, people: 2_788_390, shares: 332_366_639, ratioPct: 1.28 },
+    ]
+    const w2Normal: TdccRawRecord[] = [
+      { dataDate: '2026-11-27', level: 15, people: 1500, shares: 22_000_000_000, ratioPct: 84.5 },
+      { dataDate: '2026-11-27', level: 1, people: 2_700_000, shares: 330_000_000, ratioPct: 1.2 },
+    ]
+    // 減資版：股數減半、人數不同，比例與正常版完全一致
+    const w2Reduced: TdccRawRecord[] = w2Normal.map((r) => ({
+      ...r,
+      people: r.people * 2,
+      shares: Math.floor(r.shares / 2),
+    }))
+    const normal = analyzeTdccChips('2330', [...w1, ...w2Normal])
+    const reduced = analyzeTdccChips('2330', [...w1, ...w2Reduced])
+    expect(reduced.latest).toEqual(normal.latest)
+    expect(reduced.bigHolderStreak).toBe(normal.bigHolderStreak)
+    expect(reduced.quadrant).toBe(normal.quadrant)
+    expect(reduced.latest?.bigHolderDeltaPp).toBe(0.41)
+  })
+
+  it('增資（股數加倍）但比例不變 → Δ 為 0、象限 NEUTRAL、streak 0', () => {
+    const w1: TdccRawRecord[] = [
+      { dataDate: '2026-11-20', level: 15, people: 100, shares: 100_000, ratioPct: 50 },
+      { dataDate: '2026-11-20', level: 1, people: 100, shares: 100_000, ratioPct: 20 },
+    ]
+    const w2: TdccRawRecord[] = [
+      { dataDate: '2026-11-27', level: 15, people: 100, shares: 200_000, ratioPct: 50 },
+      { dataDate: '2026-11-27', level: 1, people: 100, shares: 200_000, ratioPct: 20 },
+    ]
+    const r = analyzeTdccChips('2330', [...w1, ...w2])
+    expect(r.latest?.bigHolderDeltaPp).toBe(0)
+    expect(r.latest?.retailDeltaPp).toBe(0)
+    expect(r.quadrant).toBe('NEUTRAL')
+    expect(r.bigHolderStreak).toBe(0)
+  })
+})
+
+describe('analyzeTdccChips 額外邊界', () => {
+  it('比例非有限值整週被排除 → weekCount 0', () => {
+    const r = analyzeTdccChips('2330', [
+      { dataDate: '2026-11-27', level: 15, people: 1, shares: 1, ratioPct: Number.NaN },
+    ])
+    expect(r.weekCount).toBe(0)
+    expect(r.latest).toBeNull()
+  })
+
+  it('非整數／越界分級列被排除', () => {
+    const recs = week('2026-11-27', { 15: 50 })
+    recs.push(
+      { dataDate: '2026-11-27', level: 0, people: 1, shares: 1, ratioPct: 99 },
+      { dataDate: '2026-11-27', level: 15.5, people: 1, shares: 1, ratioPct: 99 },
+    )
+    const r = analyzeTdccChips('2330', recs)
+    expect(r.latest?.bigHolderRatio).toBe(50)
+  })
+
+  it('maxWeeks ≤ 0 時至少保留最近 1 週', () => {
+    const r = analyzeTdccChips('2330', [
+      ...week('2026-11-20', { 15: 40, 1: 20 }),
+      ...week('2026-11-27', { 15: 42, 1: 19 }),
+    ], 0)
+    expect(r.weekCount).toBe(1)
+    expect(r.latest?.dataDate).toBe('2026-11-27')
+  })
+
+  it('連續 2 週減持：streak=-2、quadrant=DISTRIBUTION', () => {
+    const r = analyzeTdccChips('2330', [
+      ...week('2026-11-13', { 15: 46, 1: 17 }),
+      ...week('2026-11-20', { 15: 44, 1: 18 }),
+      ...week('2026-11-27', { 15: 42, 1: 19 }),
+    ])
+    expect(r.bigHolderStreak).toBe(-2)
+    expect(r.quadrant).toBe('DISTRIBUTION')
+  })
+
+  it('大戶持平、散戶單向變動 → 非 NEUTRAL（僅一側在門檻內仍走象限判定）→ TURNOVER', () => {
+    const r = analyzeTdccChips('2330', [
+      ...week('2026-11-20', { 15: 40, 1: 20 }),
+      ...week('2026-11-27', { 15: 40, 1: 22 }),
+    ])
+    expect(r.quadrant).toBe('TURNOVER')
+    expect(r.bigHolderStreak).toBe(0)
+  })
+
+  it('亂序輸入仍依日期排序', () => {
+    const r = analyzeTdccChips('2330', [
+      ...week('2026-11-27', { 15: 42, 1: 19 }),
+      ...week('2026-11-20', { 15: 40, 1: 20 }),
+    ])
+    expect(r.history[0]?.dataDate).toBe('2026-11-20')
+    expect(r.latest?.bigHolderDeltaPp).toBe(2)
   })
 })

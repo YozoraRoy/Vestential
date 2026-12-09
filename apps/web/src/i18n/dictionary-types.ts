@@ -1443,6 +1443,12 @@ export interface Dict {
     quadrantNeutralDesc: string
     range4w: string
     range12w: string
+    range24w: string
+    alertGreen: string
+    alertYellow: string
+    alertRed: string
+    alertGray: string
+    streakFlatLabel: string
     chartBigLegend: string
     chartRetailLegend: string
     accumulatingNote: string
