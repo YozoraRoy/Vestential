@@ -9,12 +9,15 @@
  */
 import { useEffect, useState } from 'react'
 import { useI18n } from '@/i18n/LanguageProvider'
-import type { ChipQuadrant, TdccWeeklyMetric } from '@/lib/tdcc-chips'
+import type { ChipQuadrant, TdccAlertLight, TdccDataStatus, TdccWeeklyMetric } from '@/lib/tdcc-chips'
 
 interface TdccMetrics extends TdccWeeklyMetric {
   bigHolderStreak: number
   quadrant: ChipQuadrant | null
   weekCount: number
+  isSufficientData: boolean
+  dataStatus: TdccDataStatus
+  alertLight: TdccAlertLight
 }
 
 interface ApiResponse {
@@ -31,7 +34,14 @@ const QUADRANT_COLOR: Record<ChipQuadrant, string> = {
   NEUTRAL: '#6b7280',
 }
 
-type RangeWeeks = 4 | 12
+const ALERT_LIGHT_COLOR: Record<TdccAlertLight, string> = {
+  green: '#15803d',
+  yellow: '#a16207',
+  red: '#b91c1c',
+  gray: '#6b7280',
+}
+
+type RangeWeeks = 4 | 12 | 24
 
 function fmtPct(n: number): string {
   return `${n.toFixed(2)}%`
@@ -112,7 +122,7 @@ export function TdccChipRadarCard({ symbol }: { symbol: string }) {
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    fetch(`/api/stocks/${encodeURIComponent(symbol)}/tdcc-chips?weeks=12`)
+    fetch(`/api/stocks/${encodeURIComponent(symbol)}/tdcc-chips?weeks=24`)
       .then((r) => (r.ok ? (r.json() as Promise<ApiResponse>) : null))
       .then((json) => {
         if (!cancelled) {
@@ -167,6 +177,7 @@ export function TdccChipRadarCard({ symbol }: { symbol: string }) {
         <div className="flex gap-1 text-xs">
           {(
             [
+              [24, t.range24w],
               [12, t.range12w],
               [4, t.range4w],
             ] as [RangeWeeks, string][]
@@ -193,6 +204,22 @@ export function TdccChipRadarCard({ symbol }: { symbol: string }) {
       ) : (
         <>
           <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="flex items-center gap-1.5 rounded-full border border-[var(--border)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-primary)]">
+              <span
+                className="inline-block h-2.5 w-2.5 rounded-full"
+                style={{ backgroundColor: ALERT_LIGHT_COLOR[metrics.alertLight] }}
+              />
+              {
+                (
+                  {
+                    green: t.alertGreen,
+                    yellow: t.alertYellow,
+                    red: t.alertRed,
+                    gray: t.alertGray,
+                  } as const
+                )[metrics.alertLight]
+              }
+            </span>
             {quadrantKey && metrics.quadrant && (
               <span
                 className="rounded-full px-2.5 py-0.5 text-xs font-medium text-white"
@@ -201,14 +228,19 @@ export function TdccChipRadarCard({ symbol }: { symbol: string }) {
                 {td[quadrantKey]}
               </span>
             )}
-            {streak >= 3 && (
+            {streak > 0 && (
               <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-800">
                 {t.streakUpLabel} {streak} {t.weeksUnit}
               </span>
             )}
-            {streak <= -3 && (
+            {streak < 0 && (
               <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800">
                 {t.streakDownLabel} {Math.abs(streak)} {t.weeksUnit}
+              </span>
+            )}
+            {streak === 0 && (
+              <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700">
+                {t.streakFlatLabel}
               </span>
             )}
             <span className="text-xs text-[var(--text-secondary)]">
@@ -240,7 +272,7 @@ export function TdccChipRadarCard({ symbol }: { symbol: string }) {
             </div>
           ) : null}
 
-          {metrics.weekCount < range && (
+          {!metrics.isSufficientData && (
             <p className="mt-3 text-xs text-[var(--text-secondary)]">
               {t.accumulatingNote}（{metrics.weekCount} {t.weeksUnit}）
             </p>
