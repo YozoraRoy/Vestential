@@ -158,6 +158,26 @@ describe('getDividendRecovery（Issue #318 上游失敗區分、快取與效能�
     expect(res.summary?.eventCount).toBe(0)
     expect(res.summary?.grade).toBe('insufficient')
   })
+
+  it('10 年期（#340）：除息窗口回推 10 年、K 線窗口回推 11 年，摘要 period 為 10', async () => {
+    const getHistory = vi.fn(async (sym: string) => (sym === '0056.TW' ? makeBars() : []))
+    const getDivs = vi.fn(async () => makeDividends())
+    const deps: DividendRecoveryDeps = {
+      getHistory,
+      getTwseDividendsInWindow: getDivs,
+      hasDb: () => true,
+      todayStr: () => '2026-12-06',
+      now: () => Date.parse('2026-12-06T02:00:00Z'),
+    }
+
+    const res = await getDividendRecovery('0056', 'close', 10, deps)
+    expect(res.upstreamError).toBeUndefined()
+    expect(res.period).toBe(10)
+    expect(res.summary?.eventCount).toBe(1)
+    expect(res.summary?.periodYears).toBe(10)
+    expect(getDivs).toHaveBeenCalledWith(['0056'], '2016-01-01', '2026-12-06')
+    expect(getHistory).toHaveBeenCalledWith('0056.TW', 'TW', '2015-12-06', '2026-12-06')
+  })
 })
 
 describe('getDividendRecoveryBenchmark（#339 標竿池批次查詢、12 小時 SWR 快照）', () => {
@@ -216,6 +236,15 @@ describe('getDividendRecoveryBenchmark（#339 標竿池批次查詢、12 小時 
     expect(res.cachedAt).toBe('2026-12-06T02:00:00.000Z')
     expect(getHistory).toHaveBeenCalledTimes(8)
     expect(getDivs).toHaveBeenCalledTimes(8)
+  })
+
+  it('10 年期（#340）：標竿池 periodYears=10 時摘要 period 為 10', async () => {
+    const t0 = Date.parse('2026-12-06T02:00:00Z')
+    const { deps } = makeBenchmarkDeps(t0)
+    const res = await getDividendRecoveryBenchmark({ pool: 'popular-etf', periodYears: 10, deps })
+    expect(res.period).toBe(10)
+    expect(res.items).toHaveLength(8)
+    expect(res.items.every((it) => it.period === 10)).toBe(true)
   })
 
   it('12 小時內重查命中 SWR 快照、不重打上游', async () => {

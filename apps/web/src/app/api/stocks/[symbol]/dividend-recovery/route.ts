@@ -6,8 +6,9 @@ import type { FillMode } from '@/lib/fill-dividend-recovery'
 export const runtime = 'nodejs'
 
 /**
- * GET /api/stocks/[symbol]/dividend-recovery?mode=close|high&period=3y|5y
- * （Issue #249；period 與三態／回撤／進度欄位為 #276；#318 區分上游失敗與資料不足）
+ * GET /api/stocks/[symbol]/dividend-recovery?mode=close|high&period=3y|5y|10y
+ * （Issue #249；period 與三態／回撤／進度欄位為 #276；#318 區分上游失敗與資料不足；
+ *  #340 年限擴充至 10 年，與 /api/dividend-recovery 一致）
  * 填息力評分卡資料：歷次除息填息明細＋三維評分摘要。
  * - 真實無配息紀錄 → 200 空摘要（grade: 'insufficient'）。
  * - 上游（DB／Yahoo）失敗且有 last-good 快取 → 200（stale: true）。
@@ -22,7 +23,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ symbol: 
   const searchParams = new URL(req.url).searchParams
   const modeParam = searchParams.get('mode')
   const mode: FillMode = modeParam === 'high' ? 'high' : 'close'
-  const periodYears = searchParams.get('period') === '3y' ? 3 : 5
+  const periodParam = searchParams.get('period')
+  const periodYears = periodParam === '3y' ? 3 : periodParam === '10y' ? 10 : 5
 
   try {
     const result = await getDividendRecovery(symbol, mode, periodYears)

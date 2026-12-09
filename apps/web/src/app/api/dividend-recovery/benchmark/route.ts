@@ -9,7 +9,7 @@ import type { FillMode } from '@/lib/fill-dividend-recovery'
 export const runtime = 'nodejs'
 
 /**
- * GET /api/dividend-recovery/benchmark?pool=popular-etf&mode=close|high&period=3y|5y
+ * GET /api/dividend-recovery/benchmark?pool=popular-etf&mode=close|high&period=3y|5y|10y
  * GET /api/dividend-recovery/benchmark?symbols=0056,00878,00919&mode=close&period=5y
  * （#339，Spec #338 Q2：標竿池批次查詢）
  * - 預設標竿池 popular-etf：0050／0056／006208／00713／00878／00919／
@@ -25,7 +25,8 @@ export async function GET(req: Request) {
   const searchParams = new URL(req.url).searchParams
   const modeParam = searchParams.get('mode')
   const mode: FillMode = modeParam === 'high' ? 'high' : 'close'
-  const periodYears = searchParams.get('period') === '3y' ? 3 : 5
+  const periodParam = searchParams.get('period')
+  const periodYears = periodParam === '3y' ? 3 : periodParam === '10y' ? 10 : 5
 
   const poolParam = searchParams.get('pool')
   const symbolsParam = searchParams.get('symbols')

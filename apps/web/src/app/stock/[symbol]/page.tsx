@@ -5,6 +5,7 @@ import { isSeoSymbol, seoNeighbors } from '@/lib/seo-symbols'
 import { isNonDistributingEtf } from '@/lib/non-distributing-etfs'
 import { getStockPageData } from '@/lib/stock-page-data'
 import { DividendRecoveryCard } from '@/components/dividend-recovery-card'
+import { DividendRecoveryRadar } from '@/components/dividend-recovery-radar'
 import { DividendCompositionCard } from '@/components/dividend-composition-card'
 import { TdccChipRadarCard } from '@/components/tdcc-chip-radar-card'
 
@@ -184,6 +185,7 @@ export default async function StockPage({ params }: { params: Promise<{ symbol: 
             </p>
           )}
           <DividendRecoveryCard symbol={symbol} />
+          <DividendRecoveryRadar symbol={symbol} />
         </section>
 
         {data.composition && <DividendCompositionCard data={data.composition} />}
