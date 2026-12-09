@@ -20,6 +20,12 @@ import { resolveServerStockNames } from '@/lib/stock-names-server'
 
 /** 統計快取 TTL：事件窗口報酬日頻變化，6 小時足夠。 */
 const STATS_CACHE_TTL_MS = 6 * 60 * 60 * 1000
+/** Payload 記憶體快取 TTL（Issue #342）：5 分鐘，消除重複請求對 5 DTU Azure SQL 的負擔。 */
+const PAYLOAD_CACHE_TTL_MS = 5 * 60 * 1000
+/** stats 仍在背景暖機時的短快取 TTL，避免 stats: null 鎖住 5 分鐘。 */
+const PAYLOAD_WARMING_TTL_MS = 10 * 1000
+/** 名稱主檔記憶體快取 TTL：6 小時，避免 N+1 迴圈查詢 Azure SQL。 */
+const NAMES_CACHE_TTL_MS = 6 * 60 * 60 * 1000
 /** 價格抓取並發上限（避免一次打爆 Yahoo）。 */
 const FETCH_CONCURRENCY = 6
 
@@ -82,6 +88,26 @@ async function fetchTwBars(symbol: string, startDate: string, endDate: string): 
 
 let statsCache: { at: number; stats: RebalanceStats } | null = null
 let statsInFlight: Promise<RebalanceStats | null> | null = null
+type ResolvedNamesMap = Awaited<ReturnType<typeof resolveServerStockNames>>
+let namesCache: { at: number; map: ResolvedNamesMap } | null = null
+let payloadCache: { at: number; today: string; payload: EtfRebalancePayload } | null = null
+let payloadInFlight: Promise<{
+  payload: EtfRebalancePayload
+  timings: { eventsMs: number; namesMs: number; statsMs: number }
+}> | null = null
+
+export function invalidateEtfRebalanceCache(): void {
+  payloadCache = null
+  statsCache = null
+}
+
+export function resetEtfRebalanceCacheForTests(): void {
+  payloadCache = null
+  payloadInFlight = null
+  statsCache = null
+  statsInFlight = null
+  namesCache = null
+}
 
 async function computeStats(rows: EtfRebalanceEventRow[], today: string): Promise<RebalanceStats | null> {
   // 統計樣本去重：0050 與 006208 同追蹤臺灣 50 指數，同一 (個股, 生效日, 方向)
@@ -119,12 +145,19 @@ async function computeStats(rows: EtfRebalanceEventRow[], today: string): Promis
  * 被統計拖住（實測 8.5–16.4s）。改為：有快取先回（過期亦可），無快取回
  * null 並在背景單飛啟動計算；事件區塊先行渲染，統計暖好後自然出現。
  */
-async function getStats(rows: EtfRebalanceEventRow[], today: string): Promise<RebalanceStats | null> {
+function getStatsSwr(rows: EtfRebalanceEventRow[], today: string): RebalanceStats | null {
+  if (rows.length === 0) return null
   if (statsCache && Date.now() - statsCache.at < STATS_CACHE_TTL_MS) return statsCache.stats
   if (!statsInFlight) {
     statsInFlight = computeStats(rows, today)
       .then((stats) => {
-        if (stats) statsCache = { at: Date.now(), stats }
+        if (stats) {
+          statsCache = { at: Date.now(), stats }
+          // stats 剛暖機完成：清除還在 stats=null 的短暫 payload 快取，讓下一請求立刻拿到完整統計
+          if (payloadCache && payloadCache.payload.stats == null) {
+            payloadCache = null
+          }
+        }
         return stats
       })
       .catch(() => null)
@@ -135,52 +168,112 @@ async function getStats(rows: EtfRebalanceEventRow[], today: string): Promise<Re
   return statsCache?.stats ?? null
 }
 
-export async function getEtfRebalancePayload(): Promise<EtfRebalancePayload> {
+async function resolveNamesCached(symbols: string[]): Promise<ResolvedNamesMap> {
+  const unique = [...new Set(symbols.filter(Boolean))]
+  if (unique.length === 0) return {}
+  const now = Date.now()
+  if (namesCache && now - namesCache.at < NAMES_CACHE_TTL_MS) {
+    const missing = unique.filter((s) => !(s in namesCache!.map))
+    if (missing.length === 0) return namesCache.map
+    const fetched = await resolveServerStockNames(missing, { source: 'etf_rebalance' }).catch(
+      () => ({}) as ResolvedNamesMap,
+    )
+    namesCache = { at: namesCache.at, map: { ...namesCache.map, ...fetched } }
+    return namesCache.map
+  }
+  const fresh = await resolveServerStockNames(unique, { source: 'etf_rebalance' }).catch(
+    () => ({}) as ResolvedNamesMap,
+  )
+  namesCache = { at: now, map: fresh }
+  return fresh
+}
+
+export interface EtfRebalancePayloadResult {
+  payload: EtfRebalancePayload
+  cacheHit: boolean
+  timings: { eventsMs: number; namesMs: number; statsMs: number }
+}
+
+export async function getEtfRebalancePayloadWithTiming(): Promise<EtfRebalancePayloadResult> {
   const today = taipeiTodayStr()
-  const rows = await getEtfRebalanceEvents().catch(() => [] as EtfRebalanceEventRow[])
+  const now = Date.now()
+  if (payloadCache && payloadCache.today === today) {
+    const ttl = payloadCache.payload.stats ? PAYLOAD_CACHE_TTL_MS : PAYLOAD_WARMING_TTL_MS
+    if (now - payloadCache.at < ttl) {
+      return {
+        payload: payloadCache.payload,
+        cacheHit: true,
+        timings: { eventsMs: 0, namesMs: 0, statsMs: 0 },
+      }
+    }
+  }
 
-  const names = await resolveServerStockNames(
-    rows.map((r) => r.symbol),
-    { source: 'etf_rebalance' },
-  ).catch(() => ({}) as Awaited<ReturnType<typeof resolveServerStockNames>>)
+  if (payloadInFlight) {
+    const res = await payloadInFlight
+    return { ...res, cacheHit: true }
+  }
 
-  const events = rows.map((r) => ({
-    etfSymbol: r.etf_symbol,
-    indexName: r.index_name,
-    announceDate: r.announce_date,
-    effectiveDate: r.effective_date,
-    symbol: r.symbol,
-    nameZh: names[r.symbol]?.nameZh ?? null,
-    nameEn: names[r.symbol]?.nameEn ?? null,
-    nameJa: names[r.symbol]?.nameJa ?? null,
-    action: (r.action === 'add' ? 'add' : 'remove') as 'add' | 'remove',
-    weightBefore: r.weight_before,
-    weightAfter: r.weight_after,
-    aumAtAnnounce: r.aum_at_announce,
-    estFlowTwd: r.est_flow_twd,
-    sourceUrl: r.source_url,
-    sourceNote: r.source_note,
-  }))
+  payloadInFlight = (async () => {
+    const tEvents = Date.now()
+    const rows = await getEtfRebalanceEvents().catch(() => [] as EtfRebalanceEventRow[])
+    const eventsMs = Date.now() - tEvents
 
-  const { upcoming, recent } = groupRounds(events, today)
+    const tNames = Date.now()
+    const names = await resolveNamesCached(rows.map((r) => r.symbol))
+    const namesMs = Date.now() - tNames
 
-  // 事件殼：僅顯示尚未建檔（DB 無同 ETF＋生效日事件）且生效日未過的輪次。
-  const filedKeys = new Set(rows.map((r) => `${r.etf_symbol}|${r.effective_date}`))
-  const upcomingReviews: UpcomingReview[] = UPCOMING_REVIEW_SHELLS.filter(
-    (s) => s.effectiveDate >= today && s.etfSymbols.some((etf) => !filedKeys.has(`${etf}|${s.effectiveDate}`)),
-  ).map((s) => ({
-    ...s,
-    daysUntilEffective: Math.round(
-      (Date.parse(`${s.effectiveDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000,
-    ),
-  }))
+    const events = rows.map((r) => ({
+      etfSymbol: r.etf_symbol,
+      indexName: r.index_name,
+      announceDate: r.announce_date,
+      effectiveDate: r.effective_date,
+      symbol: r.symbol,
+      nameZh: names[r.symbol]?.nameZh ?? null,
+      nameEn: names[r.symbol]?.nameEn ?? null,
+      nameJa: names[r.symbol]?.nameJa ?? null,
+      action: (r.action === 'add' ? 'add' : 'remove') as 'add' | 'remove',
+      weightBefore: r.weight_before,
+      weightAfter: r.weight_after,
+      aumAtAnnounce: r.aum_at_announce,
+      estFlowTwd: r.est_flow_twd,
+      sourceUrl: r.source_url,
+      sourceNote: r.source_note,
+    }))
 
-  const updatedAt = rows.reduce<string | null>((max, r) => {
-    const d = toDateStr(r.updated_at)
-    return d && (max == null || d > max) ? d : max
-  }, null)
+    const { upcoming, recent } = groupRounds(events, today)
 
-  const stats = rows.length > 0 ? await getStats(rows, today).catch(() => null) : null
+    // 事件殼：僅顯示尚未建檔（DB 無同 ETF＋生效日事件）且生效日未過的輪次。
+    const filedKeys = new Set(rows.map((r) => `${r.etf_symbol}|${r.effective_date}`))
+    const upcomingReviews: UpcomingReview[] = UPCOMING_REVIEW_SHELLS.filter(
+      (s) => s.effectiveDate >= today && s.etfSymbols.some((etf) => !filedKeys.has(`${etf}|${s.effectiveDate}`)),
+    ).map((s) => ({
+      ...s,
+      daysUntilEffective: Math.round(
+        (Date.parse(`${s.effectiveDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000,
+      ),
+    }))
 
-  return { updatedAt, upcoming, recent, upcomingReviews, stats }
+    const updatedAt = rows.reduce<string | null>((max, r) => {
+      const d = toDateStr(r.updated_at)
+      return d && (max == null || d > max) ? d : max
+    }, null)
+
+    const tStats = Date.now()
+    const stats = getStatsSwr(rows, today)
+    const statsMs = Date.now() - tStats
+
+    const payload: EtfRebalancePayload = { updatedAt, upcoming, recent, upcomingReviews, stats }
+    payloadCache = { at: Date.now(), today, payload }
+    return { payload, timings: { eventsMs, namesMs, statsMs } }
+  })().finally(() => {
+    payloadInFlight = null
+  })
+
+  const res = await payloadInFlight
+  return { ...res, cacheHit: false }
+}
+
+export async function getEtfRebalancePayload(): Promise<EtfRebalancePayload> {
+  const { payload } = await getEtfRebalancePayloadWithTiming()
+  return payload
 }
