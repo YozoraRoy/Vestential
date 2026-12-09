@@ -1372,6 +1372,20 @@ export interface Dict {
     unfilled: string
     period3y: string
     period5y: string
+    period10y: string
+    radarTitle: string
+    distributionLabel: string
+    maxFillDaysLabel: string
+    maxDiscountDaysLabel: string
+    conditionalLabel: string
+    within30Label: string
+    within60Label: string
+    within90Label: string
+    histogramLabel: string
+    drawdownAlertLow: string
+    drawdownAlertWatch: string
+    drawdownAlertHigh: string
+    drawdownWorstLabel: string
     statusOngoing: string
     statusDiscount: string
     ongoingLabel: string
@@ -1392,6 +1406,23 @@ export interface Dict {
     gradeInsufficient: string
     gradeNonDistributing: string
     nonDistributingNote: string
+  }
+  dividendRecoveryMap: {
+    title: string
+    subtitle: string
+    xAxisLabel: string
+    yAxisLabel: string
+    rankLabel: string
+    quadrantStar: string
+    quadrantSteady: string
+    quadrantFast: string
+    quadrantLagging: string
+    excludedNote: string
+    loading: string
+    upstreamError: string
+    noData: string
+    disclaimer: string
+    staleNotice: string
   }
   tdccChips: {
     title: string

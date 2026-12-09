@@ -50,7 +50,7 @@ function toTaipeiDate(ts: number): string {
 export interface DividendRecoveryResult {
   symbol: string
   mode: FillMode
-  /** 摘要涵蓋年限（#276：3 或 5） */
+  /** 摘要涵蓋年限（#340：3、5 或 10） */
   period: number
   summary: DividendRecoverySummary | null
   /** 是否為上游失敗時降級回傳的 last-good 快取（#318） */
@@ -79,7 +79,7 @@ export interface DividendRecoveryBenchmarkResult {
   pool: string | null
   symbols: string[]
   mode: FillMode
-  /** 摘要涵蓋年限（3 或 5） */
+  /** 摘要涵蓋年限（3、5 或 10） */
   period: number
   items: DividendRecoveryResult[]
   /** 是否為上游失敗時降級回傳的 last-good 快照 */
@@ -174,9 +174,11 @@ async function computeDividendRecovery(
 ): Promise<DividendRecoveryResult> {
   const today = deps.todayStr()
   const year = Number(today.slice(0, 4))
-  // 多抓一年 K 線，確保 5 年前除息事件有「除息前一日」基準價。
-  const barStart = `${year - 6}-${today.slice(5)}`
-  const divStart = `${year - 5}-01-01`
+  // 多抓一年 K 線，確保 N 年前除息事件有「除息前一日」基準價。
+  // #340：年限支援 3／5／10 年，抓取窗口隨 periodYears 展開（10 年期
+  // 抓 10 年除息＋11 年 K 線），引擎再以最後一根 K 線為錨篩選近 N 年事件。
+  const barStart = `${year - periodYears - 1}-${today.slice(5)}`
+  const divStart = `${year - periodYears}-01-01`
 
   const [barsResult, divResult] = await Promise.all([
     fetchBarsWithHigh(symbol, barStart, today, deps.getHistory),
@@ -318,7 +320,7 @@ export async function getDividendRecoveryBenchmark(
   options: DividendRecoveryBenchmarkOptions = {},
 ): Promise<DividendRecoveryBenchmarkResult> {
   const mode: FillMode = options.mode === 'high' ? 'high' : 'close'
-  const periodYears = options.periodYears === 3 ? 3 : 5
+  const periodYears = options.periodYears === 3 ? 3 : options.periodYears === 10 ? 10 : 5
   const deps = options.deps ?? defaultDeps
   const nowMs = deps.now()
 

@@ -14,6 +14,7 @@ import {
   ExternalLink,
 } from 'lucide-react'
 import { TableSkeleton } from '@/components/table-skeleton'
+import { DividendRecoveryMap } from '@/components/dividend-recovery-map'
 import { WorkspaceBackLink } from '@/components/workspace-back-link'
 import { headTrClass, tableClass } from '@/lib/table-typography'
 import { useTableTypography } from '@/lib/use-table-typography'
@@ -1366,6 +1367,9 @@ export default function ExDividendPage() {
               )}
             </>
           )}
+
+          {/* 填息回測地圖（#340）：熱門高股息 ETF 標竿對比，取數走標竿池快取 API */}
+          <DividendRecoveryMap />
 
           {/* 底部免責宣告 */}
           <div className="rounded-xl bg-black/20 border border-white/5 p-3 text-[11px] text-[var(--text-secondary)] leading-relaxed space-y-1">
