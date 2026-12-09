@@ -37,6 +37,17 @@ const baseSummary: DividendRecoverySummary = {
   grade: 'insufficient',
   gradeLabel: '資料不足',
   worstDrawdownRate: null,
+  distribution: { p25: null, median: null, p75: null, maxFillDays: null, maxDiscountDays: null },
+  conditionalProbabilities: {
+    fillWithin30Days: null,
+    fillWithin60Days: null,
+    fillWithin90Days: null,
+    fillWithin30DaysGivenFilled: null,
+    fillWithin60DaysGivenFilled: null,
+    fillWithin90DaysGivenFilled: null,
+  },
+  ongoingCount: 0,
+  latestOngoing: null,
   periodYears: 5,
   events: [],
 }
