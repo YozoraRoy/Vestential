@@ -19,6 +19,17 @@
  * 多期聚合（#275）：options.periodYears 以最後一根 K 線日期為錨，
  * 僅納入近 N 年內的除息事件重新計算摘要。
  *
+ * 回測統計擴充（#339，Spec #338）：
+ * - 分位數 distribution：已填息事件填息天數的 P25／中位數／P75（線性內插，
+ *   與既有 medianFillDays 同一分位定義）、最長填息天數 maxFillDays、
+ *   貼息逾期事件最長貼息天數 maxDiscountDays。
+ * - 條件機率 conditionalProbabilities：30／60／90 天內填息機率（分母為
+ *   全部事件），以及「已知最終填息」條件下的同窗機率（分母為已填息事件）。
+ * - 進行中摘要 ongoingCount／latestOngoing：最新一筆進行中事件的回補進度
+ *   （fillRatio）與已歷交易日數（elapsedDays）。
+ * 不配息（#328）：grade 為 non_distributing 時事件數為 0，上述統計全為
+ * null／0，不以填息統計呈現。
+ *
  * 評分（0–100，可解釋三維加權，Issue #247 決議）：
  * - 填息率 ×50：窗內成功填息比例
  * - 速度 ×30：平均填息天數映射（0 天→滿分，≥120 天→0 分，線性）
@@ -72,6 +83,47 @@ export interface DividendRecoveryEventResult {
 
 export type RecoveryGrade = 'excellent' | 'steady' | 'average' | 'warning' | 'insufficient' | 'non_distributing'
 
+/** 已填息事件填息天數分佈（#339）：線性內插分位數；無填息事件時全為 null。 */
+export interface FillDaysDistribution {
+  /** P25 填息天數（交易日） */
+  p25: number | null
+  /** 中位數填息天數（＝既有 medianFillDays） */
+  median: number | null
+  /** P75 填息天數（交易日） */
+  p75: number | null
+  /** 已填息事件最長填息天數 */
+  maxFillDays: number | null
+  /** 貼息逾期（discount）事件自除息日起已歷最長天數；無貼息事件為 null */
+  maxDiscountDays: number | null
+}
+
+/**
+ * 條件機率（#339）：30／60／90 天內填息機率。
+ * - fillWithin*Days：分母為全部事件（貼息／進行中事件計為未於窗內填息）。
+ * - fillWithin*DaysGivenFilled：分母為已填息事件（「已知最終填息」條件下
+ *   於窗內填息的比例）；無已填息事件為 null。
+ * 事件數為 0 時全為 null。
+ */
+export interface ConditionalProbabilities {
+  fillWithin30Days: number | null
+  fillWithin60Days: number | null
+  fillWithin90Days: number | null
+  fillWithin30DaysGivenFilled: number | null
+  fillWithin60DaysGivenFilled: number | null
+  fillWithin90DaysGivenFilled: number | null
+}
+
+/** 最新一筆進行中（ongoing）除息事件的回補進度（#339 摘要層）。 */
+export interface OngoingProgress {
+  exDate: string
+  /** 回補進度 0–1（同事件層 fillRatio） */
+  fillRatio: number
+  /** 自除息日起已歷交易日數（同事件層 elapsedDays） */
+  elapsedDays: number
+  /** 貼息最大回撤率（同事件層 maxDrawdownRate） */
+  maxDrawdownRate: number
+}
+
 export interface DividendRecoverySummary {
   eventCount: number
   filledCount: number
@@ -85,6 +137,14 @@ export interface DividendRecoverySummary {
   gradeLabel: string
   /** 歷次事件中最深的貼息回撤率（負值）；無事件為 null */
   worstDrawdownRate: number | null
+  /** 填息天數分位數分佈（#339）；無填息事件時各欄為 null */
+  distribution: FillDaysDistribution
+  /** 30／60／90 天內填息機率與條件機率（#339）；無事件時全為 null */
+  conditionalProbabilities: ConditionalProbabilities
+  /** 進行中（ongoing）事件數（#339） */
+  ongoingCount: number
+  /** 最新一筆進行中事件的回補進度；無進行中事件為 null（#339） */
+  latestOngoing: OngoingProgress | null
   /** 本次摘要套用的年限篩選；未篩選為 null */
   periodYears: number | null
   events: DividendRecoveryEventResult[]
@@ -119,6 +179,19 @@ const SPEED_ZERO_DAYS = 120
 
 function round4(x: number): number {
   return Math.round(x * 10000) / 10000
+}
+
+/**
+ * 已排序數列的線性內插分位數（#339；與 numpy linear 法同義）。
+ * p=0.5 時等同既有 medianFillDays 的「偶數取中間兩值平均」定義。
+ */
+export function quantile(sorted: number[], p: number): number | null {
+  if (sorted.length === 0) return null
+  const pos = p * (sorted.length - 1)
+  const lo = Math.floor(pos)
+  const hi = Math.ceil(pos)
+  if (lo === hi) return sorted[lo]!
+  return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (pos - lo)
 }
 
 /** 以錨點日期回推 N 年的日期字串（YYYY-MM-DD）。 */
@@ -261,6 +334,39 @@ export function evaluateDividendRecovery(
 
   const worstDrawdownRate = eventCount > 0 ? Math.min(...results.map((r) => r.maxDrawdownRate)) : null
 
+  // #339：分位數分佈（僅已填息事件的 fillDays；線性內插）。
+  const discountElapsed = results.filter((r) => r.status === 'discount').map((r) => r.elapsedDays)
+  const distribution: FillDaysDistribution = {
+    p25: quantile(fillDaysList, 0.25),
+    median: medianFillDays,
+    p75: quantile(fillDaysList, 0.75),
+    maxFillDays: fillDaysList.length > 0 ? fillDaysList[fillDaysList.length - 1]! : null,
+    maxDiscountDays: discountElapsed.length > 0 ? Math.max(...discountElapsed) : null,
+  }
+
+  // #339：30／60／90 天內填息機率與「已知最終填息」條件機率。
+  const within = (days: number) => filledResults.filter((r) => r.fillDays! <= days).length
+  const conditionalProbabilities: ConditionalProbabilities = {
+    fillWithin30Days: eventCount > 0 ? round4(within(30) / eventCount) : null,
+    fillWithin60Days: eventCount > 0 ? round4(within(60) / eventCount) : null,
+    fillWithin90Days: eventCount > 0 ? round4(within(90) / eventCount) : null,
+    fillWithin30DaysGivenFilled: filledCount > 0 ? round4(within(30) / filledCount) : null,
+    fillWithin60DaysGivenFilled: filledCount > 0 ? round4(within(60) / filledCount) : null,
+    fillWithin90DaysGivenFilled: filledCount > 0 ? round4(within(90) / filledCount) : null,
+  }
+
+  // #339：進行中事件摘要（最新一筆進行中事件的回補進度）。
+  const ongoingResults = results.filter((r) => r.status === 'ongoing')
+  const latestOngoingEvent = ongoingResults.length > 0 ? ongoingResults[ongoingResults.length - 1]! : null
+  const latestOngoing: OngoingProgress | null = latestOngoingEvent
+    ? {
+        exDate: latestOngoingEvent.exDate,
+        fillRatio: latestOngoingEvent.fillRatio,
+        elapsedDays: latestOngoingEvent.elapsedDays,
+        maxDrawdownRate: latestOngoingEvent.maxDrawdownRate,
+      }
+    : null
+
   let score: number | null = null
   if (eventCount > 0 && fillRate != null) {
     const ratePart = fillRate * 50
@@ -285,6 +391,10 @@ export function evaluateDividendRecovery(
     grade,
     gradeLabel: RECOVERY_GRADE_LABELS[grade],
     worstDrawdownRate,
+    distribution,
+    conditionalProbabilities,
+    ongoingCount: ongoingResults.length,
+    latestOngoing,
     periodYears,
     events: results,
   }

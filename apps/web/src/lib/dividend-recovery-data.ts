@@ -20,9 +20,28 @@ import {
   type HistoricalBar,
 } from '@/lib/fill-dividend-recovery'
 import { isNonDistributingEtf } from '@/lib/non-distributing-etfs'
+import { isTaiwanSymbol, normalizeTaiwanSymbol } from '@/lib/taiwan-symbol'
 
 const FRESH_TTL_MS = 15 * 60 * 1000
 const LAST_GOOD_TTL_MS = 6 * 60 * 60 * 1000
+/**
+ * #339 標竿池快照快取（Spec #338 Q2，#342 教訓：統計不阻塞讀取路徑）：
+ * 標竿池為預先聚合的 12 小時 SWR 快照——12 小時內直接回傳快照不重打
+ * 上游；過期後若重算全數失敗，24 小時內降級回傳 last-good 快照。
+ * 單檔查詢仍沿用既有 15 分鐘新鮮快取＋6 小時 last-good。
+ */
+const BENCHMARK_FRESH_TTL_MS = 12 * 60 * 60 * 1000
+const BENCHMARK_LAST_GOOD_TTL_MS = 24 * 60 * 60 * 1000
+/** 自訂查詢／標竿池並發上限（Spec #338 Q2：最多 8 檔並發）。 */
+export const MAX_BENCHMARK_SYMBOLS = 8
+/**
+ * 熱門高股息 ETF 標竿池（#339）：0056／00878／00919／00929 等主流 ETF，
+ * 另含 0050／006208 權值基準與 00713／00940。共 8 檔，恰為並發上限。
+ */
+export const POPULAR_ETF_POOL = ['0050', '0056', '006208', '00713', '00878', '00919', '00929', '00940']
+export const BENCHMARK_POOLS: Record<string, string[]> = {
+  'popular-etf': POPULAR_ETF_POOL,
+}
 
 function toTaipeiDate(ts: number): string {
   return new Date(ts).toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' })
@@ -54,9 +73,38 @@ interface CachedEntry {
 const lastGoodCache = new Map<string, CachedEntry>()
 const inFlightRequests = new Map<string, Promise<DividendRecoveryResult>>()
 
+/** #339 標竿池快照：一次聚合結果的 12 小時 SWR 快照＋24 小時 last-good。 */
+export interface DividendRecoveryBenchmarkResult {
+  /** 標竿池名稱（自訂查詢為 null） */
+  pool: string | null
+  symbols: string[]
+  mode: FillMode
+  /** 摘要涵蓋年限（3 或 5） */
+  period: number
+  items: DividendRecoveryResult[]
+  /** 是否為上游失敗時降級回傳的 last-good 快照 */
+  stale?: boolean
+  /** 快照寫入時間（ISO 字串） */
+  cachedAt?: string
+  /** 降級使用快照時的原因說明 */
+  degradedReason?: string
+}
+
+interface BenchmarkCachedEntry {
+  result: DividendRecoveryBenchmarkResult
+  cachedAt: string
+  freshUntil: number
+  expiresAt: number
+}
+
+const benchmarkCache = new Map<string, BenchmarkCachedEntry>()
+const benchmarkInFlight = new Map<string, Promise<DividendRecoveryBenchmarkResult>>()
+
 export function clearDividendRecoveryCache(): void {
   lastGoodCache.clear()
   inFlightRequests.clear()
+  benchmarkCache.clear()
+  benchmarkInFlight.clear()
 }
 
 export interface DividendRecoveryDeps {
@@ -232,4 +280,120 @@ export async function getDividendRecovery(
   }
 
   return computeDividendRecovery(symbol, mode, periodYears, deps, cacheKey, nowMs)
+}
+
+/** 以固定並發上限執行批次查詢（#339：標竿池／自訂查詢最多 8 檔並發）。 */
+async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length)
+  let next = 0
+  const workers = Array.from({ length: Math.min(Math.max(1, limit), items.length) }, async () => {
+    while (next < items.length) {
+      const idx = next++
+      results[idx] = await fn(items[idx]!)
+    }
+  })
+  await Promise.all(workers)
+  return results
+}
+
+export interface DividendRecoveryBenchmarkOptions {
+  pool?: string
+  symbols?: string[]
+  mode?: FillMode
+  periodYears?: number
+  deps?: DividendRecoveryDeps
+}
+
+/**
+ * 標竿池批次查詢（#339，Spec #338 Q2）：
+ * - `pool=popular-etf`：熱門高股息 ETF 預設組合（12 小時 SWR 快照）。
+ * - `symbols=[...]`：自訂查詢，最多 8 檔（去重＋正規化後計數），超過拋錯。
+ * - 單檔計算重用 getDividendRecovery（15 分鐘新鮮快取＋6 小時 last-good
+ *   ＋in-flight 去重），不配息標的（#328，如 009816）回傳 grade
+ *   non_distributing 且 distribution／fillRate 全為 null，不呈現填息統計。
+ * - 至少一檔有摘要才寫入標竿快照；全數上游失敗且有 24 小時內快照時
+ *   降級回傳 stale 快照，否則回傳全數失敗的 items（由路由轉 503）。
+ */
+export async function getDividendRecoveryBenchmark(
+  options: DividendRecoveryBenchmarkOptions = {},
+): Promise<DividendRecoveryBenchmarkResult> {
+  const mode: FillMode = options.mode === 'high' ? 'high' : 'close'
+  const periodYears = options.periodYears === 3 ? 3 : 5
+  const deps = options.deps ?? defaultDeps
+  const nowMs = deps.now()
+
+  let pool: string | null = null
+  let symbols: string[]
+  if (options.symbols && options.symbols.length > 0) {
+    const seen = new Set<string>()
+    symbols = options.symbols
+      .map((s) => normalizeTaiwanSymbol(String(s).replace(/\.(TW|TWO)$/i, '')))
+      .filter((s) => s && isTaiwanSymbol(s))
+      .filter((s) => (seen.has(s) ? false : (seen.add(s), true)))
+    if (symbols.length === 0) throw new Error('no valid symbols')
+  } else if (options.pool) {
+    const poolSymbols = BENCHMARK_POOLS[options.pool]
+    if (!poolSymbols) throw new Error(`unknown pool: ${options.pool}`)
+    pool = options.pool
+    symbols = [...poolSymbols]
+  } else {
+    pool = 'popular-etf'
+    symbols = [...POPULAR_ETF_POOL]
+  }
+  if (symbols.length > MAX_BENCHMARK_SYMBOLS) {
+    throw new Error(`too many symbols: ${symbols.length} > ${MAX_BENCHMARK_SYMBOLS}`)
+  }
+
+  const cacheKey = `benchmark:${pool ?? `custom:${symbols.join(',')}`}:${mode}:${periodYears}`
+  const cached = benchmarkCache.get(cacheKey)
+  if (cached && cached.freshUntil > nowMs) {
+    return cached.result
+  }
+
+  const compute = async (): Promise<DividendRecoveryBenchmarkResult> => {
+    const items = await mapWithConcurrency(symbols, MAX_BENCHMARK_SYMBOLS, (symbol) =>
+      getDividendRecovery(symbol, mode, periodYears, deps),
+    )
+    const okCount = items.filter((it) => it.summary != null).length
+    if (okCount === 0) {
+      const staleEntry = benchmarkCache.get(cacheKey)
+      if (staleEntry && staleEntry.expiresAt > nowMs) {
+        console.warn('[dividend-recovery] benchmark serving last-good snapshot', {
+          pool,
+          mode,
+          periodYears,
+          cachedAt: staleEntry.cachedAt,
+        })
+        const reason = items
+          .map((it) => it.upstreamError)
+          .filter(Boolean)
+          .join('; ')
+        return { ...staleEntry.result, stale: true, cachedAt: staleEntry.cachedAt, degradedReason: reason || undefined }
+      }
+      return { pool, symbols, mode, period: periodYears, items }
+    }
+
+    const cachedAt = new Date(nowMs).toISOString()
+    const result: DividendRecoveryBenchmarkResult = { pool, symbols, mode, period: periodYears, items, cachedAt }
+    benchmarkCache.set(cacheKey, {
+      result,
+      cachedAt,
+      freshUntil: nowMs + BENCHMARK_FRESH_TTL_MS,
+      expiresAt: nowMs + BENCHMARK_LAST_GOOD_TTL_MS,
+    })
+    return result
+  }
+
+  // 標竿快照層 in-flight 去重（僅預設生產依賴下啟用，理由同單檔查詢）。
+  if (deps === defaultDeps) {
+    const pending = benchmarkInFlight.get(cacheKey)
+    if (pending) return pending
+    const promise = compute().finally(() => {
+      benchmarkInFlight.delete(cacheKey)
+    })
+    benchmarkInFlight.set(cacheKey, promise)
+    return promise
+  }
+
+  return compute()
 }

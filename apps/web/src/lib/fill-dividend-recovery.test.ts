@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { evaluateDividendRecovery, gradeForScore, type HistoricalBar } from './fill-dividend-recovery'
+import {
+  evaluateDividendRecovery,
+  gradeForScore,
+  quantile,
+  type HistoricalBar,
+} from './fill-dividend-recovery'
 
 /** 產生連續交易日 bars（以日期字串遞增模擬，跳過週末不影響索引邏輯）。 */
 function barsFrom(closes: number[], start = '2026-01-05'): HistoricalBar[] {
@@ -167,5 +172,112 @@ describe('evaluateDividendRecovery', () => {
     expect(gradeForScore(60)).toBe('average')
     expect(gradeForScore(59.9)).toBe('warning')
     expect(gradeForScore(null)).toBe('insufficient')
+  })
+})
+
+describe('#339 回測統計擴充：分位數、條件機率、進行中摘要', () => {
+  it('quantile：線性內插，空陣列為 null，p=0.5 等同既有中位數定義', () => {
+    expect(quantile([], 0.5)).toBeNull()
+    expect(quantile([5], 0.25)).toBe(5)
+    expect(quantile([0, 10], 0.5)).toBe(5)
+    expect(quantile([0, 2, 4, 10], 0.25)).toBe(1.5)
+    expect(quantile([0, 2, 4, 10], 0.5)).toBe(3)
+    expect(quantile([0, 2, 4, 10], 0.75)).toBe(5.5)
+  })
+
+  it('分位數：填息天數 [0, 2, 4, 10] → P25 1.5／中位數 3／P75 5.5，P25 ≤ 中位數 ≤ P75', () => {
+    // 4 筆事件，基準皆 100：01-06 秒填、01-07 兩日填、01-10 四日填、01-15 十日填
+    const closes = [100, 100, 95, 96, 100, 90, 92, 94, 96, 100, ...Array.from({ length: 10 }, () => 90), 100]
+    const bars = barsFrom(closes)
+    const s = evaluateDividendRecovery(
+      [
+        { exDate: '2026-01-06', cashDividend: 5 },
+        { exDate: '2026-01-07', cashDividend: 5 },
+        { exDate: '2026-01-10', cashDividend: 5 },
+        { exDate: '2026-01-15', cashDividend: 5 },
+      ],
+      bars,
+    )
+    expect(s.events.map((e) => e.fillDays)).toEqual([0, 2, 4, 10])
+    expect(s.distribution).toEqual({ p25: 1.5, median: 3, p75: 5.5, maxFillDays: 10, maxDiscountDays: null })
+    expect(s.distribution.p25).toBeLessThanOrEqual(s.distribution.median!)
+    expect(s.distribution.median).toBeLessThanOrEqual(s.distribution.p75!)
+    expect(s.medianFillDays).toBe(s.distribution.median)
+    expect(s.conditionalProbabilities).toEqual({
+      fillWithin30Days: 1,
+      fillWithin60Days: 1,
+      fillWithin90Days: 1,
+      fillWithin30DaysGivenFilled: 1,
+      fillWithin60DaysGivenFilled: 1,
+      fillWithin90DaysGivenFilled: 1,
+    })
+    expect(s.worstDrawdownRate).toBe(-0.1)
+    expect(s.ongoingCount).toBe(0)
+    expect(s.latestOngoing).toBeNull()
+  })
+
+  it('條件機率與最長貼息：填息 [0, 45]＋2 筆貼息逾期（maxWindowDays=60）', () => {
+    // idx0-1：100；ev2 於 idx2 除息、idx47 回補（45 天）；ev3／ev4 各觀測滿 60 日未填息
+    const closes = [
+      100,
+      100,
+      ...Array.from({ length: 45 }, () => 90),
+      100,
+      ...Array.from({ length: 60 }, () => 90),
+      ...Array.from({ length: 60 }, () => 85),
+    ]
+    const bars = barsFrom(closes)
+    const s = evaluateDividendRecovery(
+      [
+        { exDate: '2026-01-06', cashDividend: 5 },
+        { exDate: '2026-01-07', cashDividend: 5 },
+        { exDate: '2026-02-22', cashDividend: 5 },
+        { exDate: '2026-04-23', cashDividend: 5 },
+      ],
+      bars,
+      { maxWindowDays: 60 },
+    )
+    expect(s.events.map((e) => e.fillDays)).toEqual([0, 45, null, null])
+    expect(s.events.map((e) => e.status)).toEqual(['filled', 'filled', 'discount', 'discount'])
+    expect(s.distribution).toEqual({ p25: 11.25, median: 22.5, p75: 33.75, maxFillDays: 45, maxDiscountDays: 59 })
+    expect(s.conditionalProbabilities).toEqual({
+      fillWithin30Days: 0.25, // 1/4 事件於 30 天內填息
+      fillWithin60Days: 0.5, // 2/4
+      fillWithin90Days: 0.5, // 2/4
+      fillWithin30DaysGivenFilled: 0.5, // 1/2 已填息事件於 30 天內填息
+      fillWithin60DaysGivenFilled: 1,
+      fillWithin90DaysGivenFilled: 1,
+    })
+    expect(s.events[3]).toMatchObject({ maxDrawdownRate: -0.0556, elapsedDays: 59 })
+    expect(s.worstDrawdownRate).toBe(-0.1)
+    expect(s.ongoingCount).toBe(0)
+    expect(s.latestOngoing).toBeNull()
+  })
+
+  it('進行中摘要：唯一 ongoing 事件時 latestOngoing 帶回補進度與已歷天數；條件機率分母為零時為 null', () => {
+    const bars = barsFrom([100, 90, 93, 96])
+    const s = evaluateDividendRecovery([{ exDate: '2026-01-06', cashDividend: 5 }], bars)
+    expect(s.ongoingCount).toBe(1)
+    expect(s.latestOngoing).toEqual({ exDate: '2026-01-06', fillRatio: 0.6, elapsedDays: 2, maxDrawdownRate: -0.1 })
+    expect(s.distribution).toEqual({ p25: null, median: null, p75: null, maxFillDays: null, maxDiscountDays: null })
+    expect(s.conditionalProbabilities.fillWithin30Days).toBe(0)
+    expect(s.conditionalProbabilities.fillWithin30DaysGivenFilled).toBeNull()
+    expect(s.conditionalProbabilities.fillWithin60DaysGivenFilled).toBeNull()
+    expect(s.conditionalProbabilities.fillWithin90DaysGivenFilled).toBeNull()
+  })
+
+  it('無事件：分位數／條件機率全 null、進行中摘要為空', () => {
+    const s = evaluateDividendRecovery([], barsFrom([100, 101]))
+    expect(s.distribution).toEqual({ p25: null, median: null, p75: null, maxFillDays: null, maxDiscountDays: null })
+    expect(s.conditionalProbabilities).toEqual({
+      fillWithin30Days: null,
+      fillWithin60Days: null,
+      fillWithin90Days: null,
+      fillWithin30DaysGivenFilled: null,
+      fillWithin60DaysGivenFilled: null,
+      fillWithin90DaysGivenFilled: null,
+    })
+    expect(s.ongoingCount).toBe(0)
+    expect(s.latestOngoing).toBeNull()
   })
 })

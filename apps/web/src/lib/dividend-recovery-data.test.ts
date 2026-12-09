@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearDividendRecoveryCache,
   getDividendRecovery,
+  getDividendRecoveryBenchmark,
+  POPULAR_ETF_POOL,
   type DividendRecoveryDeps,
 } from './dividend-recovery-data'
 
@@ -155,5 +157,141 @@ describe('getDividendRecovery（Issue #318 上游失敗區分、快取與效能�
     expect(res.stale).toBeUndefined()
     expect(res.summary?.eventCount).toBe(0)
     expect(res.summary?.grade).toBe('insufficient')
+  })
+})
+
+describe('getDividendRecoveryBenchmark（#339 標竿池批次查詢、12 小時 SWR 快照）', () => {
+  beforeEach(() => {
+    clearDividendRecoveryCache()
+  })
+
+  /** 每檔皆有一筆已填息事件（fillDays=1）；009816 固定無除息紀錄。 */
+  function makeBenchmarkDeps(nowMs: number, opts: { fail?: boolean; delayMs?: number } = {}) {
+    let active = 0
+    let maxActive = 0
+    const getHistory = vi.fn(async (sym: string) => {
+      active++
+      maxActive = Math.max(maxActive, active)
+      try {
+        if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs))
+        if (opts.fail) throw new Error('network timeout')
+        const base = sym.replace(/\.TW$/, '')
+        return POPULAR_ETF_POOL.includes(base) || base === '009816' ? makeBars() : []
+      } finally {
+        active--
+      }
+    })
+    const getDivs = vi.fn(async (symbols: string[]) => {
+      if (opts.fail) return []
+      return symbols.flatMap((sym) =>
+        sym === '009816'
+          ? []
+          : [{ id: 1, symbol: sym, ex_date: '2025-07-21', cash_dividend: 0.866, prev_close: 30, pay_date: null, updated_at: '' }],
+      )
+    })
+    const deps: DividendRecoveryDeps = {
+      getHistory,
+      getTwseDividendsInWindow: getDivs,
+      hasDb: () => !opts.fail,
+      todayStr: () => '2026-12-06',
+      now: () => nowMs,
+    }
+    return { deps, getHistory, getDivs, maxActive: () => maxActive }
+  }
+
+  it('popular-etf 池回傳 8 檔、皆有摘要與分位數；上游每檔各打一次', async () => {
+    const t0 = Date.parse('2026-12-06T02:00:00Z')
+    const { deps, getHistory, getDivs } = makeBenchmarkDeps(t0)
+    const res = await getDividendRecoveryBenchmark({ pool: 'popular-etf', deps })
+    expect(res.pool).toBe('popular-etf')
+    expect(res.symbols).toEqual(POPULAR_ETF_POOL)
+    expect(res.items).toHaveLength(8)
+    for (const item of res.items) {
+      expect(item.summary?.eventCount).toBe(1)
+      expect(item.summary?.filledCount).toBe(1)
+      expect(item.summary?.distribution).toEqual({ p25: 1, median: 1, p75: 1, maxFillDays: 1, maxDiscountDays: null })
+      expect(item.summary?.conditionalProbabilities.fillWithin30Days).toBe(1)
+    }
+    expect(res.stale).toBeUndefined()
+    expect(res.cachedAt).toBe('2026-12-06T02:00:00.000Z')
+    expect(getHistory).toHaveBeenCalledTimes(8)
+    expect(getDivs).toHaveBeenCalledTimes(8)
+  })
+
+  it('12 小時內重查命中 SWR 快照、不重打上游', async () => {
+    const t0 = Date.parse('2026-12-06T02:00:00Z')
+    const { deps, getHistory, getDivs } = makeBenchmarkDeps(t0)
+    await getDividendRecoveryBenchmark({ pool: 'popular-etf', deps })
+    const later = makeBenchmarkDeps(t0 + 5 * 60 * 60 * 1000)
+    const res = await getDividendRecoveryBenchmark({ pool: 'popular-etf', deps: later.deps })
+    expect(res.stale).toBeUndefined()
+    expect(res.cachedAt).toBe('2026-12-06T02:00:00.000Z')
+    expect(later.getHistory).not.toHaveBeenCalled()
+    expect(later.getDivs).not.toHaveBeenCalled()
+    expect(getHistory).toHaveBeenCalledTimes(8)
+    expect(getDivs).toHaveBeenCalledTimes(8)
+  })
+
+  it('自訂查詢：去重＋正規化，2 檔回 2 項；9 檔與未知池拋錯', async () => {
+    const t0 = Date.parse('2026-12-06T02:00:00Z')
+    const { deps } = makeBenchmarkDeps(t0)
+    const res = await getDividendRecoveryBenchmark({ symbols: ['0056.tw', '00878', '0056'], deps })
+    expect(res.pool).toBeNull()
+    expect(res.symbols).toEqual(['0056', '00878'])
+    expect(res.items).toHaveLength(2)
+
+    const nine = ['0050', '0056', '006208', '00713', '00878', '00919', '00929', '00940', '2330']
+    await expect(getDividendRecoveryBenchmark({ symbols: nine, deps })).rejects.toThrow('too many symbols')
+    await expect(getDividendRecoveryBenchmark({ pool: 'no-such-pool', deps })).rejects.toThrow('unknown pool')
+    await expect(getDividendRecoveryBenchmark({ symbols: ['not-a-symbol'], deps })).rejects.toThrow('no valid symbols')
+  })
+
+  it('不配息標的（#328）：009816 回傳 non_distributing 且不呈現填息統計', async () => {
+    const t0 = Date.parse('2026-12-06T02:00:00Z')
+    const { deps } = makeBenchmarkDeps(t0)
+    const res = await getDividendRecoveryBenchmark({ symbols: ['009816', '0056'], deps })
+    const item = res.items.find((it) => it.symbol === '009816')
+    expect(item?.summary?.grade).toBe('non_distributing')
+    expect(item?.summary?.eventCount).toBe(0)
+    expect(item?.summary?.fillRate).toBeNull()
+    expect(item?.summary?.distribution).toEqual({
+      p25: null,
+      median: null,
+      p75: null,
+      maxFillDays: null,
+      maxDiscountDays: null,
+    })
+    expect(item?.summary?.conditionalProbabilities.fillWithin30Days).toBeNull()
+  })
+
+  it('批次並發不超過 8 檔且確實並行', async () => {
+    const t0 = Date.parse('2026-12-06T02:00:00Z')
+    const { deps, maxActive } = makeBenchmarkDeps(t0, { delayMs: 20 })
+    const res = await getDividendRecoveryBenchmark({ pool: 'popular-etf', deps })
+    expect(res.items).toHaveLength(8)
+    expect(maxActive()).toBeLessThanOrEqual(8)
+    expect(maxActive()).toBeGreaterThan(1)
+  })
+
+  it('快照過期（13 小時）且上游全數失敗時，降級回傳 24 小時內 last-good 快照並標 stale', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const t0 = Date.parse('2026-12-06T02:00:00Z')
+      const { deps } = makeBenchmarkDeps(t0)
+      const ok = await getDividendRecoveryBenchmark({ pool: 'popular-etf', deps })
+      expect(ok.stale).toBeUndefined()
+
+      const { deps: failDeps } = makeBenchmarkDeps(t0 + 13 * 60 * 60 * 1000, { fail: true })
+      const stale = await getDividendRecoveryBenchmark({ pool: 'popular-etf', deps: failDeps })
+      expect(stale.stale).toBe(true)
+      expect(stale.cachedAt).toBe('2026-12-06T02:00:00.000Z')
+      expect(stale.items).toHaveLength(8)
+      expect(stale.items.every((it) => it.summary?.eventCount === 1)).toBe(true)
+      expect(stale.degradedReason).toBeTruthy()
+    } finally {
+      errSpy.mockRestore()
+      warnSpy.mockRestore()
+    }
   })
 })
