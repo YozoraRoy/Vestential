@@ -151,3 +151,26 @@ describe('AC4：定存對照利率為常數（預設 1.5%）', () => {
     expect(r.savingsMultiple).toBeCloseTo(r.totalValue / r.savingsValue, 10)
   })
 })
+
+describe('AC5：monthlyAmounts 變動月金額（#349 借貸對照組）', () => {
+  it('逐月投入＝monthlyAmounts；缺省月用 monthlyAmount；權益曲線 investedCum 一致', () => {
+    const r = simulateDca({
+      symbol: '0050', monthlyAmount: 1000, nMonths: 3,
+      bars: fixedBars(3, 100), dividends: [], dividendMode: 'cash',
+      includeFees: false, monthlyAmounts: [100, 200, 300],
+    })
+    expect(r.invested).toBe(600)
+    expect(r.buys).toHaveLength(3)
+    expect(r.buys[0]!.shares).toBeCloseTo(1, 10)
+    expect(r.buys[2]!.shares).toBeCloseTo(3, 10)
+    expect(r.equityCurve[2]!.investedCum).toBe(600)
+  })
+  it('未傳 monthlyAmounts 時行為不變', () => {
+    const r = simulateDca({
+      symbol: '0050', monthlyAmount: 1000, nMonths: 3,
+      bars: fixedBars(3, 100), dividends: [], dividendMode: 'cash',
+      includeFees: false,
+    })
+    expect(r.invested).toBe(3000)
+  })
+})
