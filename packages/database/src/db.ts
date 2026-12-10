@@ -641,6 +641,23 @@ CREATE TABLE IF NOT EXISTS market_focus_subscribers (
       CREATE INDEX IF NOT EXISTS idx_recognition_events_created_at ON recognition_events(created_at);
       CREATE INDEX IF NOT EXISTS idx_recognition_events_user ON recognition_events(user_id, created_at);
 
+      CREATE TABLE IF NOT EXISTS recognition_field_edits (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        recognition_event_id INTEGER,
+        user_id INTEGER NOT NULL,
+        method TEXT NOT NULL DEFAULT 'unknown',
+        edited_market INTEGER NOT NULL DEFAULT 0,
+        edited_symbol INTEGER NOT NULL DEFAULT 0,
+        edited_symbol_name INTEGER NOT NULL DEFAULT 0,
+        edited_shares INTEGER NOT NULL DEFAULT 0,
+        edited_cost INTEGER NOT NULL DEFAULT 0,
+        edited_current_price INTEGER NOT NULL DEFAULT 0,
+        edited_any INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now','localtime'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_recognition_field_edits_created_at ON recognition_field_edits(created_at);
+      CREATE INDEX IF NOT EXISTS idx_recognition_field_edits_event ON recognition_field_edits(recognition_event_id);
+
       CREATE TABLE IF NOT EXISTS etf_rebalance_stats_snapshot (
         snapshot_key TEXT PRIMARY KEY,
         stats_json TEXT NOT NULL,
@@ -1659,6 +1676,26 @@ async function getAzurePool(): Promise<sql.ConnectionPool | null> {
         );
         CREATE INDEX idx_recognition_events_created_at ON recognition_events(created_at);
         CREATE INDEX idx_recognition_events_user ON recognition_events(user_id, created_at);
+      END
+
+      IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'recognition_field_edits')
+      BEGIN
+        CREATE TABLE recognition_field_edits (
+          id INT IDENTITY(1,1) PRIMARY KEY,
+          recognition_event_id INT NULL,
+          user_id INT NOT NULL,
+          method NVARCHAR(16) NOT NULL DEFAULT 'unknown',
+          edited_market BIT NOT NULL DEFAULT 0,
+          edited_symbol BIT NOT NULL DEFAULT 0,
+          edited_symbol_name BIT NOT NULL DEFAULT 0,
+          edited_shares BIT NOT NULL DEFAULT 0,
+          edited_cost BIT NOT NULL DEFAULT 0,
+          edited_current_price BIT NOT NULL DEFAULT 0,
+          edited_any BIT NOT NULL DEFAULT 0,
+          created_at DATETIME2 DEFAULT GETDATE()
+        );
+        CREATE INDEX idx_recognition_field_edits_created_at ON recognition_field_edits(created_at);
+        CREATE INDEX idx_recognition_field_edits_event ON recognition_field_edits(recognition_event_id);
       END
 
       IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'etf_rebalance_stats_snapshot')
@@ -10058,8 +10095,8 @@ export interface RecognitionEventStats {
   byMethod: RecognitionPathStats[]
 }
 
-/** 寫入單筆截圖辨識結果埋點（best-effort：失敗只記錄警告，絕不阻斷辨識回應）。 */
-export async function logRecognitionEvent(input: RecognitionEventInput): Promise<void> {
+/** 寫入單筆截圖辨識結果埋點（best-effort：失敗只記錄警告，絕不阻斷辨識回應）；成功時回傳事件 ID。 */
+export async function logRecognitionEvent(input: RecognitionEventInput): Promise<number | null> {
   const errCls = input.errorClass ? String(input.errorClass).slice(0, 80) : null
   const durationMs = Math.max(0, Math.round(input.durationMs))
   const positionsCount = Math.max(0, Math.round(input.positionsCount))
@@ -10067,9 +10104,9 @@ export async function logRecognitionEvent(input: RecognitionEventInput): Promise
 
   if (isAzureSql) {
     const pool = await getAzurePool()
-    if (!pool) return
+    if (!pool) return null
     try {
-      await pool.request()
+      const res = await pool.request()
         .input('uid', sql.Int, input.userId)
         .input('method', sql.NVarChar(16), input.method)
         .input('fb', sql.Bit, usedFallback)
@@ -10080,24 +10117,31 @@ export async function logRecognitionEvent(input: RecognitionEventInput): Promise
         .query(`
           INSERT INTO recognition_events
             (user_id, method, used_fallback, positions_count, duration_ms, outcome, error_class)
+          OUTPUT INSERTED.id AS id
           VALUES (@uid, @method, @fb, @cnt, @dur, @outcome, @err)
         `)
+      const insertedId = res.recordset?.[0]?.id
+      return typeof insertedId === 'number' ? insertedId : null
     } catch (e) {
       console.warn('[AzureSQL] logRecognitionEvent failed:', (e as Error)?.message || e)
+      return null
     }
-    return
   }
 
   const db = getSqliteDb()
-  if (!db) return
+  if (!db) return null
   try {
-    db.prepare(`
+    const info = db.prepare(`
       INSERT INTO recognition_events
         (user_id, method, used_fallback, positions_count, duration_ms, outcome, error_class)
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `).run(input.userId, input.method, usedFallback, positionsCount, durationMs, input.outcome, errCls)
+    return typeof info.lastInsertRowid === 'bigint' || typeof info.lastInsertRowid === 'number'
+      ? Number(info.lastInsertRowid)
+      : null
   } catch (e) {
     console.warn('[SQLite] logRecognitionEvent failed:', (e as Error)?.message || e)
+    return null
   }
 }
 
@@ -10190,6 +10234,204 @@ export async function getRecognitionEventStats(options?: {
         successRate: rate(mSuccess, mTotal),
         shareRate: rate(mTotal, total),
         avgDurationMs: mTotal > 0 ? Math.round(Number(r.sum_dur || 0) / mTotal) : 0,
+      }
+    }),
+  }
+}
+
+export interface RecognitionFieldEditInput {
+  recognitionEventId?: number | null
+  userId: number
+  method: 'vision' | 'ocr' | 'unknown'
+  editedMarket: boolean
+  editedSymbol: boolean
+  editedSymbolName: boolean
+  editedShares: boolean
+  editedCost: boolean
+  editedCurrentPrice: boolean
+  editedAny: boolean
+}
+
+export interface RecognitionFieldEditPathStats {
+  method: string
+  total: number
+  anyEdited: number
+  anyEditedRate: number
+  marketRate: number
+  symbolRate: number
+  symbolNameRate: number
+  sharesRate: number
+  costRate: number
+  currentPriceRate: number
+}
+
+export interface RecognitionFieldEditStats {
+  total: number
+  anyEdited: number
+  anyEditedRate: number
+  fieldRates: {
+    market: number
+    symbol: number
+    symbolName: number
+    shares: number
+    cost: number
+    currentPrice: number
+  }
+  byMethod: RecognitionFieldEditPathStats[]
+}
+
+/** 寫入單筆辨識確認存檔的欄位被改旗標（best-effort：失敗不阻斷存檔）。 */
+export async function logRecognitionFieldEdit(input: RecognitionFieldEditInput): Promise<void> {
+  const eventId = typeof input.recognitionEventId === 'number' && Number.isFinite(input.recognitionEventId)
+    ? Math.round(input.recognitionEventId)
+    : null
+  const b = (v: boolean) => (v ? 1 : 0)
+
+  if (isAzureSql) {
+    const pool = await getAzurePool()
+    if (!pool) return
+    try {
+      await pool.request()
+        .input('eid', sql.Int, eventId)
+        .input('uid', sql.Int, input.userId)
+        .input('method', sql.NVarChar(16), input.method)
+        .input('em', sql.Bit, b(input.editedMarket))
+        .input('es', sql.Bit, b(input.editedSymbol))
+        .input('en', sql.Bit, b(input.editedSymbolName))
+        .input('esh', sql.Bit, b(input.editedShares))
+        .input('ec', sql.Bit, b(input.editedCost))
+        .input('ep', sql.Bit, b(input.editedCurrentPrice))
+        .input('ea', sql.Bit, b(input.editedAny))
+        .query(`
+          INSERT INTO recognition_field_edits
+            (recognition_event_id, user_id, method, edited_market, edited_symbol, edited_symbol_name, edited_shares, edited_cost, edited_current_price, edited_any)
+          VALUES (@eid, @uid, @method, @em, @es, @en, @esh, @ec, @ep, @ea)
+        `)
+    } catch (e) {
+      console.warn('[AzureSQL] logRecognitionFieldEdit failed:', (e as Error)?.message || e)
+    }
+    return
+  }
+
+  const db = getSqliteDb()
+  if (!db) return
+  try {
+    db.prepare(`
+      INSERT INTO recognition_field_edits
+        (recognition_event_id, user_id, method, edited_market, edited_symbol, edited_symbol_name, edited_shares, edited_cost, edited_current_price, edited_any)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      eventId,
+      input.userId,
+      input.method,
+      b(input.editedMarket),
+      b(input.editedSymbol),
+      b(input.editedSymbolName),
+      b(input.editedShares),
+      b(input.editedCost),
+      b(input.editedCurrentPrice),
+      b(input.editedAny),
+    )
+  } catch (e) {
+    console.warn('[SQLite] logRecognitionFieldEdit failed:', (e as Error)?.message || e)
+  }
+}
+
+/** 聚合查詢辨識存檔「欄位被改率」（Issue #333 選配項：欄位正確率線上代理指標）。 */
+export async function getRecognitionFieldEditStats(options?: {
+  sinceDays?: number
+}): Promise<RecognitionFieldEditStats> {
+  const days = options?.sinceDays && options.sinceDays > 0 ? Math.round(options.sinceDays) : null
+  type Row = {
+    method: string
+    total: number
+    any_cnt: number
+    market_cnt: number
+    symbol_cnt: number
+    name_cnt: number
+    shares_cnt: number
+    cost_cnt: number
+    price_cnt: number
+  }
+
+  let rows: Row[] = []
+  if (isAzureSql) {
+    const pool = await getAzurePool()
+    if (pool) {
+      const req = pool.request()
+      const where = days ? 'WHERE created_at >= DATEADD(day, -@days, GETDATE())' : ''
+      if (days) req.input('days', sql.Int, days)
+      const res = await req.query(`
+        SELECT
+          method,
+          COUNT(*) AS total,
+          SUM(CASE WHEN edited_any = 1 THEN 1 ELSE 0 END) AS any_cnt,
+          SUM(CASE WHEN edited_market = 1 THEN 1 ELSE 0 END) AS market_cnt,
+          SUM(CASE WHEN edited_symbol = 1 THEN 1 ELSE 0 END) AS symbol_cnt,
+          SUM(CASE WHEN edited_symbol_name = 1 THEN 1 ELSE 0 END) AS name_cnt,
+          SUM(CASE WHEN edited_shares = 1 THEN 1 ELSE 0 END) AS shares_cnt,
+          SUM(CASE WHEN edited_cost = 1 THEN 1 ELSE 0 END) AS cost_cnt,
+          SUM(CASE WHEN edited_current_price = 1 THEN 1 ELSE 0 END) AS price_cnt
+        FROM recognition_field_edits
+        ${where}
+        GROUP BY method
+      `)
+      rows = (res.recordset || []) as Row[]
+    }
+  } else {
+    const db = getSqliteDb()
+    if (db) {
+      const where = days ? `WHERE created_at >= datetime('now', '-' || ? || ' days', 'localtime')` : ''
+      const stmt = db.prepare(`
+        SELECT
+          method,
+          COUNT(*) AS total,
+          SUM(CASE WHEN edited_any = 1 THEN 1 ELSE 0 END) AS any_cnt,
+          SUM(CASE WHEN edited_market = 1 THEN 1 ELSE 0 END) AS market_cnt,
+          SUM(CASE WHEN edited_symbol = 1 THEN 1 ELSE 0 END) AS symbol_cnt,
+          SUM(CASE WHEN edited_symbol_name = 1 THEN 1 ELSE 0 END) AS name_cnt,
+          SUM(CASE WHEN edited_shares = 1 THEN 1 ELSE 0 END) AS shares_cnt,
+          SUM(CASE WHEN edited_cost = 1 THEN 1 ELSE 0 END) AS cost_cnt,
+          SUM(CASE WHEN edited_current_price = 1 THEN 1 ELSE 0 END) AS price_cnt
+        FROM recognition_field_edits
+        ${where}
+        GROUP BY method
+      `)
+      rows = (days ? stmt.all(days) : stmt.all()) as Row[]
+    }
+  }
+
+  const sum = (fn: (r: Row) => number) => rows.reduce((s, r) => s + Number(fn(r) || 0), 0)
+  const total = sum((r) => r.total)
+  const anyEdited = sum((r) => r.any_cnt)
+  const rate = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 10000) / 10000 : 0)
+
+  return {
+    total,
+    anyEdited,
+    anyEditedRate: rate(anyEdited, total),
+    fieldRates: {
+      market: rate(sum((r) => r.market_cnt), total),
+      symbol: rate(sum((r) => r.symbol_cnt), total),
+      symbolName: rate(sum((r) => r.name_cnt), total),
+      shares: rate(sum((r) => r.shares_cnt), total),
+      cost: rate(sum((r) => r.cost_cnt), total),
+      currentPrice: rate(sum((r) => r.price_cnt), total),
+    },
+    byMethod: rows.map((r) => {
+      const mTotal = Number(r.total || 0)
+      const mAny = Number(r.any_cnt || 0)
+      return {
+        method: r.method,
+        total: mTotal,
+        anyEdited: mAny,
+        anyEditedRate: rate(mAny, mTotal),
+        marketRate: rate(Number(r.market_cnt || 0), mTotal),
+        symbolRate: rate(Number(r.symbol_cnt || 0), mTotal),
+        symbolNameRate: rate(Number(r.name_cnt || 0), mTotal),
+        sharesRate: rate(Number(r.shares_cnt || 0), mTotal),
+        costRate: rate(Number(r.cost_cnt || 0), mTotal),
+        currentPriceRate: rate(Number(r.price_cnt || 0), mTotal),
       }
     }),
   }

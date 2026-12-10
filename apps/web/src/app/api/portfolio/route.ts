@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { getCurrentUserFromCookies } from '../../../lib/auth'
 import { applyGuestCookie, getCurrentGuestFromCookies, newGuestUid } from '../../../lib/guest'
 import { computePnL, validatePortfolioInput, type PortfolioInput } from '../../../lib/portfolio'
-import { savePortfolioRecord } from '@stock/database'
+import { computeRecognitionFieldEdits, parseRecognitionAudit } from '../../../lib/recognition-diff'
+import { logRecognitionFieldEdit, savePortfolioRecord } from '@stock/database'
 
 export async function POST(req: Request) {
   try {
@@ -46,6 +47,27 @@ export async function POST(req: Request) {
       totalReturnPct: pnl.totalReturnPct,
       yieldOnCost: pnl.yieldOnCost,
     })
+
+    // Issue #333（選配項）：辨識確認存檔時 best-effort 記錄逐欄被改旗標，失敗不影響存檔回應。
+    if (user) {
+      const audit = parseRecognitionAudit(body?.recognitionAudit)
+      if (audit) {
+        const diff = computeRecognitionFieldEdits(audit.original, {
+          market,
+          symbol,
+          symbolName,
+          shares,
+          cost,
+          currentPrice,
+        })
+        await logRecognitionFieldEdit({
+          recognitionEventId: audit.eventId,
+          userId: user.id,
+          method: audit.method ?? 'unknown',
+          ...diff,
+        })
+      }
+    }
 
     const res = NextResponse.json({
       success: true,

@@ -140,6 +140,25 @@ async function getOcrWorker(): Promise<Tesseract.Worker> {
 }
 
 /**
+ * OCR 影像前處理：灰階 + 縮放 + 深色背景自動反相（Tesseract 以白底黑字訓練）+ 正規化 + 無損 PNG。
+ * 匯出供單元測試與黃金集基準測試共用，確保測試與正式路徑參數一致。
+ */
+export async function preprocessImageForOcr(buf: Buffer): Promise<{ buffer: Buffer; inverted: boolean }> {
+  const gray = sharp(buf)
+    .grayscale()
+    .resize({ width: OCR_PREPROCESS_MAX_W, height: OCR_PREPROCESS_MAX_H, fit: 'inside' })
+  const stats = await gray.clone().stats()
+  const mean = stats.channels[0]?.mean ?? 255
+  const inverted = mean < 128
+  let pipe = gray
+  if (inverted) {
+    pipe = pipe.negate({ alpha: false })
+  }
+  const buffer = await pipe.normalize().png().toBuffer()
+  return { buffer, inverted }
+}
+
+/**
  * 本機 OCR 擷取圖片文字（vision LLM 失敗時的 fallback）。
  * 使用接收到的原圖（前後端都已限制在長邊 ≤1600px），保留小字解析度。
  */
@@ -148,14 +167,7 @@ async function ocrImage(imageDataUrl: string): Promise<string> {
   const b64 = m ? m[2] : imageDataUrl
   const buf = Buffer.from(b64, 'base64')
 
-  // 前置處理：灰階 + 放大 + 對比強化 + 銳化，小字才不會被 OCR 拆成碎片。
-  const prepared = await sharp(buf)
-    .grayscale()
-    .resize({ width: OCR_PREPROCESS_MAX_W, height: OCR_PREPROCESS_MAX_H, fit: 'inside' })
-    .normalize()
-    .sharpen()
-    .jpeg({ quality: 90 })
-    .toBuffer()
+  const { buffer: prepared } = await preprocessImageForOcr(buf)
 
   const worker = await getOcrWorker()
   const { data } = await worker.recognize(prepared)

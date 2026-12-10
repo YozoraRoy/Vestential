@@ -647,8 +647,9 @@ export default function PortfolioPage() {
   const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [recognizing, setRecognizing] = useState(false)
   const [recognitionQuota, setRecognitionQuota] = useState<{ used: number; max: number; remaining: number } | null>(null)
-  const [recognized, setRecognized] = useState<Array<RecognizedPosition & { saved?: boolean }>>([])
+  const [recognized, setRecognized] = useState<Array<RecognizedPosition & { saved?: boolean; original?: RecognizedPosition }>>([])
   const [recognitionMethod, setRecognitionMethod] = useState<'vision' | 'ocr' | null>(null)
+  const [recognitionEventId, setRecognitionEventId] = useState<number | null>(null)
   const [enrichState, setEnrichState] = useState<{ names: number; symbols: number; prices: number } | null>(null)
   const [searchFor, setSearchFor] = useState<number | null>(null)
   const [searchResults, setSearchResults] = useState<Array<{ symbol: string; name: string }>>([])
@@ -794,6 +795,7 @@ export default function PortfolioPage() {
     setRecognizing(true)
     setRecognized([])
     setRecognitionMethod(null)
+    setRecognitionEventId(null)
     setEnrichState(null)
     setSearchFor(null)
     setSearchResults([])
@@ -812,17 +814,24 @@ export default function PortfolioPage() {
         setRecognizing(false)
         return
       }
-      const positions = (data.positions ?? []).map((p: RecognizedPosition) => ({
-        market: p.market === 'us' ? 'us' : 'tw',
-        symbol: p.symbol,
-        symbolName: p.symbolName,
-        shares: p.shares,
-        cost: p.cost,
-        currentPrice: p.currentPrice,
-        saved: false,
-      }))
+      const positions = (data.positions ?? []).map((p: RecognizedPosition) => {
+        const snapshot: RecognizedPosition = {
+          market: p.market === 'us' ? 'us' : 'tw',
+          symbol: p.symbol,
+          symbolName: p.symbolName,
+          shares: p.shares,
+          cost: p.cost,
+          currentPrice: p.currentPrice,
+        }
+        return {
+          ...snapshot,
+          original: snapshot,
+          saved: false,
+        }
+      })
       setRecognized(positions)
       setRecognitionMethod(data.method === 'ocr' ? 'ocr' : data.method === 'vision' ? 'vision' : null)
+      setRecognitionEventId(typeof data.eventId === 'number' ? data.eventId : null)
       if (data.enriched) setEnrichState(data.enriched)
       if (data.quota) setRecognitionQuota(data.quota)
       if (positions.length === 0) setError(ui.errRecognizeNone)
@@ -888,7 +897,7 @@ export default function PortfolioPage() {
     }
   }
 
-  const saveRecognizedPosition = async (p: RecognizedPosition & { saved?: boolean }, index: number) => {
+  const saveRecognizedPosition = async (p: RecognizedPosition & { saved?: boolean; original?: RecognizedPosition }, index: number) => {
     // #25 per-row 守衛：同列建立中時重複點擊直接 return false，不產生重複 POST。
     if (savingRowRef.current.has(index)) return false
     savingRowRef.current.add(index)
@@ -905,6 +914,15 @@ export default function PortfolioPage() {
           currentPrice: p.currentPrice,
           symbolName: p.symbolName || undefined,
           strategyId,
+          ...(p.original
+            ? {
+                recognitionAudit: {
+                  eventId: recognitionEventId,
+                  method: recognitionMethod ?? 'unknown',
+                  original: p.original,
+                },
+              }
+            : {}),
         }),
       })
       const data = await parseJsonSafe(res, safeMsg)
@@ -1052,6 +1070,7 @@ export default function PortfolioPage() {
     setImagePreview(null)
     setRecognized([])
     setRecognitionMethod(null)
+    setRecognitionEventId(null)
     setEnrichState(null)
     setSearchFor(null)
     setSearchResults([])

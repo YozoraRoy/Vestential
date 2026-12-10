@@ -8,7 +8,14 @@ const tmpDb = join(tmpdir(), `recognition-events-test-${process.pid}.db`)
 process.env.DATABASE_PATH = tmpDb
 delete process.env.DATABASE_URL
 
-const { migrate, logRecognitionEvent, getRecognitionEventStats, closeDb } = await import('../src/db.js')
+const {
+  migrate,
+  logRecognitionEvent,
+  getRecognitionEventStats,
+  logRecognitionFieldEdit,
+  getRecognitionFieldEditStats,
+  closeDb,
+} = await import('../src/db.js')
 
 after(() => {
   closeDb()
@@ -21,7 +28,7 @@ after(() => {
 test('logRecognitionEvent & getRecognitionEventStats｜Issue #333 成功率與路徑分布聚合', async () => {
   await migrate()
 
-  await logRecognitionEvent({
+  const id1 = await logRecognitionEvent({
     userId: 101,
     method: 'vision',
     usedFallback: false,
@@ -29,6 +36,9 @@ test('logRecognitionEvent & getRecognitionEventStats｜Issue #333 成功率與�
     durationMs: 1200,
     outcome: 'success',
   })
+  assert.equal(typeof id1, 'number')
+  assert.ok((id1 ?? 0) > 0)
+
   await logRecognitionEvent({
     userId: 101,
     method: 'vision',
@@ -37,7 +47,7 @@ test('logRecognitionEvent & getRecognitionEventStats｜Issue #333 成功率與�
     durationMs: 900,
     outcome: 'empty',
   })
-  await logRecognitionEvent({
+  const id3 = await logRecognitionEvent({
     userId: 102,
     method: 'ocr',
     usedFallback: true,
@@ -81,4 +91,71 @@ test('logRecognitionEvent & getRecognitionEventStats｜Issue #333 成功率與�
   assert.equal(ocr.error, 1)
   assert.equal(ocr.successRate, 0.5)
   assert.equal(ocr.shareRate, 0.5)
+
+  // Issue #333 選配項：欄位被改率追蹤
+  await logRecognitionFieldEdit({
+    recognitionEventId: id1,
+    userId: 101,
+    method: 'vision',
+    editedMarket: false,
+    editedSymbol: false,
+    editedSymbolName: false,
+    editedShares: false,
+    editedCost: false,
+    editedCurrentPrice: false,
+    editedAny: false,
+  })
+  await logRecognitionFieldEdit({
+    recognitionEventId: id1,
+    userId: 101,
+    method: 'vision',
+    editedMarket: false,
+    editedSymbol: false,
+    editedSymbolName: false,
+    editedShares: true,
+    editedCost: false,
+    editedCurrentPrice: false,
+    editedAny: true,
+  })
+  await logRecognitionFieldEdit({
+    recognitionEventId: id3,
+    userId: 102,
+    method: 'ocr',
+    editedMarket: false,
+    editedSymbol: true,
+    editedSymbolName: true,
+    editedShares: false,
+    editedCost: true,
+    editedCurrentPrice: false,
+    editedAny: true,
+  })
+  await logRecognitionFieldEdit({
+    recognitionEventId: id3,
+    userId: 102,
+    method: 'ocr',
+    editedMarket: false,
+    editedSymbol: false,
+    editedSymbolName: false,
+    editedShares: false,
+    editedCost: false,
+    editedCurrentPrice: false,
+    editedAny: false,
+  })
+
+  const editStats = await getRecognitionFieldEditStats({ sinceDays: 7 })
+  assert.equal(editStats.total, 4)
+  assert.equal(editStats.anyEdited, 2)
+  assert.equal(editStats.anyEditedRate, 0.5)
+  assert.equal(editStats.fieldRates.symbol, 0.25)
+  assert.equal(editStats.fieldRates.symbolName, 0.25)
+  assert.equal(editStats.fieldRates.shares, 0.25)
+  assert.equal(editStats.fieldRates.cost, 0.25)
+  assert.equal(editStats.fieldRates.market, 0)
+  assert.equal(editStats.fieldRates.currentPrice, 0)
+
+  const editOcr = editStats.byMethod.find((m) => m.method === 'ocr')
+  assert.ok(editOcr)
+  assert.equal(editOcr.total, 2)
+  assert.equal(editOcr.anyEditedRate, 0.5)
+  assert.equal(editOcr.symbolNameRate, 0.5)
 })

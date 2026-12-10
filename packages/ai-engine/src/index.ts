@@ -18,7 +18,7 @@ export type {
   PortfolioAdvice,
   PortfolioAnalysisResult,
 } from './portfolio.js'
-export { recognizePortfolioImage, RecognizeImageError } from './recognize-image.js'
+export { recognizePortfolioImage, RecognizeImageError, preprocessImageForOcr } from './recognize-image.js'
 export type { RecognizedPosition, RecognizePortfolioImageResult } from './recognize-image.js'
 export * from './arena/index.js'
 export { FALLBACK_SAFE_MAX_TOKENS, chunkByOutputBudget, mergeChunkEntries } from './llm/budget.js'

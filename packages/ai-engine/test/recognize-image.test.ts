@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { RecognizeImageError, classifyRecognizeError } from '../src/recognize-image.js'
+import sharp from 'sharp'
+import { RecognizeImageError, classifyRecognizeError, preprocessImageForOcr } from '../src/recognize-image.js'
 
 test('RecognizeImageError｜攜帶失敗路徑與錯誤分類 metadata', () => {
   const err = new RecognizeImageError('欄位不完整', {
@@ -20,4 +21,21 @@ test('classifyRecognizeError｜正確區分 TPM / OCR 空結果 / JSON 格式 / 
   assert.equal(classifyRecognizeError(new Error('AI 辨識結果欄位不完整')), 'zod_or_json_invalid')
   assert.equal(classifyRecognizeError(new Error('Request timed out after 30s')), 'timeout')
   assert.equal(classifyRecognizeError(new Error('upstream 502 bad gateway')), 'llm_error')
+})
+
+test('preprocessImageForOcr｜深色背景自動反相、淺色背景維持正向且輸出 PNG', async () => {
+  const darkPng = await sharp({
+    create: { width: 120, height: 60, channels: 3, background: { r: 18, g: 22, b: 31 } },
+  }).png().toBuffer()
+  const lightPng = await sharp({
+    create: { width: 120, height: 60, channels: 3, background: { r: 245, g: 247, b: 250 } },
+  }).png().toBuffer()
+
+  const darkRes = await preprocessImageForOcr(darkPng)
+  assert.equal(darkRes.inverted, true)
+  assert.equal((await sharp(darkRes.buffer).metadata()).format, 'png')
+
+  const lightRes = await preprocessImageForOcr(lightPng)
+  assert.equal(lightRes.inverted, false)
+  assert.equal((await sharp(lightRes.buffer).metadata()).format, 'png')
 })

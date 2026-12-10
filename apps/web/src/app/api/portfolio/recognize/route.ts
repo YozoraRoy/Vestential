@@ -104,7 +104,7 @@ async function handlePost(req: Request) {
       await refundRecognitionQuota(user.id, getTaiwanDateStr())
     }
 
-    await logRecognitionEvent({
+    const eventId = await logRecognitionEvent({
       userId: user.id,
       method: result.method,
       usedFallback: result.usedFallback,
@@ -129,6 +129,7 @@ async function handlePost(req: Request) {
     return NextResponse.json({
       success: true,
       ...result,
+      ...(eventId != null ? { eventId } : {}),
       positions,
       enriched,
       quota: {
