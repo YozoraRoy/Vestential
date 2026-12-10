@@ -74,10 +74,10 @@ const RecognizedPositionSchema = z.object({
 const IMAGE_MAX_W = Number(process.env.RECOGNIZE_IMAGE_MAX_W) || 1280
 const IMAGE_MAX_H = Number(process.env.RECOGNIZE_IMAGE_MAX_H) || 1600
 const IMAGE_JPEG_QUALITY = Number(process.env.RECOGNIZE_IMAGE_QUALITY) || 82
-// OCR 前置處理：把輸入圖放大到長邊約 2400px 再做 OCR，小螢幕截圖的字才讀得清。
-// 實測灰階 + 放大 2x + normalize + sharpen + PSM6 對券商 App 庫存表效果最佳。
-const OCR_PREPROCESS_MAX_W = Number(process.env.RECOGNIZE_OCR_MAX_W) || 2400
-const OCR_PREPROCESS_MAX_H = Number(process.env.RECOGNIZE_OCR_MAX_H) || 3000
+// OCR 前置處理：縮放至 1800×2250 內（兼顧小字解析度與低核環境耗時），
+// 搭配灰階 + 深色自動反相 + normalize + 無損 PNG + PSM6。
+const OCR_PREPROCESS_MAX_W = Number(process.env.RECOGNIZE_OCR_MAX_W) || 1800
+const OCR_PREPROCESS_MAX_H = Number(process.env.RECOGNIZE_OCR_MAX_H) || 2250
 const OCR_PSM = process.env.RECOGNIZE_OCR_PSM || '6'
 const OCR_LANG = process.env.RECOGNIZE_OCR_LANG || 'eng+chi_tra'
 // OCR 文字送給 LLM 的上限（字元數）。Groq 等 fallback 的 TPM 上限極低（如 8000/min），
