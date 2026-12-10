@@ -22,6 +22,8 @@ Always use CSS variables for colours, and **never hard-code colour codes**:
 | `--accent-green` | `#34d399` | Positive/success/odd-lot/profit |
 | `--accent-red` | `#f87171` | Risk, errors, destructive actions, disclaimer warnings |
 | `--accent-violet` | `#a78bfa` | Violet emphasis: the AI Agent Arena / flagship feature card |
+| `--accent-amber` | `#fbbf24` | Warning/caution: amber emphasis, in-progress or watch states |
+| `--accent-cyan` | `#22d3ee` | Cyan emphasis: cool/secondary positive level on categorical scales |
 
 Typography scale (`@theme`, using `text-xs/sm/base/lg/xl/2xl/3xl` directly):
 

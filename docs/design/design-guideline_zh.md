@@ -22,6 +22,8 @@
 | `--accent-green` | `#34d399` | 正向／成功／零股／獲利 |
 | `--accent-red` | `#f87171` | 風險、錯誤、破壞性操作、免責警示 |
 | `--accent-violet` | `#a78bfa` | 紫色強調：AI 投資競技場／旗艦功能卡 |
+| `--accent-amber` | `#fbbf24` | 警示／提醒：琥珀色強調、進行中或觀察狀態 |
+| `--accent-cyan` | `#22d3ee` | 青色強調：分類量表上的冷色／次要正向等級 |
 
 字級 scale（`@theme`，直接 `text-xs/sm/base/lg/xl/2xl/3xl`）：
 
