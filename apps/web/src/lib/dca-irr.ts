@@ -240,7 +240,14 @@ export function buildDcaCheckResult(input: DcaCheckInput): DcaCheckResult {
       if (endDate && d > endDate) return false
       return Number.isFinite(Number(b?.close)) && Number(b.close) > 0
     })
-    .map((b) => ({ date: b.date.slice(0, 10), close: Number(b.close) }))
+    .map((b) => ({
+      date: b.date.slice(0, 10),
+      close: Number(b.close),
+      // #352：保留 rawClose，供領現模式以未還原價計價（缺省退回 close）。
+      ...(Number.isFinite(Number(b?.rawClose)) && Number(b.rawClose) > 0
+        ? { rawClose: Number(b.rawClose) }
+        : {}),
+    }))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
 
   const filteredDividends = (input.dividends ?? [])
@@ -286,9 +293,14 @@ export function buildDcaCheckResult(input: DcaCheckInput): DcaCheckResult {
   }
 
   // 期末估值採「篩選區間最後交易日」之收盤（確保即使只有單月投入也能跨期計算 XIRR）。
+  // #352：領現模式以未還原價計期末市值（與 simulateDca 領現口徑一致，否則單筆
+  // 對照組會在 adjclose 市值上再加現金股利、重複計息）；再投入模式仍用 adjclose。
   const lastBar = filteredBars[filteredBars.length - 1]
   const evalDate = lastBar?.date ?? sim.endDate
-  const evalPrice = lastBar?.close ?? sim.endPrice
+  const evalPrice =
+    dividendMode === 'cash' && Number.isFinite(lastBar?.rawClose) && (lastBar?.rawClose as number) > 0
+      ? (lastBar.rawClose as number)
+      : (lastBar?.close ?? sim.endPrice)
   const ratio = sim.endPrice > 0 && evalPrice > 0 ? evalPrice / sim.endPrice : 1
 
   const grossMarketValue = sim.marketValue * ratio

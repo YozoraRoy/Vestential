@@ -237,7 +237,9 @@ export function buildDividendProfile(
       const v = byYearMonth.get(`${y}-${monthKey}`)
       if (v != null) yearlySums.push(v)
     }
-    const avg = yearlySums.length > 0 ? yearlySums.reduce((a, b) => a + b, 0) / yearlySums.length : 0
+    // #352：分母為總年數（years.size），而非「該月有配息的年數」。除息跨月或改頻
+    // （如 0056 季配改月配）時，舊寫法把同一期配息灌水至多個月份（0056 高估 28.3%）。
+    const avg = years.size > 0 ? yearlySums.reduce((a, b) => a + b, 0) / years.size : 0
     annualAvg += avg
     months.push({ month: m, avgCashPerShare: Math.round(avg * 10000) / 10000, years: yearlySums.length })
   }
@@ -306,7 +308,9 @@ export function buildCashflow(
     totalDividends += dividend
     if (dividend <= 0) {
       noDividendMonths += 1
-      if (outOfPocket > worstNoDividend) worstNoDividend = outOfPocket
+      // #352：提前結清期的一次清償本金不計入「無配息月份單月自付額」，否則摘要卡
+      // 會把整筆本金（如 10 萬元）當成單月自付額。
+      if (!row.settled && outOfPocket > worstNoDividend) worstNoDividend = outOfPocket
     }
   }
 
@@ -394,7 +398,7 @@ function addYears(dateStr: string, years: number): string {
 }
 
 export function computeHoldingBacktest(bars: { date: string; close: number }[]): HoldingBacktest {
-  const sorted = (bars ?? [])
+  let sorted = (bars ?? [])
     .filter((b) => /^\d{4}-\d{2}-\d{2}$/.test((b?.date ?? '').slice(0, 10)) && Number.isFinite(Number(b?.close)) && Number(b.close) > 0)
     .map((b) => ({ date: (b.date as string).slice(0, 10), close: Number(b.close) }))
     .sort((a, b) => (a.date < b.date ? -1 : 1))
@@ -409,6 +413,9 @@ export function computeHoldingBacktest(bars: { date: string; close: number }[]):
   }
   if (sorted.length < 2) return empty
   const endDate = sorted[sorted.length - 1]!.date
+  // #352：口徑為「過去 5 年內」最差 3 年滾動區間——輸入先裁切至以最新一筆為準的
+  // 5 年窗口，避免呼叫端傳入 6 年日線時 worstWindow 起點超出 5 年。
+  sorted = sorted.filter((b) => b.date >= addYears(endDate, -5))
   const startDate = sorted[0]!.date
   const threeYearAgo = addYears(endDate, -3)
 

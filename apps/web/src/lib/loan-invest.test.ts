@@ -135,6 +135,26 @@ describe('buildDividendProfile：實際配息月份入帳', () => {
     expect(p.annualAvgPerShare).toBeCloseTo(1.32, 4)
   })
 
+  it('改頻（0056 型：1 月僅 3 年有配息）按總年數平均，不灌水（#352 Bug 6）', () => {
+    // 5 年事件：1 月僅 2022–2024 有配息（季配改月配前 1 月無事件），7 月 5 年皆有
+    const events = [
+      { exDate: '2022-01-15', cashDividend: 0.9 },
+      { exDate: '2023-01-15', cashDividend: 0.9 },
+      { exDate: '2024-01-15', cashDividend: 0.9 },
+      { exDate: '2020-07-15', cashDividend: 1.0 },
+      { exDate: '2021-07-15', cashDividend: 1.0 },
+      { exDate: '2022-07-15', cashDividend: 1.0 },
+      { exDate: '2023-07-15', cashDividend: 1.0 },
+      { exDate: '2024-07-15', cashDividend: 1.0 },
+    ]
+    const p = buildDividendProfile(events)
+    // 舊寫法分母為「該月有配息的年數」：1 月平均 0.9、年均 1.9，高估 23%
+    expect(p.months[0]!.avgCashPerShare).toBeCloseTo(0.54, 4)
+    expect(p.months[6]!.avgCashPerShare).toBeCloseTo(1.0, 4)
+    expect(p.annualAvgPerShare).toBeCloseTo(1.54, 4)
+    expect(p.yearsCovered).toBe(5)
+  })
+
   it('不配息（009816 型：無事件）全月為 0', () => {
     const p = buildDividendProfile([])
     expect(p.months.every((m) => m.avgCashPerShare === 0)).toBe(true)
@@ -194,6 +214,22 @@ describe('buildCashflow：月付 − 當月預期配息', () => {
     expect(cf.totalDividends).toBe(0)
     expect(cf.noDividendMonths).toBe(36)
     expect(cf.totalOutOfPocket).toBe(cf.totalPayments)
+    expect(cf.worstNoDividendMonthOutOfPocket).toBe(3435)
+  })
+
+  it('提前結清月不污染無配息月份自付額（#352 Bug 5）', () => {
+    const schedule = buildAmortizationSchedule({ ...LABOR_INPUT, settleAtPeriod: 12 })
+    const profile = buildDividendProfile([
+      { exDate: '2023-01-17', cashDividend: 0.3 },
+      { exDate: '2023-07-18', cashDividend: 1.9 },
+      { exDate: '2024-01-16', cashDividend: 0.3 },
+      { exDate: '2024-07-16', cashDividend: 2.0 },
+    ])
+    // 自 2026-12 起算 12 期：第 12 期為 2027-11（無配息月）且一次清償剩餘本金；
+    // 舊寫法會把約 8.4 萬元本金當成單月自付額
+    const cf = buildCashflow(schedule, profile, 2000, '2026-12')
+    expect(cf.rows).toHaveLength(12)
+    expect(cf.rows[11]!.payment).toBeGreaterThan(80000)
     expect(cf.worstNoDividendMonthOutOfPocket).toBe(3435)
   })
 })
@@ -289,6 +325,22 @@ describe('computeHoldingBacktest：3 年含息報酬與最差滾動區間', () =
     expect(r.threeYearReturnPct).toBeNull()
     expect(r.worstWindow).toBeNull()
     expect(r.maxDrawdownPct).toBeNull()
+  })
+
+  it('6 年日線：最差 3 年窗口起點不早於 5 年前（#352 Bug 4）', () => {
+    // 前 2 年跌至 50，後 4 年漲回 100：未裁切時最差窗口起於 2020-01（-37.5%）
+    const bars: { date: string; close: number }[] = []
+    for (let i = 0; i <= 72; i++) {
+      const y = 2020 + Math.floor(i / 12)
+      const m = (i % 12) + 1
+      const price = i <= 24 ? 100 - (50 * i) / 24 : 50 + (50 * (i - 24)) / 48
+      bars.push({ date: `${y}-${String(m).padStart(2, '0')}-15`, close: price })
+    }
+    const r = computeHoldingBacktest(bars)
+    expect(r.endDate).toBe('2026-01-15')
+    expect(r.barsUsed).toBeLessThanOrEqual(61)
+    expect(r.worstWindow).not.toBeNull()
+    expect(r.worstWindow!.start >= '2021-01-15').toBe(true)
   })
 })
 

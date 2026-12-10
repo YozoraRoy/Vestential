@@ -33,6 +33,14 @@ export interface DcaPriceBar {
   date: string
   /** 還原收盤（adjclose；引擎只吃全還原數據，沿 yahoo-finance.ts:166 全域等比還原）。 */
   close: number
+  /**
+   * 未還原收盤（#352 領現模式用）。
+   * adjclose 已內含未來配息價值：領現模式若以 adjclose 買入計價、期末再加現金
+   * 股利，配息會被重複計算一次。領現模式須以 rawClose 計價（買入價、期末價、
+   * 權益曲線）；缺省時退回 close（舊呼叫端／單測 fixture 行為不變）。
+   * 再投入（reinvest）模式仍用 adjclose（還原價再投入即為含息總報酬，正確）。
+   */
+  rawClose?: number
 }
 
 export interface DcaDividend {
@@ -156,7 +164,15 @@ export function pickMonthlyFirstBars(bars: DcaPriceBar[]): DcaPriceBar[] {
     if (!Number.isFinite(close) || close <= 0) continue
     const key = date.slice(0, 7)
     const prev = byMonth.get(key)
-    if (!prev || date < prev.date) byMonth.set(key, { date, close })
+    if (!prev || date < prev.date) {
+      byMonth.set(key, {
+        date,
+        close,
+        ...(Number.isFinite(Number(b?.rawClose)) && Number(b.rawClose) > 0
+          ? { rawClose: Number(b.rawClose) }
+          : {}),
+      })
+    }
   }
   return [...byMonth.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([, v]) => v)
 }
@@ -188,7 +204,12 @@ export function simulateDca(input: DcaSimulateInput): DcaSimulateResult {
   // 取最近 nMonths 個月（期間回溯口徑；不足時有多少算多少，n 以實際買入月為準）。
   const windowBars = monthlyBars.slice(-nMonths)
   const endBar = windowBars[windowBars.length - 1]
-  const endPrice = endBar.close
+  // #352：領現模式以未還原價計價（有 rawClose 時；缺省退回 close）。
+  const effPrice = (bar: DcaPriceBar): number =>
+    dividendMode === 'cash' && Number.isFinite(bar.rawClose) && (bar.rawClose as number) > 0
+      ? (bar.rawClose as number)
+      : bar.close
+  const endPrice = effPrice(endBar)
   const endDate = endBar.date
 
   const divs = (input.dividends ?? [])
@@ -217,7 +238,7 @@ export function simulateDca(input: DcaSimulateInput): DcaSimulateResult {
     const amount = Number.isFinite(amountsForMonths[bi]) && (amountsForMonths[bi] as number) > 0
       ? (amountsForMonths[bi] as number)
       : monthlyAmount
-    const price = bar.close
+    const price = effPrice(bar)
     const shares = amount / price
     const fee = includeFees ? Math.max(Math.round(amount * FEE_RATE * feeDiscount), MIN_FEE) : 0
     buys.push({ date: bar.date, price, shares, fee })
