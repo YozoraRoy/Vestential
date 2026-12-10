@@ -29,7 +29,7 @@ vi.mock('@/lib/stock-names-server', () => ({
 }))
 
 import { resetEtfRebalanceCacheForTests } from '@/lib/etf-rebalance-data'
-import { GET } from './route'
+import { GET, resetMigrateOnceForTests } from './route'
 
 const STATS = {
   add: {
@@ -63,6 +63,7 @@ describe('Issue #342 /api/etf-rebalance DB 快照讀取', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     resetEtfRebalanceCacheForTests()
+    resetMigrateOnceForTests()
     mocks.getEtfRebalanceEvents.mockResolvedValue([
       {
         id: 1,

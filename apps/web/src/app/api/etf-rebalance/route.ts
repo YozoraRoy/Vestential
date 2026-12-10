@@ -7,6 +7,11 @@ export const dynamic = 'force-dynamic'
 
 let migrateOncePromise: Promise<void> | null = null
 
+/** 僅供測試：重置 process 層級 migrate 單例。測試檔的 beforeEach 會 clearAllMocks（清計數、不重置此單例），若不重置，檔案內先跑的測試已觸發過 migrate，後面的測試永遠量不到「僅執行一次」（#350）。 */
+export function resetMigrateOnceForTests(): void {
+  migrateOncePromise = null
+}
+
 /** Process 層級單例 migrate()，避免每次請求都對 Azure SQL Basic 執行 schema 檢查；失敗時重置允許重試。 */
 function ensureMigratedOnce(): Promise<void> {
   if (!migrateOncePromise) {
