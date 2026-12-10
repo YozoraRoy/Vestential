@@ -8,6 +8,12 @@ describe('isTaiwanSymbol', () => {
     expect(isTaiwanSymbol('009816')).toBe(true)
   })
 
+  it('接受借貸試算預設五檔（#352 Bug 5：前台曾以 /^[0-9]{4}[A-Z]?$/ 誤擋 5 碼）', () => {
+    for (const sym of ['0050', '00878', '00919', '0056', '00929', '009816']) {
+      expect(isTaiwanSymbol(sym)).toBe(true)
+    }
+  })
+
   it('接受英文字尾 ETF 代號（L／R／A／B／U）', () => {
     expect(isTaiwanSymbol('00631L')).toBe(true)
     expect(isTaiwanSymbol('00632R')).toBe(true)

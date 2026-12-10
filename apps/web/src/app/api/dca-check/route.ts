@@ -83,6 +83,8 @@ async function handleGet(req: Request) {
     const bars = history.map((h) => ({
       date: new Date(h.timestamp).toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }),
       close: h.close,
+      // #352：保留未還原價，供領現模式以未還原價計市值（缺省時引擎退回 close）。
+      ...(typeof h.rawClose === 'number' ? { rawClose: h.rawClose } : {}),
     }))
 
     const plain = normalizeArenaDividendSymbol(rawSymbol)

@@ -131,6 +131,51 @@ describe('AC3：股利再投入 vs 領現', () => {
   })
 })
 
+describe('AC6：領現模式須以未還原價計價（#352 Bug 7a）', () => {
+  // 未還原價恆為 100；2021-06-10 除息每股 5 元；除息前 adjclose 95、除息後 100。
+  // adjclose 已內含配息價值：領現模式若以 adjclose 買入計價、期末再加現金股利，
+  // 配息會被重複計算一次（舊行為總值約 12632，高估約 2.7%）。
+  const bars: DcaPriceBar[] = Array.from({ length: 12 }, (_, i) => ({
+    date: `2021-${String(i + 1).padStart(2, '0')}-03`,
+    close: i < 6 ? 95 : 100,
+    rawClose: 100,
+  }))
+  const dividends = [{ exDate: '2021-06-10', cashPerShare: 5 }]
+  const base = { symbol: '0050', monthlyAmount: 1000, nMonths: 12, bars, dividends, includeFees: false }
+
+  it('領現模式：股數／市值以未還原價計，配息只計一次', () => {
+    const r = simulateDca({ ...base, dividendMode: 'cash' })
+    expect(r.shares).toBeCloseTo(120, 10)
+    expect(r.marketValue).toBeCloseTo(12000, 6)
+    expect(r.cashDividends).toBeCloseTo(300, 10)
+    expect(r.totalValue).toBeCloseTo(12300, 6)
+    expect(r.totalReturnPct).toBeCloseTo(2.5, 6)
+    expect(r.grossReturnPct).toBeCloseTo(0, 6)
+    expect(r.endPrice).toBe(100)
+  })
+
+  it('再投入模式：仍用 adjclose，行為不變（還原價再投入即為含息總報酬）', () => {
+    const r = simulateDca({ ...base, dividendMode: 'reinvest' })
+    // 基準股數 6×(1000/95)＋6×10＝123.16；除息時持有 63.16 股得 315.79，
+    // 以除息後首筆 adjclose 100 再投入＋3.16 股 → 126.32 股 ×100
+    expect(r.shares).toBeCloseTo(126.32, 2)
+    expect(r.totalValue).toBeCloseTo(12631.58, 2)
+  })
+
+  it('未提供 rawClose 時領現模式退回 close（舊呼叫端行為不變）', () => {
+    const noRaw = bars.map(({ date, close }) => ({ date, close }))
+    const r = simulateDca({ ...base, bars: noRaw, dividendMode: 'cash' })
+    // 無未還原價可供修正時，維持舊口徑（此 fixture 下總值約 12632，含重複計息）
+    expect(r.totalValue).toBeCloseTo(12631.58, 2)
+  })
+
+  it('pickMonthlyFirstBars 保留 rawClose', () => {
+    const picks = pickMonthlyFirstBars(bars)
+    expect(picks).toHaveLength(12)
+    expect(picks.every((p) => p.rawClose === 100)).toBe(true)
+  })
+})
+
 describe('AC4：定存對照利率為常數（預設 1.5%）', () => {
   it('預設常數 0.015；改值後曲線隨之變化；零利率＝本金', () => {
     expect(DCA_SAVINGS_RATE_DEFAULT).toBe(0.015)

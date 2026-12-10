@@ -15,6 +15,8 @@ export const OHLCVSchema = z.object({
   low: z.number(),
   close: z.number(),
   volume: z.number(),
+  /** 未還原收盤（領現模式用；缺省時呼叫端以 close 為準）。#352：close 為全還原 adjclose，領現試算需未還原價。 */
+  rawClose: z.number().optional(),
 })
 
 export const QuoteSchema = z.object({

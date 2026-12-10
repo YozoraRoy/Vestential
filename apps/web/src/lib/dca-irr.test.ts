@@ -115,4 +115,28 @@ describe('buildDcaCheckResult（#216 定期定額 vs 單筆 vs 費用口徑）',
     expect(res.xirr).toBeNull()
     expect(res.warnings).toContain('無法求解（現金流方向異常）')
   })
+
+  it('領現模式以未還原價計價（#352 Bug 7a：單筆對照組亦不得重複計息）', () => {
+    // 未還原價恆 100；2025-02-15 除息每股 1 元；除息前 adjclose 95、除息後 100。
+    // 領現：每月 10000 買 100 股 ×4＝400 股；期末市值 40000；現金股利 200 股 ×1＝200。
+    const bars = [
+      { date: '2025-01-02', close: 95, rawClose: 100 },
+      { date: '2025-02-03', close: 95, rawClose: 100 },
+      { date: '2025-03-03', close: 100, rawClose: 100 },
+      { date: '2025-04-01', close: 100, rawClose: 100 },
+    ]
+    const res = buildDcaCheckResult({
+      symbol: '0050',
+      monthlyAmount: 10000,
+      bars,
+      dividends: [{ exDate: '2025-02-15', cashPerShare: 1 }],
+      feeDiscount: 0.6,
+      reinvestDividends: false,
+    })
+    expect(res.totalInvested).toBe(40000)
+    expect(res.grossFinalValue).toBeCloseTo(40200, 6)
+    expect(res.finalValue).toBeCloseTo(40126, 6)
+    // 單筆：400 股 ×100＝40000＋現金股利 400－賣出手續費 34－證交稅 40
+    expect(res.lumpSumFinalValue).toBeCloseTo(40326, 6)
+  })
 })

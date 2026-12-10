@@ -26,7 +26,9 @@ export async function GET(req: Request) {
 
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' })
   const year = Number(today.slice(0, 4))
-  const barStart = `${year - 6}-${today.slice(5)}`
+  // #352：回測口徑為「過去 5 年內」最差 3 年滾動區間，僅抓 5 年日線（舊寫法抓 6 年，
+  // worstWindow 起點會超出 5 年窗口）；computeHoldingBacktest 內亦裁切，雙重保障。
+  const barStart = `${year - 5}-${today.slice(5)}`
 
   try {
     const [recovery, bars] = await Promise.all([
@@ -64,6 +66,8 @@ export async function GET(req: Request) {
       .map((b) => ({
         date: new Date(b.timestamp).toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }),
         close: b.close,
+        // #352：保留未還原價，供領現對照組以未還原價計市值（缺省時引擎退回 close）。
+        ...(typeof b.rawClose === 'number' ? { rawClose: b.rawClose } : {}),
       }))
       .sort((a, b) => (a.date < b.date ? -1 : 1))
     const monthlyBars = pickMonthlyFirstBars(dailyBars).slice(-60)
@@ -79,7 +83,11 @@ export async function GET(req: Request) {
         dataAsOf: lastBar.date,
         stale: recovery.stale ?? false,
         dividends: events,
-        dividendProfile: buildDividendProfile(summary.events),
+        // #352：不配息標的強制歸零配息剖面（不被動依賴 events 為空，避免上游
+        // 資料異常時誤算配息；009816 驗證剖面全 0）。
+        dividendProfile: buildDividendProfile(
+          summary.grade === 'non_distributing' ? [] : summary.events,
+        ),
         monthlyBars,
         backtest: computeHoldingBacktest(dailyBars),
         fill: {

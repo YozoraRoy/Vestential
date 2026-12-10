@@ -349,6 +349,8 @@ export const yahooFinanceProvider: MarketDataProvider = {
 
     // 全域等比例還原：Ratio = AdjClose / Close，將 Open/High/Low 全乘上 Ratio，
     // 確保回傳序列是完全還原價格（引擎只吃全還原數據）。
+    // #352：同時保留未還原收盤 rawClose——領現（cash）模式須以未還原價計市值，
+    // 否則還原價已內含配息價值、再加現金股利即重複計息。
     const rows: OHLCV[] = result.timestamp
       .map((ts, i) => {
         const rawClose = quote.close?.[i] ?? 0
@@ -360,6 +362,7 @@ export const yahooFinanceProvider: MarketDataProvider = {
           high: (quote.high?.[i] ?? 0) * ratio,
           low: (quote.low?.[i] ?? 0) * ratio,
           close: adj,
+          rawClose,
           volume: quote.volume?.[i] ?? 0,
         }
       })

@@ -3,6 +3,10 @@
 import { useEffect, useState } from 'react'
 import { Search, Calculator, AlertTriangle, ShieldCheck, Info, Landmark } from 'lucide-react'
 import { WorkspaceBackLink } from '@/components/workspace-back-link'
+import { TableSkeleton } from '@/components/table-skeleton'
+import { useTableTypography } from '@/lib/use-table-typography'
+import { tableClass, headTrClass } from '@/lib/table-typography'
+import { isTaiwanSymbol } from '@/lib/taiwan-symbol'
 import { useI18n } from '@/i18n/LanguageProvider'
 import type { Locale } from '@/i18n/config'
 import { searchStocks, StockCandidateList, type StockCandidate } from '@/components/stock-search'
@@ -53,6 +57,12 @@ const LOAN_COPY = {
     calculating: '試算中…',
     loadFail: '無法取得市場資料，請稍後再試。',
     invalidSymbol: '請輸入有效的台股代號。',
+    invalidLoan: '貸款條件有誤，請檢查金額、期數與寬限期。',
+    dcaUnavailable: '對照組回測資料不足，暫不顯示對照組。',
+    dcaTruncated: '對照組僅取最近 36 期：貸款期數超過 36 期時，超出部分不納入對照。',
+    settleFreeNote: '勞保紓困貸款無綁約，可隨時提前還款免違約金。',
+    sourceMarket: '股價與填息：Yahoo Finance 還原收盤價；除息事件：證交所公開資訊（站內除息資料庫）；配息估算：近 5 年除息事件按實際配息月份跨年度平均，歷史不代表未來。',
+    termsLink: '服務條款',
     resultTitle: '試算結果',
     dataAsOf: '股價基準日',
     currentPrice: '目前股價（還原價）',
@@ -60,7 +70,7 @@ const LOAN_COPY = {
     monthlyPayment: '寬限期後月付',
     gracePayment: '寬限期月付息',
     worstNoDividend: '無配息月份單月自付額',
-    totalOutOfPocket: '36 個月累計淨自掏腰包',
+    totalOutOfPocket: '{n} 個月累計淨自掏腰包',
     totalInterest: '總利息',
     totalPaid: '總還款金額',
     cashflowTitle: '每月現金流（月付 − 當月預期配息）',
@@ -81,7 +91,9 @@ const LOAN_COPY = {
     colTradingCost: '交易成本',
     colNetPnl: '期末淨損益',
     dcaTitle: '對照組：不借錢、每月定期定額同額',
-    dcaNote: '過去 3 年回測：每月投入＝該期月付金（第 1～6 期投月息額、第 7 期起投本息額），配息皆領現、手續費計入。注意：這是過去 3 年的回測，不是未來預測。',
+    dcaNote: '過去 {m} 個月回測：每月投入＝該期月付金{detail}，配息皆領現、手續費計入。注意：這是過去的回測，不是未來預測。',
+    dcaGraceDetail: '（第 1～{g} 期投月息額、第 {g1} 期起投本息額）',
+    dcaNoGraceDetail: '（無寬限期，全期投本息額）',
     dcaInvested: '累計投入',
     dcaTotal: '期末總值（含領現配息）',
     dcaNet: '扣費後淨值',
@@ -117,7 +129,7 @@ const LOAN_COPY = {
     applyLink: '勞保紓困貸款申請資訊（勞保局）',
     nonDistTitle: '此標的不配息',
     nonDistBody:
-      '本標的為不配息累積型 ETF，無配息可抵扣月付，36 個月月付須全額自付；上方現金流與情境的配息皆以 0 計。',
+      '本標的為不配息累積型 ETF，無配息可抵扣月付，{n} 個月月付須全額自付；上方現金流與情境的配息皆以 0 計。',
     noResult: '請先設定條件並開始試算。',
     daysUnit: '天',
     eventsUnit: '次',
@@ -149,6 +161,12 @@ const LOAN_COPY = {
     calculating: 'Calculating…',
     loadFail: 'Market data unavailable. Please try again later.',
     invalidSymbol: 'Please enter a valid Taiwan stock code.',
+    invalidLoan: 'Invalid loan terms. Please check the amount, term and grace period.',
+    dcaUnavailable: 'Control-group backtest data is insufficient, so the control group is hidden.',
+    dcaTruncated: 'The control group uses only the latest 36 periods; payments beyond 36 periods are excluded from the comparison.',
+    settleFreeNote: 'The Labor Insurance Relief Loan has no lock-in period; early repayment is free of penalties.',
+    sourceMarket: 'Prices and fill data: Yahoo Finance adjusted closes; dividend events: TWSE public disclosures (on-site dividend database). Dividend estimates average the last 5 years of ex-dividend events by actual payout month; past payouts do not predict future ones.',
+    termsLink: 'Terms of Service',
     resultTitle: 'Result',
     dataAsOf: 'Price as of',
     currentPrice: 'Current price (adjusted)',
@@ -156,7 +174,7 @@ const LOAN_COPY = {
     monthlyPayment: 'Monthly payment after grace',
     gracePayment: 'Monthly interest during grace',
     worstNoDividend: 'Out-of-pocket in a no-dividend month',
-    totalOutOfPocket: 'Net out-of-pocket over 36 months',
+    totalOutOfPocket: 'Net out-of-pocket over {n} months',
     totalInterest: 'Total interest',
     totalPaid: 'Total repayment',
     cashflowTitle: 'Monthly cash flow (payment − expected dividend)',
@@ -177,7 +195,9 @@ const LOAN_COPY = {
     colTradingCost: 'Trading cost',
     colNetPnl: 'Net P&L',
     dcaTitle: 'Control: same cash flow as monthly DCA, no borrowing',
-    dcaNote: 'Backtest over the past 3 years: monthly investment equals that period’s loan payment, dividends taken as cash, fees included. This is a historical backtest, not a forecast.',
+    dcaNote: 'Backtest over the past {m} months: monthly investment equals that period’s loan payment{detail}, dividends taken as cash, fees included. This is a historical backtest, not a forecast.',
+    dcaGraceDetail: ' (periods 1–{g} invest the interest-only amount; from period {g1} invest the full payment)',
+    dcaNoGraceDetail: ' (no grace period; every period invests the full payment)',
     dcaInvested: 'Total invested',
     dcaTotal: 'Ending value (incl. cash dividends)',
     dcaNet: 'Net value after fees',
@@ -213,7 +233,7 @@ const LOAN_COPY = {
     applyLink: 'Labor Insurance Relief Loan application info (Bureau of Labor Insurance)',
     nonDistTitle: 'This product pays no dividends',
     nonDistBody:
-      'This is a non-distributing accumulating ETF. No dividends offset the monthly payments, so all 36 payments are fully out-of-pocket; dividends in the cash flow and scenarios are zero.',
+      'This is a non-distributing accumulating ETF. No dividends offset the monthly payments, so all {n} payments are fully out-of-pocket; dividends in the cash flow and scenarios are zero.',
     noResult: 'Set the terms and run the calculation first.',
     daysUnit: 'days',
     eventsUnit: 'events',
@@ -245,6 +265,12 @@ const LOAN_COPY = {
     calculating: '試算中…',
     loadFail: '市場データを取得できない。しばらくしてから再度試す。',
     invalidSymbol: '有効な台湾株コードを入力する。',
+    invalidLoan: 'ローン条件に誤りがある。金額・期間・据置期間を確認する。',
+    dcaUnavailable: '対照群のバックテストデータが不足しているため、対照群を表示できない。',
+    dcaTruncated: '対照群は直近36回分のみを使用する。ローン期間が36回を超える場合、超過分は対照に含まれない。',
+    settleFreeNote: '労工保険紓困貸款は拘束期間がなく、早期返済は違約金なし。',
+    sourceMarket: '株価と埋め：Yahoo Finance 調整後終値、除息イベント：台湾証券交易所の公開情報（站内除息データベース）。配当推計：過去5年の除息イベントを実際の配当月で年平均し、将来を保証しない。',
+    termsLink: '利用規約',
     resultTitle: '試算結果',
     dataAsOf: '株価基準日',
     currentPrice: '現在株価（調整後）',
@@ -252,7 +278,7 @@ const LOAN_COPY = {
     monthlyPayment: '据置後の月々返済額',
     gracePayment: '据置期間の月々利息',
     worstNoDividend: '配当なし月の自己負担額',
-    totalOutOfPocket: '36か月累計の自己負担額',
+    totalOutOfPocket: '{n}か月累計の自己負担額',
     totalInterest: '利息総額',
     totalPaid: '返済総額',
     cashflowTitle: '月次キャッシュフロー（返済額 − 当月予想配当）',
@@ -273,7 +299,9 @@ const LOAN_COPY = {
     colTradingCost: '取引コスト',
     colNetPnl: '期末損益',
     dcaTitle: '対照：借りずに同額を毎月積立',
-    dcaNote: '過去3年のバックテスト。毎月の積立額＝その回の返済額とし、配当は現金受取、手数料込み。過去のバックテストであり、将来の予測ではない。',
+    dcaNote: '過去{m}か月のバックテスト。毎月の積立額＝その回の返済額{detail}とし、配当は現金受取、手数料込み。過去のバックテストであり、将来の予測ではない。',
+    dcaGraceDetail: '（第1～{g}回は利息分、第{g1}回以降は元利分）',
+    dcaNoGraceDetail: '（据置期間なし、全回元利分）',
     dcaInvested: '累計投資額',
     dcaTotal: '期末総額（現金配当含む）',
     dcaNet: '手数料控除後の純額',
@@ -309,7 +337,7 @@ const LOAN_COPY = {
     applyLink: '労工保険紓困貸款の申請情報（労工保険局）',
     nonDistTitle: 'この銘柄は無配当',
     nonDistBody:
-      '無配当の累積型ETFのため、配当で返済を補うことはできず、36回分の返済は全額自己負担となる。キャッシュフローとシナリオの配当は0として計算している。',
+      '無配当の累積型ETFのため、配当で返済を補うことはできず、{n}回分の返済は全額自己負担となる。キャッシュフローとシナリオの配当は0として計算している。',
     noResult: '条件を設定して試算を実行する。',
     daysUnit: '日',
     eventsUnit: '件',
@@ -379,15 +407,31 @@ interface LoanResult {
   dcaError: string | null
   nhiHit: boolean
   maxSingleDividend: number
+  /** 實際貸款月數（攤還表列數；提前結清時小於期數）——動態文案用。 */
+  loanMonths: number
+  /** 試算當時的寬限期（月）——對照組文案用。 */
+  graceMonths: number
+  /** 對照組是否僅取最近 36 期（期數＞36 時截斷，頁面須揭露）。 */
+  dcaTruncated: boolean
 }
 
 export default function LoanInvestPage() {
   const { locale } = useI18n()
   const copy = LOAN_COPY[locale]
+  const typo = useTableTypography()
   const nf = new Intl.NumberFormat(locale === 'ja' ? 'ja-JP' : locale === 'en' ? 'en-US' : 'zh-TW')
   const fmt = (n: number) => nf.format(Math.round(n))
+  // #352：現價顯示小數兩位（舊寫法 Math.round 至整數，如 27.44 顯示為 27，失真約 1.6%）。
+  const priceFmt = new Intl.NumberFormat(locale === 'ja' ? 'ja-JP' : locale === 'en' ? 'en-US' : 'zh-TW', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+  const fmtPrice = (n: number) => priceFmt.format(n)
   const fmtPct = (n: number | null | undefined) => (n == null ? '—' : `${n > 0 ? '+' : ''}${n.toFixed(2)}%`)
   const fmtSigned = (n: number) => `${n < 0 ? '−' : ''}${nf.format(Math.abs(Math.round(n)))}`
+  /** 文案模板填值（{n}／{m}／{g}／{g1}／{detail}）。 */
+  const tpl = (s: string, vars: Record<string, number | string>) =>
+    Object.entries(vars).reduce((acc, [k, v]) => acc.replaceAll(`{${k}}`, String(v)), s)
 
   const [schemeId, setSchemeId] = useState<string>('labor-relief-2026')
   const [principal, setPrincipal] = useState(100000)
@@ -419,16 +463,27 @@ export default function LoanInvestPage() {
 
   const runCalc = async (targetSymbol: string) => {
     const sym = targetSymbol.trim().toUpperCase()
-    if (!/^[0-9]{4}[A-Z]?$/.test(sym)) {
+    // #352：與後端共用 isTaiwanSymbol（4–6 碼）；舊正則 /^[0-9]{4}[A-Z]?$/ 誤擋
+    // 00878／00919／00929／009816，連預設按鈕也被擋（僅 0050／0056 可用）。
+    if (!isTaiwanSymbol(sym)) {
       setError(copy.invalidSymbol)
       return
     }
     setLoading(true)
     setError(null)
+    // #352：上游失敗（取數／HTTP）與參數驗證失敗分開報錯——舊寫法空 catch 一律
+    // 誤報「無法取得市場資料」，連非法貸款條件也一樣。
+    let market: LoanMarketData
     try {
       const res = await fetch(`/api/loan-invest?symbol=${encodeURIComponent(sym)}`)
       if (!res.ok) throw new Error('upstream')
-      const market = (await res.json()) as LoanMarketData
+      market = (await res.json()) as LoanMarketData
+    } catch {
+      setError(copy.loadFail)
+      setLoading(false)
+      return
+    }
+    try {
       const schedule = buildAmortizationSchedule({
         principal,
         annualRatePct,
@@ -457,7 +512,7 @@ export default function LoanInvestPage() {
           dividends: market.dividends,
         })
       } catch {
-        dcaError = copy.loadFail
+        dcaError = copy.dcaUnavailable
       }
       const maxSingleDividend = shares * market.dividendProfile.maxSingleCashPerShare
       setResult({
@@ -473,9 +528,12 @@ export default function LoanInvestPage() {
         dcaError,
         nhiHit: checkNhiSupplementPremium(maxSingleDividend).hit,
         maxSingleDividend,
+        loanMonths: schedule.rows.length,
+        graceMonths,
+        dcaTruncated: schedule.rows.length > 36,
       })
     } catch {
-      setError(copy.loadFail)
+      setError(copy.invalidLoan)
     } finally {
       setLoading(false)
     }
@@ -651,6 +709,9 @@ export default function LoanInvestPage() {
             {copy.tradingCostLabel}
           </label>
         </div>
+        {schemeId === 'labor-relief-2026' && (
+          <p className="text-xs text-[var(--text-secondary)] mt-2">{copy.settleFreeNote}</p>
+        )}
 
         <div className="mt-5">
           <label className={labelCls}>{copy.symbolLabel}</label>
@@ -708,7 +769,8 @@ export default function LoanInvestPage() {
         </div>
       )}
 
-      {!result && !error && (
+      {loading && !result && !error && <TableSkeleton message={copy.calculating} />}
+      {!loading && !result && !error && (
         <p className="text-sm text-[var(--text-secondary)]">{copy.noResult}</p>
       )}
 
@@ -719,7 +781,7 @@ export default function LoanInvestPage() {
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <div>
                 <p className="font-medium">{copy.nonDistTitle}</p>
-                <p className="mt-0.5 opacity-90">{copy.nonDistBody}</p>
+                <p className="mt-0.5 opacity-90">{tpl(copy.nonDistBody, { n: result.loanMonths })}</p>
               </div>
             </div>
           )}
@@ -728,7 +790,7 @@ export default function LoanInvestPage() {
           <section className={cardCls}>
             <h2 className="text-base font-semibold mb-1">{copy.resultTitle}</h2>
             <p className="text-xs text-[var(--text-secondary)] mb-4">
-              {result.market.symbol} · {copy.currentPrice} {fmt(result.market.currentPrice)} · {copy.dataAsOf}{' '}
+              {result.market.symbol} · {copy.currentPrice} {fmtPrice(result.market.currentPrice)} · {copy.dataAsOf}{' '}
               {result.market.dataAsOf}
             </p>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -744,7 +806,7 @@ export default function LoanInvestPage() {
                 <p className="text-lg font-bold mt-0.5">{fmt(result.cashflow.worstNoDividendMonthOutOfPocket)}</p>
               </div>
               <div className="rounded-xl bg-white/5 p-3">
-                <p className="text-xs text-[var(--text-secondary)]">{copy.totalOutOfPocket}</p>
+                <p className="text-xs text-[var(--text-secondary)]">{tpl(copy.totalOutOfPocket, { n: result.loanMonths })}</p>
                 <p className="text-lg font-bold mt-0.5">{fmt(result.cashflow.totalOutOfPocket)}</p>
               </div>
               <div className="rounded-xl bg-white/5 p-3">
@@ -762,9 +824,9 @@ export default function LoanInvestPage() {
             <h2 className="text-base font-semibold">{copy.scenarioTitle}</h2>
             <p className="text-xs text-[var(--text-secondary)] mt-1 mb-3">{copy.scenarioNote}</p>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className={tableClass(typo, 'w-full min-w-[640px] tabular-nums')}>
                 <thead>
-                  <tr className="text-left text-xs text-[var(--text-secondary)] border-b border-white/10">
+                  <tr className={headTrClass(typo, 'text-left text-[var(--text-secondary)] border-b border-white/10')}>
                     <th className="py-2 pr-2">{copy.colChange}</th>
                     <th className="py-2 pr-2 text-right">{copy.colEndValue}</th>
                     <th className="py-2 pr-2 text-right">{copy.colTotalDiv}</th>
@@ -800,7 +862,18 @@ export default function LoanInvestPage() {
           {/* 對照組 */}
           <section className={cardCls}>
             <h2 className="text-base font-semibold">{copy.dcaTitle}</h2>
-            <p className="text-xs text-[var(--text-secondary)] mt-1 mb-3">{copy.dcaNote}</p>
+            <p className="text-xs text-[var(--text-secondary)] mt-1 mb-3">
+              {tpl(copy.dcaNote, {
+                m: result.dca?.nMonths ?? Math.min(result.loanMonths, 36),
+                detail:
+                  result.graceMonths > 0
+                    ? tpl(copy.dcaGraceDetail, { g: result.graceMonths, g1: result.graceMonths + 1 })
+                    : copy.dcaNoGraceDetail,
+              })}
+            </p>
+            {result.dcaTruncated && (
+              <p className="text-xs text-amber-300/90 mt-1 mb-3">{copy.dcaTruncated}</p>
+            )}
             {result.dca ? (
               <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 text-sm">
                 <div className="rounded-xl bg-white/5 p-3">
@@ -899,9 +972,9 @@ export default function LoanInvestPage() {
             <h2 className="text-base font-semibold">{copy.cashflowTitle}</h2>
             <p className="text-xs text-[var(--text-secondary)] mt-1 mb-3">{copy.cashflowNote}</p>
             <div className="overflow-auto max-h-96">
-              <table className="w-full text-sm">
+              <table className={tableClass(typo, 'w-full min-w-[560px] tabular-nums')}>
                 <thead className="sticky top-0 bg-[var(--bg-card)]">
-                  <tr className="text-left text-xs text-[var(--text-secondary)] border-b border-white/10">
+                  <tr className={headTrClass(typo, 'text-left text-[var(--text-secondary)] border-b border-white/10')}>
                     <th className="py-2 pr-2">{copy.colPeriod}</th>
                     <th className="py-2 pr-2">{copy.colMonth}</th>
                     <th className="py-2 pr-2 text-right">{copy.colPayment}</th>
@@ -966,6 +1039,12 @@ export default function LoanInvestPage() {
                 {copy.applyLink}
               </a>{' '}
               · {LABOR_RELIEF_LOAN_2026.sourceName} · {copy.schemeVerified} {LABOR_RELIEF_LOAN_2026.verifiedDate}
+            </p>
+            <p className="text-sm text-[var(--text-secondary)] mt-2">{copy.sourceMarket}</p>
+            <p className="text-sm mt-2">
+              <a href="/terms" className="text-[var(--accent)] hover:underline">
+                {copy.termsLink}
+              </a>
             </p>
           </section>
         </div>
