@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Search, Calculator, AlertTriangle, ShieldCheck, Info, Landmark } from 'lucide-react'
 import { WorkspaceBackLink } from '@/components/workspace-back-link'
 import { TableSkeleton } from '@/components/table-skeleton'
 import { useTableTypography } from '@/lib/use-table-typography'
 import { tableClass, headTrClass } from '@/lib/table-typography'
 import { isTaiwanSymbol } from '@/lib/taiwan-symbol'
+import { createRequestGate } from '@/lib/request-gate'
 import { useI18n } from '@/i18n/LanguageProvider'
 import type { Locale } from '@/i18n/config'
 import { searchStocks, StockCandidateList, type StockCandidate } from '@/components/stock-search'
@@ -449,6 +450,12 @@ export default function LoanInvestPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<LoanResult | null>(null)
+  // #356：hydration 完成前按鈕不可點——SSR 按鈕在 hydration 前沒有 handler，
+  // 冷載入後立即點擊會直接遺失（輸入框仍停在 0050）。
+  const [hydrated, setHydrated] = useState(false)
+  // #356：請求序號閘門——重疊的 runCalc 只有最後發起者可以提交結果，
+  // 首次載入的 0050（冷啟動慢）不得覆蓋使用者後點的標的。
+  const calcGateRef = useRef(createRequestGate())
 
   const applyScheme = (id: string) => {
     setSchemeId(id)
@@ -469,6 +476,10 @@ export default function LoanInvestPage() {
       setError(copy.invalidSymbol)
       return
     }
+    // #356：取本次請求序號；後續所有 setState 前都先驗證仍為最新請求，
+    // 過期請求直接丟棄，不碰 state。
+    const seq = calcGateRef.current.next()
+    const isLatest = () => calcGateRef.current.isLatest(seq)
     setLoading(true)
     setError(null)
     // #352：上游失敗（取數／HTTP）與參數驗證失敗分開報錯——舊寫法空 catch 一律
@@ -479,6 +490,7 @@ export default function LoanInvestPage() {
       if (!res.ok) throw new Error('upstream')
       market = (await res.json()) as LoanMarketData
     } catch {
+      if (!isLatest()) return
       setError(copy.loadFail)
       setLoading(false)
       return
@@ -515,6 +527,7 @@ export default function LoanInvestPage() {
         dcaError = copy.dcaUnavailable
       }
       const maxSingleDividend = shares * market.dividendProfile.maxSingleCashPerShare
+      if (!isLatest()) return
       setResult({
         market,
         shares,
@@ -533,9 +546,10 @@ export default function LoanInvestPage() {
         dcaTruncated: schedule.rows.length > 36,
       })
     } catch {
+      if (!isLatest()) return
       setError(copy.invalidLoan)
     } finally {
-      setLoading(false)
+      if (isLatest()) setLoading(false)
     }
   }
 
@@ -564,8 +578,9 @@ export default function LoanInvestPage() {
     }
   }
 
-  // 首次載入以預設條件試算一次。
+  // 首次載入以預設條件試算一次；同時標記 hydration 完成，按鈕才可點。
   useEffect(() => {
+    setHydrated(true)
     void runCalc('0050')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -735,7 +750,7 @@ export default function LoanInvestPage() {
             <button
               type="button"
               onClick={() => void runCalc(symbolInput)}
-              disabled={loading || !symbolInput.trim()}
+              disabled={!hydrated || loading || !symbolInput.trim()}
               className="h-10 px-5 rounded-xl bg-[var(--accent)] text-white text-sm font-medium hover:opacity-90 disabled:opacity-50 transition shrink-0 whitespace-nowrap flex items-center gap-2"
             >
               <Calculator className="w-4 h-4" />
@@ -749,6 +764,7 @@ export default function LoanInvestPage() {
                 key={item.symbol}
                 type="button"
                 onClick={() => handleSelectSymbol(item.symbol)}
+                disabled={!hydrated}
                 className={`px-3 py-1 rounded-lg text-xs font-medium transition border ${
                   symbol === item.symbol
                     ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
