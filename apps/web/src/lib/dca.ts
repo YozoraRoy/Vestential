@@ -56,6 +56,10 @@ export interface DcaSimulateInput {
   feeDiscount?: number
   /** 定存年利率；缺省用 DCA_SAVINGS_RATE_DEFAULT。 */
   savingsAnnualRate?: number
+  /** 逐月投入金額（與買入月順序對齊；缺省用 monthlyAmount）。#349 借貸對照組：
+   *  每月投入＝該期月付金（第 1～6 期為月息額、第 7 期起為本息額）。
+   *  定存對照（savingsValue）仍以 monthlyAmount 為基準計算，借貸試算不顯示該欄。 */
+  monthlyAmounts?: number[]
 }
 
 export interface DcaMonthBuy {
@@ -202,16 +206,22 @@ export function simulateDca(input: DcaSimulateInput): DcaSimulateResult {
   }
 
   // 基準買入（不含股利）：shares = amount / price；fee 外加。
+  // amount 取 monthlyAmounts 對應月（#349 變動月金額），缺省為 monthlyAmount。
+  const amountsForMonths = (input.monthlyAmounts ?? []).map((v) => Number(v))
   const buys: DcaMonthBuy[] = []
   let invested = 0
   let baselineShares = 0
   let buyFeesTotal = 0
-  for (const bar of windowBars) {
+  for (let bi = 0; bi < windowBars.length; bi++) {
+    const bar = windowBars[bi]!
+    const amount = Number.isFinite(amountsForMonths[bi]) && (amountsForMonths[bi] as number) > 0
+      ? (amountsForMonths[bi] as number)
+      : monthlyAmount
     const price = bar.close
-    const shares = monthlyAmount / price
-    const fee = includeFees ? Math.max(Math.round(monthlyAmount * FEE_RATE * feeDiscount), MIN_FEE) : 0
+    const shares = amount / price
+    const fee = includeFees ? Math.max(Math.round(amount * FEE_RATE * feeDiscount), MIN_FEE) : 0
     buys.push({ date: bar.date, price, shares, fee })
-    invested += monthlyAmount
+    invested += amount
     baselineShares += shares
     buyFeesTotal += fee
   }
@@ -267,7 +277,7 @@ export function simulateDca(input: DcaSimulateInput): DcaSimulateResult {
     const pending = [...divs]
     for (const b of buys) {
       sharesCum += b.shares
-      investedCum += monthlyAmount
+      investedCum += b.shares * b.price
       while (pending.length > 0 && pending[0].exDate <= b.date) {
         const d = pending.shift()!
         // 當時持有＝買入日<=exDate 的基準股數＋此前再投入股數。
@@ -287,7 +297,7 @@ export function simulateDca(input: DcaSimulateInput): DcaSimulateResult {
     const pending = [...divs]
     for (const b of buys) {
       sharesCum += b.shares
-      investedCum += monthlyAmount
+      investedCum += b.shares * b.price
       while (pending.length > 0 && pending[0].exDate <= b.date) {
         const d = pending.shift()!
         let held = 0
