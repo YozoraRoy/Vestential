@@ -167,11 +167,13 @@ export function parseAnnouncementDetail(html: string): AnnouncementDetail {
   }
   const exDate = dateAfterSection(text, '（五）除息交易日')
   const payDate = dateAfterSection(text, '（六）收益分配發放日')
-  // 每單位金額：final 看（一）「實際配發金額為新臺幣X元」；estimated 看「預估配發金額為新臺幣X元」
+  // 每單位金額：final 看（一）「實際配發金額為新臺幣X元」；estimated 看「預估配發金額為新臺幣X元」；
+  // 另有大華式詞序顛倒「預計配發金額每受益權單位為新臺幣X元」（00918 預估公告，#361）
   let amountPerUnit: number | null = null
   const amt =
     text.match(/每受益權單位實際配發金額為新臺幣\s*([\d,]+\.?\d*)\s*元/) ??
     text.match(/每受益權單位預估配發金額為新臺幣\s*([\d,]+\.?\d*)\s*元/) ??
+    text.match(/預計配發金額每受益權單位為新臺幣\s*([\d,]+\.?\d*)\s*元/) ??
     text.match(/每受益權單位實際配發金額[^。]{0,10}?([\d,]+\.?\d*)\s*元/)
   if (amt) amountPerUnit = Number(amt[1].replace(/,/g, ''))
   if (amountPerUnit === null) {

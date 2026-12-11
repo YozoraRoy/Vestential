@@ -29,7 +29,11 @@ export interface ResolvedUpcomingCashDividend {
 
 /**
  * 從 MOPS 配息組成公告中，挑出與指定除息日相符的一筆金額。
- * - 只採 `parse_status = 'parsed'`、且 `amount_per_unit > 0` 的列。
+ * - 採 `parse_status = 'parsed'` 的列；`stage = 'estimated'` 的列則也採
+ *   `parse_status = 'needs_review'` 者——預估公告本來就沒有組成占比，
+ *   同步端一律以 needs_review 入庫（見 sync-etf-dividend），但金額仍可
+ *   用於未來預告（頁面以「預估」標籤顯示）。`final` 階段仍要求 parsed。
+ * - 採用的列一律須 `amount_per_unit > 0`。
  * - 同一除息日有多筆時，`final` 優先於 `estimated`，再取 `announced_at` 最新者。
  * - 無相符列時回傳 null（頁面維持「待公告」）。
  */
@@ -40,7 +44,10 @@ export function pickMopsCashDividend(
   let best: MopsDividendRow | null = null
   for (const row of rows ?? []) {
     if (row.ex_date !== exDate) continue
-    if (row.parse_status !== 'parsed') continue
+    const usable =
+      row.parse_status === 'parsed' ||
+      (row.stage === 'estimated' && row.parse_status === 'needs_review')
+    if (!usable) continue
     if (row.amount_per_unit == null || row.amount_per_unit <= 0) continue
     if (best == null) {
       best = row

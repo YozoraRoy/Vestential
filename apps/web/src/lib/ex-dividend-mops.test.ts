@@ -25,8 +25,53 @@ describe('pickMopsCashDividend', () => {
     expect(pickMopsCashDividend([row({ ex_date: '2026-09-18' })], '2026-12-18')).toBeNull()
   })
 
-  it('未解析（needs_review）的列不採用', () => {
+  it('final 階段未解析（needs_review）的列不採用', () => {
     expect(pickMopsCashDividend([row({ parse_status: 'needs_review' })], '2026-12-18')).toBeNull()
+  })
+
+  it('estimated 階段 needs_review 且有金額的列採用（預估公告無組成占比故以 needs_review 入庫，#361）', () => {
+    // 00918 案例：除息 2026-12-18、1.55 元；00919：12-16、1.25 元；00929：12-17、0.38 元
+    expect(
+      pickMopsCashDividend(
+        [row({ stage: 'estimated', parse_status: 'needs_review' })],
+        '2026-12-18',
+      ),
+    ).toEqual({ amount: 1.55, stage: 'estimated' })
+    expect(
+      pickMopsCashDividend(
+        [
+          row({
+            ex_date: '2026-12-16',
+            amount_per_unit: 1.25,
+            stage: 'estimated',
+            parse_status: 'needs_review',
+          }),
+        ],
+        '2026-12-16',
+      ),
+    ).toEqual({ amount: 1.25, stage: 'estimated' })
+    expect(
+      pickMopsCashDividend(
+        [
+          row({
+            ex_date: '2026-12-17',
+            amount_per_unit: 0.38,
+            stage: 'estimated',
+            parse_status: 'needs_review',
+          }),
+        ],
+        '2026-12-17',
+      ),
+    ).toEqual({ amount: 0.38, stage: 'estimated' })
+  })
+
+  it('estimated 階段 needs_review 但無金額的列不採用（00918 舊列金額為 null 時仍顯示待公告）', () => {
+    expect(
+      pickMopsCashDividend(
+        [row({ stage: 'estimated', parse_status: 'needs_review', amount_per_unit: null })],
+        '2026-12-18',
+      ),
+    ).toBeNull()
   })
 
   it('金額為 null 或 0 的列不採用', () => {
