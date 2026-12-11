@@ -12,7 +12,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { useI18n } from '@/i18n/LanguageProvider'
 import type { DividendRecoveryResult } from '@/lib/dividend-recovery-data'
 import type { FillMode } from '@/lib/fill-dividend-recovery'
-import { buildBenchmarkScatter, type BenchmarkQuadrant } from '@/lib/dividend-recovery-viz'
+import {
+  buildBenchmarkScatter,
+  computeScatterXTicks,
+  computeScatterYDomain,
+  computeScatterYTicks,
+  placeScatterLabels,
+  type BenchmarkQuadrant,
+} from '@/lib/dividend-recovery-viz'
 
 interface BenchmarkApiResponse {
   pool: string | null
@@ -98,7 +105,22 @@ export function DividendRecoveryMap() {
     return Math.max(5, Math.ceil(Math.max(...scatter.points.map((p) => p.avgFillDays)) * 1.2))
   }, [scatter])
   const x = (days: number) => PAD_L + (Math.min(days, xMax) / xMax) * (PLOT_W - PAD_L - PAD_R)
-  const y = (rate: number) => PAD_T + (1 - rate) * (PLOT_H - PAD_T - PAD_B)
+  // Issue #360：Y 軸依池內填息率聚焦（例：92.7%–100% 時取 85%–100%），
+  // 避免下方 3/4 圖區留白；刻度與放大說明隨區間連動。
+  const yDomain = scatter ? computeScatterYDomain(scatter.points) : { min: 0, max: 1 }
+  const y = (rate: number) => {
+    const clamped = Math.min(Math.max(rate, yDomain.min), yDomain.max)
+    return PAD_T + ((yDomain.max - clamped) / (yDomain.max - yDomain.min)) * (PLOT_H - PAD_T - PAD_B)
+  }
+  const yTicks = computeScatterYTicks(yDomain)
+  const xTicks = computeScatterXTicks(xMax)
+  const labelPlacements = scatter
+    ? placeScatterLabels(
+        scatter.points,
+        (p) => ({ x: x(p.avgFillDays), y: y(p.fillRate) }),
+        { left: PAD_L, right: PLOT_W - PAD_R, top: PAD_T, bottom: PLOT_H - PAD_B },
+      )
+    : new Map<string, { x: number; y: number; anchor: 'start' | 'middle' | 'end' }>()
   const medianX = scatter?.medianAvgFillDays != null ? x(scatter.medianAvgFillDays) : null
   const medianY = scatter?.medianFillRate != null ? y(scatter.medianFillRate) : null
 
@@ -176,8 +198,8 @@ export function DividendRecoveryMap() {
                   />
                 </>
               )}
-              {/* 網格線 */}
-              {[0, 0.25, 0.5, 0.75, 1].map((rate) => (
+              {/* 網格線（Issue #360：刻度隨 Y 聚焦區間連動） */}
+              {yTicks.map((rate) => (
                 <g key={rate}>
                   <line
                     x1={PAD_L}
@@ -199,24 +221,55 @@ export function DividendRecoveryMap() {
               {medianY != null && (
                 <line x1={PAD_L} x2={PLOT_W - PAD_R} y1={medianY} y2={medianY} stroke="var(--text-secondary)" strokeDasharray="4 4" strokeWidth={1} />
               )}
-              {/* 散佈點 */}
-              {scatter.points.map((p) => (
-                <g key={p.symbol}>
-                  <circle
-                    cx={x(p.avgFillDays)}
-                    cy={y(p.fillRate)}
-                    r={9}
-                    fill={QUADRANT_COLOR[p.quadrant]}
-                    fillOpacity={0.85}
+              {/* 散佈點（Issue #360：標籤防重疊擺放，hover 顯示數值） */}
+              {scatter.points.map((p) => {
+                const label = labelPlacements.get(p.symbol) ?? {
+                  x: x(p.avgFillDays) + 12,
+                  y: y(p.fillRate) + 4,
+                  anchor: 'start' as const,
+                }
+                return (
+                  <g key={p.symbol}>
+                    <title>{`${p.symbol} ${(p.fillRate * 100).toFixed(1)}% · ${p.avgFillDays.toFixed(1)}`}</title>
+                    <circle
+                      cx={x(p.avgFillDays)}
+                      cy={y(p.fillRate)}
+                      r={9}
+                      fill={QUADRANT_COLOR[p.quadrant]}
+                      fillOpacity={0.85}
+                    />
+                    <text
+                      x={label.x}
+                      y={label.y}
+                      textAnchor={label.anchor}
+                      fontSize={12}
+                      fontWeight={600}
+                      fill="var(--text-primary)"
+                    >
+                      {p.symbol}
+                    </text>
+                  </g>
+                )
+              })}
+              {/* X 軸刻度（Issue #360：平均填息天數） */}
+              {xTicks.map((d) => (
+                <g key={d}>
+                  <line
+                    x1={x(d)}
+                    x2={x(d)}
+                    y1={PLOT_H - PAD_B}
+                    y2={PLOT_H - PAD_B + 4}
+                    stroke="var(--border)"
+                    strokeWidth={1}
                   />
                   <text
-                    x={x(p.avgFillDays) + 12}
-                    y={y(p.fillRate) + 4}
-                    fontSize={12}
-                    fontWeight={600}
-                    fill="var(--text-primary)"
+                    x={x(d)}
+                    y={PLOT_H - PAD_B + 16}
+                    textAnchor="middle"
+                    fontSize={11}
+                    fill="var(--text-secondary)"
                   >
-                    {p.symbol}
+                    {d}
                   </text>
                 </g>
               ))}
@@ -236,6 +289,10 @@ export function DividendRecoveryMap() {
               </text>
             </svg>
           </div>
+
+          {yDomain.min > 0 && (
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{t.yAxisZoomNote}</p>
+          )}
 
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

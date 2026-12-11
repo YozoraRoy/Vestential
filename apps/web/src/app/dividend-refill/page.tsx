@@ -21,6 +21,7 @@ import { useI18n } from '@/i18n/LanguageProvider'
 import { localizePath } from '@/i18n/paths'
 import type { Locale } from '@/i18n/config'
 import { displayStockLabel, type StockMultilingualName } from '@/lib/stock-display'
+import { resolveInitialSymbol } from '@/lib/dividend-refill-init'
 
 const REFILL_COPY: Record<
   Locale,
@@ -33,6 +34,7 @@ const REFILL_COPY: Record<
     submitBtn: string
     examplesLabel: string
     loadingMsg: (sym: string) => string
+    idleHint: string
     periodLabel: (from: string, to: string, count: number) => string
     yearsIncomplete: (since: string) => string
     insufficientBanner: (count: number) => string
@@ -82,6 +84,7 @@ const REFILL_COPY: Record<
     submitBtn: '查詢歷史填息',
     examplesLabel: '熱門範例：',
     loadingMsg: (sym) => `正在載入 ${sym} 歷史除息與還原收盤資料…`,
+    idleHint: '已預填 0056，按「查詢歷史填息」開始計算，或點選上方熱門範例。',
     periodLabel: (from, to, count) => `資料期間：${from} ~ ${to}（共 ${count} 筆事件）`,
     yearsIncomplete: (since) => `年份不全（資料起始：${since}）`,
     insufficientBanner: (count) => `樣本不足（有效除息事件 ${count} 筆，少於 3 筆門檻），為避免誤導，不輸出統計機率與評分，僅列出既有明細供參考。`,
@@ -130,6 +133,7 @@ const REFILL_COPY: Record<
     submitBtn: 'Analyze History',
     examplesLabel: 'Popular:',
     loadingMsg: (sym) => `Loading ${sym} historical ex-dividend & adjusted price data…`,
+    idleHint: '0056 is prefilled — press “Analyze History” to calculate, or pick a popular ticker above.',
     periodLabel: (from, to, count) => `Period: ${from} ~ ${to} (${count} events)`,
     yearsIncomplete: (since) => `Incomplete history (since: ${since})`,
     insufficientBanner: (count) => `Insufficient sample (${count} events, below 3-event minimum). Statistics are suppressed to prevent misleading rates.`,
@@ -178,6 +182,7 @@ const REFILL_COPY: Record<
     submitBtn: '履歴を分析',
     examplesLabel: '人気例：',
     loadingMsg: (sym) => `${sym} の過去配当・調整後終値データを読み込み中…`,
+    idleHint: '0056 が入力済みです。「履歴を分析」を押して計算するか、上の人気例を選んでください。',
     periodLabel: (from, to, count) => `期間：${from} 〜 ${to}（計 ${count} 件）`,
     yearsIncomplete: (since) => `年数不足（データ開始：${since}）`,
     insufficientBanner: (count) => `サンプル不足（有効イベント ${count} 件、最小基準3件未満）のため統計スコアは表示しません。`,
@@ -389,7 +394,7 @@ export default function DividendRefillPage() {
   const [query, setQuery] = useState('0056')
   const [activeSymbol, setActiveSymbol] = useState('0056')
   const [showCandidates, setShowCandidates] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [data, setData] = useState<RefillResponse | null>(null)
   const [sortKey, setSortKey] = useState<SortKey>('exDate')
@@ -444,10 +449,11 @@ export default function DividendRefillPage() {
     }
   }, [])
 
+  // Issue #362：無 ?symbol= 時不自動查詢（輸入框已預填 0056，待使用者觸發）；
+  // 有參數時直接載入（深連結、站內跳轉不受影響）。
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const sym = params.get('symbol')?.trim()
-    void loadSymbol(sym || '0056')
+    const sym = resolveInitialSymbol(new URLSearchParams(window.location.search))
+    if (sym) void loadSymbol(sym)
   }, [loadSymbol])
 
   const toggleSort = (key: SortKey) => {
@@ -635,6 +641,13 @@ export default function DividendRefillPage() {
       {!loading && error && (
         <section className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-5 text-sm text-rose-400">
           {error}
+        </section>
+      )}
+
+      {/* 待查詢（Issue #362）：無參數初次載入不自動計算 */}
+      {!loading && !error && !data && (
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 text-sm text-[var(--text-secondary)]">
+          {t.idleHint}
         </section>
       )}
 

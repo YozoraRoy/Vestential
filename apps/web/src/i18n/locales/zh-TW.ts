@@ -1718,6 +1718,7 @@ export const zhTW: Dict = {
     subtitle: '熱門高股息 ETF 填息勝率 vs 平均填息天數：右上為高勝率且填息快，左下為勝率低且填息慢。',
     xAxisLabel: '平均填息天數（天）',
     yAxisLabel: '填息勝率',
+    yAxisZoomNote: 'Y 軸為放大顯示（非自 0 起），請以刻度讀數為準。',
     rankLabel: '排行',
     quadrantStar: '填息明星',
     quadrantSteady: '穩健填息',
