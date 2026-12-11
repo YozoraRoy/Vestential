@@ -153,7 +153,7 @@ describe('threads-topic-bot (第 2 小編)', () => {
     expect(skipped.skipped).toContain('關閉')
 
     mocks.getAgentSetting.mockImplementation(async (k: string) => {
-      if (k === 'social.topic_bot_enabled') return 'on'
+      if (k === 'social.topic_bot_enabled' || k === 'social.threads_enabled') return 'on'
       return null
     })
     mocks.generate
@@ -183,7 +183,9 @@ describe('threads-topic-bot (第 2 小編)', () => {
     expect(isThreadsGraphMediaId('17900000000002001')).toBe(true)
     expect(isThreadsGraphMediaId('3901157463294964600')).toBe(false)
 
-    mocks.getAgentSetting.mockImplementation(async (k: string) => (k === 'social.topic_bot_enabled' ? 'on' : null))
+    mocks.getAgentSetting.mockImplementation(async (k: string) =>
+      k === 'social.topic_bot_enabled' || k === 'social.threads_enabled' ? 'on' : null,
+    )
     process.env.TELEGRAM_BOT_TOKEN = 'tg_bot_token'
     process.env.TELEGRAM_CHAT_ID = '123456789'
 
@@ -231,7 +233,9 @@ describe('threads-topic-bot (第 2 小編)', () => {
 
     process.env.GOOGLE_CSE_API_KEY = 'cse_key'
     process.env.GOOGLE_CSE_ID = 'cse_cx'
-    mocks.getAgentSetting.mockImplementation(async (k: string) => (k === 'social.topic_bot_enabled' ? 'on' : null))
+    mocks.getAgentSetting.mockImplementation(async (k: string) =>
+      k === 'social.topic_bot_enabled' || k === 'social.threads_enabled' ? 'on' : null,
+    )
     mocks.resolveThreadsPost.mockResolvedValueOnce({
       shortcode: 'XYZ789',
       mediaId: '17900000099887766',

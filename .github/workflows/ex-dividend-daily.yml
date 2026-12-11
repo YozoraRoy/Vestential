@@ -30,17 +30,26 @@ jobs:
           echo "::add-mask::$SYNC_TOKEN"
           echo "SYNC_TOKEN=$SYNC_TOKEN" >> "$GITHUB_ENV"
 
+      - name: Warm up Azure App Service
+        run: |
+          # 先喚醒 App Service 避免冷啟動計入後續除權息計算超時
+          curl -s -o /dev/null --max-time 60 --retry 2 --retry-delay 10 \
+            "https://stock-platform-roy.azurewebsites.net/api/health" || true
+
       - name: Trigger ex-dividend route (POST with SYNC_TOKEN)
         run: |
-          # 冷啟動＋Yahoo 歷史回補最慢見過 ~85s，故 max-time 180、最多重試 3 次。
+          # 直連 Azure App Service 原站以避開 Cloudflare 100 秒 524 逾時限制
+          # 冷啟動＋Yahoo 歷史回補最慢見過 ~85s，故 max-time 210、最多重試 3 次。
           CODE=$(curl -s -o /tmp/exdiv.json -w "%{http_code}" \
-            --max-time 180 \
+            --max-time 210 \
             --retry 3 --retry-delay 15 --retry-all-errors \
             -X POST \
             -H "Authorization: Bearer $SYNC_TOKEN" \
-            "https://vestential.com/api/ex-dividend" || echo "000")
+            "https://stock-platform-roy.azurewebsites.net/api/ex-dividend" || echo "000")
           echo "HTTP $CODE"
           if [ "$CODE" != "200" ]; then
+            head -c 500 /tmp/exdiv.json || true
+            echo ""
             echo "::error::ex-dividend prewarm failed (HTTP $CODE)"
             exit 1
           fi

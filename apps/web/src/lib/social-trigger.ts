@@ -16,7 +16,7 @@ import {
   type FirstReplyQuestion,
 } from '@/lib/social-first-reply'
 import { sendMarketFocusAlert } from '@/lib/email'
-import { ACTIVE_SOCIAL_PLATFORMS, isActiveSocialPlatform } from '@/lib/social-platforms'
+import { ACTIVE_SOCIAL_PLATFORMS, isActiveSocialPlatform, isThreadsEnabled } from '@/lib/social-platforms'
 import { buildFirstReplyFailMessage, buildSocialPartialFailMessage, buildSocialDeferredMessage, buildSocialRedriveExhaustedMessage } from '@/lib/social-alert'
 
 // ─── 社群發布協調層 ───────────────────────────────────────────────
@@ -218,13 +218,28 @@ export async function triggerSocialPublish(
   }
 
   // 發布：去重與發布綁定。force 重發時清除去重紀錄並全部重跑；否則只處理未發布過的平台。
+  // Threads 總開關關閉時略過 Threads 發布（不打 Meta API、不記 failed、不寄告警信）。
+  let activeTargets: SocialPostPlatform[] = platforms
+  if (platforms.includes('threads') && !(await isThreadsEnabled())) {
+    activeTargets = platforms.filter((p) => p !== 'threads')
+    if (activeTargets.length === 0) {
+      console.log('[Social] skip: Threads 自動發送總開關已關閉（social.threads_enabled=off）')
+      return {
+        triggered: false,
+        skipped: true,
+        editionKey,
+        message: 'skip: Threads 自動發送總開關已關閉（social.threads_enabled=off）',
+      }
+    }
+  }
+
   // Issue #79 / #19 DB gate：逐平台檢查當日 UTC 是否已有 published（解耦跨平台限制，允許失敗平台當日獨立補發）。
   const now = options.now ?? new Date()
-  let targetPlatforms = platforms
+  let targetPlatforms = activeTargets
   if (!dryRun && !force) {
     const unposted: SocialPostPlatform[] = []
     const dayStartWall = getSocialDayStartUtcWall(now)
-    for (const p of platforms) {
+    for (const p of activeTargets) {
       try {
         const posted = await hasAnySocialPublishedSince(dayStartWall, p)
         if (!posted) unposted.push(p)

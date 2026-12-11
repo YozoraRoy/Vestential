@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   migrate: vi.fn(),
   authorizeSync: vi.fn(),
   sendMarketFocusAlert: vi.fn(),
+  isThreadsEnabled: vi.fn(),
   getSocialAccessToken: vi.fn(),
   getSocialTokenMeta: vi.fn(),
   isPermanentSocialToken: vi.fn(),
@@ -14,7 +15,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@stock/database', () => ({ migrate: mocks.migrate }))
 vi.mock('@/lib/sync-auth', () => ({ authorizeSync: mocks.authorizeSync }))
 vi.mock('@/lib/email', () => ({ sendMarketFocusAlert: mocks.sendMarketFocusAlert }))
-vi.mock('@/lib/social-platforms', () => ({ ACTIVE_SOCIAL_PLATFORMS: ['threads'] }))
+vi.mock('@/lib/social-platforms', () => ({
+  ACTIVE_SOCIAL_PLATFORMS: ['threads'],
+  isThreadsEnabled: mocks.isThreadsEnabled,
+}))
 vi.mock('@/lib/social-tokens', () => ({
   getSocialAccessToken: mocks.getSocialAccessToken,
   getSocialTokenMeta: mocks.getSocialTokenMeta,
@@ -35,6 +39,7 @@ beforeEach(() => {
   process.env.TOKEN_HEALTH_RETRY_DELAY_MS = '0'
   mocks.migrate.mockResolvedValue(undefined)
   mocks.authorizeSync.mockReturnValue(true)
+  mocks.isThreadsEnabled.mockResolvedValue(true)
   mocks.sendMarketFocusAlert.mockResolvedValue(undefined)
   mocks.getSocialAccessToken.mockImplementation(async (platform: string) =>
     platform === 'threads' ? { token: 'th_tok', source: 'db' } : { token: null, source: 'none' },
@@ -53,6 +58,23 @@ afterEach(() => {
 })
 
 describe('GET /api/social/token-health', () => {
+  it('Threads 總開關關閉時 → 回 200 且標記 paused=true，不打 Meta API 也不發告警信', async () => {
+    mocks.isThreadsEnabled.mockResolvedValue(false)
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await GET(new Request('https://vestential.com/api/social/token-health'))
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.success).toBe(true)
+    expect(body.paused).toBe(true)
+    expect(body.threadsEnabled).toBe(false)
+    expect(body.checks[0]).toMatchObject({ platform: 'threads', ok: true, paused: true })
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(mocks.sendMarketFocusAlert).not.toHaveBeenCalled()
+  })
+
   it('Threads API 連續 timeout（暫態錯誤）→ 回 503 且標記 transient=true，不誤發 Token 失效告警信', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error('The operation was aborted due to timeout'))
     vi.stubGlobal('fetch', fetchMock)

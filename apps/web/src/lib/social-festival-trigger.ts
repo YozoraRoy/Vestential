@@ -8,7 +8,7 @@ import { generateFestivalCaptions, type SocialCaptions } from '@/lib/social-fest
 import { renderSocialCard } from '@/lib/social-canvas'
 import { generateFestivalArtworkImage } from '@/lib/social-ai-image'
 import { publishSocialPost, alreadyPosted } from '@/lib/social-publish'
-import { ACTIVE_SOCIAL_PLATFORMS } from '@/lib/social-platforms'
+import { ACTIVE_SOCIAL_PLATFORMS, isThreadsEnabled } from '@/lib/social-platforms'
 
 // ─── 節慶發布協調層（中秋 MVP）────────────────────────────────────
 // 複用 social-publish.ts alreadyPosted / publishSocialPost 去重＋發布。
@@ -80,11 +80,26 @@ export async function triggerFestivalPublish(
     }
   }
 
+  // ── 發布：檢查 Threads 總開關 ──
+  const activeFestivalPlatforms = (await isThreadsEnabled())
+    ? FESTIVAL_PLATFORMS
+    : FESTIVAL_PLATFORMS.filter((p) => p !== 'threads')
+  if (activeFestivalPlatforms.length === 0) {
+    console.log('[SocialFestival] skip: Threads 自動發送總開關已關閉（social.threads_enabled=off）')
+    return {
+      triggered: false,
+      skipped: true,
+      festival: festival.id,
+      editionKey,
+      message: 'Threads 自動發送總開關已關閉，略過節慶發布',
+    }
+  }
+
   // ── 發布：去重（force 時由 publishSocialPost 內部清除重發） ──
   const unresolved = force
-    ? FESTIVAL_PLATFORMS.map((p) => ({ platform: p, posted: false }))
+    ? activeFestivalPlatforms.map((p) => ({ platform: p, posted: false }))
     : (
-        await Promise.all(FESTIVAL_PLATFORMS.map(async (p) => ({ platform: p, posted: await alreadyPosted(p, editionKey) })))
+        await Promise.all(activeFestivalPlatforms.map(async (p) => ({ platform: p, posted: await alreadyPosted(p, editionKey) })))
       ).filter((x) => !x.posted)
 
   if (unresolved.length === 0) {

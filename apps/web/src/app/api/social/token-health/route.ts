@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { migrate } from '@stock/database'
 import { authorizeSync } from '@/lib/sync-auth'
 import { sendMarketFocusAlert } from '@/lib/email'
-import { ACTIVE_SOCIAL_PLATFORMS, type ActiveSocialPlatform } from '@/lib/social-platforms'
+import { ACTIVE_SOCIAL_PLATFORMS, isThreadsEnabled, type ActiveSocialPlatform } from '@/lib/social-platforms'
 import {
   getSocialAccessToken,
   getSocialTokenMeta,
@@ -17,6 +17,8 @@ interface TokenCheck {
   platform: ActiveSocialPlatform | 'instagram' | 'facebook'
   ok: boolean
   configured: boolean
+  /** 總開關已關閉而暫停檢查與發送。 */
+  paused?: boolean
   /** 暫態網路/逾時/5xx/429 錯誤（非 Token 本身失效，不觸發 Token 失效告警信）。 */
   transient?: boolean
   user?: string | null
@@ -44,13 +46,40 @@ export async function GET(req: Request) {
   }
   try {
     await migrate()
+    const url = new URL(req.url)
+    const forceCheck = url.searchParams.get('forceCheck') === '1' || url.searchParams.get('forceCheck') === 'true'
+    const threadsEnabled = await isThreadsEnabled()
     const checks: TokenCheck[] = []
 
     for (const platform of ACTIVE_SOCIAL_PLATFORMS) {
-      if (platform === 'threads') checks.push(await checkThreads())
+      if (platform === 'threads') {
+        if (!threadsEnabled && !forceCheck) {
+          const resolved = await getSocialAccessToken('threads')
+          const meta = await getSocialTokenMeta('threads').catch(() => ({
+            daysRemaining: null,
+            expiresAt: null,
+            lastRefreshedAt: null,
+          }))
+          checks.push({
+            platform: 'threads',
+            ok: true,
+            paused: true,
+            configured: Boolean(resolved.token),
+            error: null as unknown as undefined,
+            daysRemaining: meta.daysRemaining,
+            expiresAt: meta.expiresAt,
+            lastRefreshedAt: meta.lastRefreshedAt,
+            isPermanent: false,
+            canRefresh: false,
+            tokenSource: resolved.source,
+          })
+        } else {
+          checks.push(await checkThreads())
+        }
+      }
     }
 
-    const broken = checks.filter((c) => !c.ok && c.configured)
+    const broken = checks.filter((c) => !c.ok && c.configured && !c.paused)
     const invalid = broken.filter((c) => !c.transient)
     if (invalid.length > 0) {
       await sendMarketFocusAlert(
@@ -63,7 +92,7 @@ export async function GET(req: Request) {
       )
     }
     if (broken.length > 0) {
-      return NextResponse.json({ success: false, brokenCount: broken.length, checks }, { status: 503 })
+      return NextResponse.json({ success: false, threadsEnabled, brokenCount: broken.length, checks }, { status: 503 })
     }
 
     const igResolved = await getSocialAccessToken('instagram')
@@ -71,6 +100,8 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       success: true,
+      threadsEnabled,
+      paused: !threadsEnabled && !forceCheck,
       igTokenMode: igResolved.token ? (igPermanent ? 'permanent_fb_page' : 'igaa_60d') : 'unconfigured',
       checks,
     })

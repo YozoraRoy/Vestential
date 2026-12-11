@@ -35,6 +35,12 @@ export const DEFAULT_AGENT_SETTINGS: Record<string, AgentSettingMeta> = {
     help: '生成每日總覽時 LLM 的 token 上限。超過 1000 會使 Groq qwen 備援 429 而 fallback，請勿調高。',
   },
   // 社群小編
+  'social.threads_enabled': {
+    category: 'social',
+    label: 'Threads 自動發送總開關',
+    defaultValue: 'off',
+    help: 'on＝允許自動發布市場焦點、節慶貼文、海巡留言與 Token 健康檢查；off＝暫停所有 Threads 自動發送與 Token 告警（乾跑預覽不受影響）。',
+  },
   'social.ig_prompt': {
     category: 'social',
     label: 'IG 文案 System Prompt',

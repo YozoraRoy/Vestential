@@ -11,6 +11,7 @@ import { loadConfig } from '@stock/core'
 import { createSocialPost, dbQueryFirst, getAgentSetting, hasSocialPosted, setAgentSetting, updateSocialPost } from '@stock/database'
 import { attachLlmUsageRecorder } from './llm-usage'
 import { getSocialAccessToken } from './social-tokens'
+import { isThreadsEnabled } from './social-platforms'
 import { publishThreadsReply, resolveThreadsPost } from './threads-reply'
 
 const THREADS_API = 'https://graph.threads.net/v1.0'
@@ -656,8 +657,13 @@ export async function runTopicBotCycle(options?: {
   const maxReplies = Math.max(1, Math.min(5, options?.maxReplies ?? 1))
   const state = await getTopicBotState()
 
-  if (!dryRun && !options?.ignoreToggle && !state.enabled) {
-    return { ok: true, skipped: '第 2 小編全自動開關目前為關閉 (off)', results: [] }
+  if (!dryRun && !options?.ignoreToggle) {
+    if (!(await isThreadsEnabled())) {
+      return { ok: true, skipped: 'Threads 自動發送總開關目前為關閉 (off)', results: [] }
+    }
+    if (!state.enabled) {
+      return { ok: true, skipped: '第 2 小編全自動開關目前為關閉 (off)', results: [] }
+    }
   }
   if (!dryRun && state.todayCount >= state.dailyLimit) {
     return { ok: true, skipped: `已達今日回覆上限 (${state.todayCount}/${state.dailyLimit})`, results: [] }

@@ -91,7 +91,10 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.getMarketFocusMeta.mockResolvedValue({ summary: 's', generated_at: '2026-10-13T00:00:00Z' })
   mocks.getMarketFocus.mockResolvedValue([])
-  mocks.getAgentSetting.mockResolvedValue('ai')
+  mocks.getAgentSetting.mockImplementation(async (key: string) => {
+    if (key === 'social.threads_enabled') return 'on'
+    return 'ai'
+  })
   mocks.getSocialCardImage.mockResolvedValue(null)
   mocks.saveSocialCardImage.mockResolvedValue(undefined)
   mocks.listDueDeferredSocialPosts.mockResolvedValue([])
@@ -121,6 +124,15 @@ describe('getSocialDayStartUtcWall｜UTC 日曆日邊界', () => {
 })
 
 describe('DB gate｜延遲執行仍會發（10/14 重現）', () => {
+  it('Threads 總開關關閉（off）→ 直接 skip，不發文也不發告警', async () => {
+    mocks.getAgentSetting.mockImplementation(async (key: string) => (key === 'social.threads_enabled' ? 'off' : 'ai'))
+    const out = await triggerSocialPublish({ now: AT_0302_DELAYED })
+    expect(out.triggered).toBe(false)
+    expect(out.skipped).toBe(true)
+    expect(mocks.publishSocialPost).not.toHaveBeenCalled()
+    expect(mocks.sendMarketFocusAlert).not.toHaveBeenCalled()
+  })
+
   it('03:02 非 00 時＋當日無 published → triggered=true，各平台照發', async () => {
     const out = await triggerSocialPublish({ now: AT_0302_DELAYED })
 
