@@ -71,6 +71,17 @@ test('parseAnnouncementDetail: 00919 2026-08-31 評價期（期後）', () => {
   assert.match(d.pdfUrl ?? '', /A0001620260914F01\.pdf$/)
 })
 
+test('parseAnnouncementDetail: 00918 2026-11-30 評價期（期前，大華式金額）', () => {
+  const d = parseAnnouncementDetail(fixture('mops-detail-00918-estimated.html'))
+  assert.equal(d.evalDate, '2026-11-30')
+  assert.equal(d.exDate, '2026-12-18')
+  assert.equal(d.payDate, '2027-01-13')
+  // 大華寫法詞序顛倒：「預計配發金額每受益權單位為新臺幣1.55元」（#361）
+  assert.equal(d.amountPerUnit, 1.55)
+  // 期前預估公告沒有（八）組成占比一節
+  assert.equal(d.ratios, null)
+})
+
 test('parsePdfCompositionText: 00919 明細表（資本利得 100%、76）', () => {
   const parsed = parsePdfCompositionText(fixture('mops-pdf-00919-final.txt'))
   assert.ok(parsed)
