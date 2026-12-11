@@ -1718,6 +1718,7 @@ export const en: Dict = {
     subtitle: 'Popular high-dividend ETFs by recovery rate vs average days to recover: top-right recovers fast with a high win rate.',
     xAxisLabel: 'Avg. days to recover (days)',
     yAxisLabel: 'Recovery rate',
+    yAxisZoomNote: 'Y axis is zoomed (does not start at 0); read values from the tick labels.',
     rankLabel: 'Rank',
     quadrantStar: 'Recovery Star',
     quadrantSteady: 'Steady Recovery',

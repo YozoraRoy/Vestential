@@ -1718,6 +1718,7 @@ export const ja: Dict = {
     subtitle: '人気の高配当 ETF を回復率と平均回復日数で比較：右上が高勝率・高速回復です。',
     xAxisLabel: '平均回復日数（日）',
     yAxisLabel: '回復率',
+    yAxisZoomNote: 'Y 軸は拡大表示です（0 から始まりません）。数値は目盛りでご確認ください。',
     rankLabel: '順位',
     quadrantStar: '回復スター',
     quadrantSteady: '安定回復',

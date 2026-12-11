@@ -19,6 +19,7 @@ import { WorkspaceBackLink } from '@/components/workspace-back-link'
 import { headTrClass, tableClass } from '@/lib/table-typography'
 import { useTableTypography } from '@/lib/use-table-typography'
 import { classifyAssetKind } from '@/lib/ex-dividend-engine'
+import { matchesExDividendQuery, pickTabForSearch } from '@/lib/ex-dividend-search'
 import { useI18n } from '@/i18n/LanguageProvider'
 import { localizePath } from '@/i18n/paths'
 import type { Locale } from '@/i18n/config'
@@ -87,6 +88,8 @@ const EXDIV_COPY = {
     thFillScore: '填息力評分',
     thActions: '操作',
     tbd: '待公告',
+    cashMopsEstimated: '預估',
+    cashMopsFinal: '已公告',
     scoreUnit: (s: number) => `${s} 分`,
     insufficientSample: '樣本不足',
     runBacktest: '跑回測',
@@ -184,6 +187,8 @@ const EXDIV_COPY = {
     thFillScore: 'Fill Score',
     thActions: 'Actions',
     tbd: 'TBD',
+    cashMopsEstimated: 'Est.',
+    cashMopsFinal: 'Announced',
     scoreUnit: (s: number) => `${s} pts`,
     insufficientSample: 'Low Sample',
     runBacktest: 'Backtest',
@@ -281,6 +286,8 @@ const EXDIV_COPY = {
     thFillScore: '回復スコア',
     thActions: '操作',
     tbd: '未公表',
+    cashMopsEstimated: '見込み',
+    cashMopsFinal: '発表済み',
     scoreUnit: (s: number) => `${s} 点`,
     insufficientSample: 'サンプル不足',
     runBacktest: '検証',
@@ -361,6 +368,10 @@ interface ExDividendItem {
   ex_last_buy_date: string
   days_to_ex: number | null
   cash_dividend: number
+  /** 現金股利來源：twse＝TWT48U；mops＝MOPS 公告補上（僅 TWT48U 為 0 時，Issue #361） */
+  cash_dividend_source?: 'twse' | 'mops'
+  /** MOPS 公告階段（來源為 mops 時才有） */
+  cash_dividend_stage?: 'estimated' | 'final'
   yield_pct: number | null
   quote_type: string
   asset_kind: 'etf' | 'stock' | 'unknown'
@@ -509,12 +520,7 @@ export default function ExDividendPage() {
     const kind = resolveKind(undefined, item.symbol, item.name)
     if (assetFilter === 'etf' && kind !== 'etf') return false
     if (assetFilter === 'stock' && kind !== 'stock') return false
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase()
-      const matchSymbol = item.symbol.toLowerCase().includes(q)
-      const matchName = item.name ? item.name.toLowerCase().includes(q) : false
-      if (!matchSymbol && !matchName) return false
-    }
+    if (!matchesExDividendQuery(item.symbol, item.name, searchQuery)) return false
     return true
   })
 
@@ -523,14 +529,18 @@ export default function ExDividendPage() {
     const kind = resolveKind(item.quote_type, item.symbol, item.name)
     if (assetFilter === 'etf' && kind !== 'etf') return false
     if (assetFilter === 'stock' && kind !== 'stock') return false
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase()
-      const matchSymbol = item.symbol.toLowerCase().includes(q)
-      const matchName = item.name ? item.name.toLowerCase().includes(q) : false
-      if (!matchSymbol && !matchName) return false
-    }
+    if (!matchesExDividendQuery(item.symbol, item.name, searchQuery)) return false
     return true
   })
+
+  // Issue #359：搜尋跨分頁——查詢字串變動時，若當前分頁無結果、另一分頁有結果，
+  // 自動切過去（例：預設追蹤分頁搜 00918 應切到未來預告）。
+  // 依賴不含 tab：使用者手動切換分頁不應被此 effect 蓋回。
+  useEffect(() => {
+    const target = pickTabForSearch(tab, filteredTrackingItems.length, filteredUpcomingItems.length, searchQuery)
+    if (target !== tab) setTab(target)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery, filteredTrackingItems.length, filteredUpcomingItems.length])
 
   // 數量統計（以強化後的精準分類為基準）
   const totalTrackingCount = data?.tracking_items?.length ?? 0
@@ -1125,7 +1135,14 @@ export default function ExDividendPage() {
                               {/* 現金股利 */}
                               <td className="px-3.5 py-3 text-right font-mono font-bold whitespace-nowrap">
                                 {item.cash_dividend > 0 ? (
-                                  <span className="text-emerald-400">NT$ {fmtPrice(item.cash_dividend)}</span>
+                                  <span className="text-emerald-400">
+                                    NT$ {fmtPrice(item.cash_dividend)}
+                                    {item.cash_dividend_source === 'mops' && item.cash_dividend_stage && (
+                                      <span className="ml-1.5 text-[10px] font-normal text-emerald-300/80">
+                                        {item.cash_dividend_stage === 'final' ? copy.cashMopsFinal : copy.cashMopsEstimated}
+                                      </span>
+                                    )}
+                                  </span>
                                 ) : (
                                   <span className="text-amber-400/90 text-xs font-normal px-2 py-0.5 rounded bg-amber-400/10 border border-amber-400/20">
                                     {copy.tbd}
@@ -1282,7 +1299,14 @@ export default function ExDividendPage() {
                               <div className="text-[10px] text-[var(--text-secondary)]">{copy.thDiv}</div>
                               <div className="text-xs font-semibold font-mono">
                                 {item.cash_dividend > 0 ? (
-                                  <span className="text-emerald-400">NT$ {fmtPrice(item.cash_dividend)}</span>
+                                  <span className="text-emerald-400">
+                                    NT$ {fmtPrice(item.cash_dividend)}
+                                    {item.cash_dividend_source === 'mops' && item.cash_dividend_stage && (
+                                      <span className="ml-1 text-[10px] font-normal text-emerald-300/80">
+                                        {item.cash_dividend_stage === 'final' ? copy.cashMopsFinal : copy.cashMopsEstimated}
+                                      </span>
+                                    )}
+                                  </span>
                                 ) : (
                                   <span className="text-amber-400/90 font-normal">{copy.tbd}</span>
                                 )}

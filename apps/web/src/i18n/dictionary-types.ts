@@ -1650,6 +1650,7 @@ export interface Dict {
     subtitle: string
     xAxisLabel: string
     yAxisLabel: string
+    yAxisZoomNote: string
     rankLabel: string
     quadrantStar: string
     quadrantSteady: string

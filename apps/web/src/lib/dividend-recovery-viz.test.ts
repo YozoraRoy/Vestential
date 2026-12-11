@@ -3,6 +3,11 @@ import {
   buildBenchmarkScatter,
   buildFillDaysHistogram,
   classifyDrawdownAlert,
+  computeScatterXTicks,
+  computeScatterYDomain,
+  computeScatterYTicks,
+  placeScatterLabels,
+  scatterLabelBox,
   type BenchmarkScatterPoint,
 } from './dividend-recovery-viz'
 import type { DividendRecoveryEventResult, DividendRecoverySummary } from './fill-dividend-recovery'
@@ -169,5 +174,117 @@ describe('buildBenchmarkScatter（#340 標竿對比地圖）', () => {
     expect(res.medianFillRate).toBeNull()
     expect(res.medianAvgFillDays).toBeNull()
     expect(res.excluded).toEqual([])
+  })
+})
+
+describe('computeScatterYDomain（#360 Y 軸聚焦）', () => {
+  const point = (symbol: string, fillRate: number, avgFillDays: number): BenchmarkScatterPoint => ({
+    symbol,
+    fillRate,
+    avgFillDays,
+    medianFillDays: null,
+    score: null,
+    grade: 'excellent',
+    eventCount: 10,
+    quadrant: 'star',
+    rank: 1,
+  })
+
+  it('五點擠在 92.7%–100% 時下界為 85%（實查 2026-12-11 生產數據）', () => {
+    const pts = [
+      point('006208', 1.0, 9.8),
+      point('00713', 1.0, 10.6),
+      point('00929', 0.927, 0.8),
+      point('00919', 0.929, 8.8),
+      point('00940', 0.933, 1.3),
+    ]
+    expect(computeScatterYDomain(pts)).toEqual({ min: 0.85, max: 1 })
+  })
+
+  it('資料橫跨全距時不放大（下界 0）', () => {
+    const pts = [point('A', 0.05, 5), point('B', 0.95, 8)]
+    expect(computeScatterYDomain(pts)).toEqual({ min: 0, max: 1 })
+  })
+
+  it('中段區間仍聚焦（40%–95% 時下界 35%）', () => {
+    const pts = [point('A', 0.4, 5), point('B', 0.95, 8)]
+    expect(computeScatterYDomain(pts)).toEqual({ min: 0.35, max: 1 })
+  })
+
+  it('空池回傳 0–100%', () => {
+    expect(computeScatterYDomain([])).toEqual({ min: 0, max: 1 })
+  })
+})
+
+describe('computeScatterYTicks（#360 Y 軸刻度）', () => {
+  it('聚焦區間 85%–100% 時 5 個百分點一格', () => {
+    expect(computeScatterYTicks({ min: 0.85, max: 1 })).toEqual([0.85, 0.9, 0.95, 1])
+  })
+
+  it('全距時沿用 0／25／50／75／100%', () => {
+    expect(computeScatterYTicks({ min: 0, max: 1 })).toEqual([0, 0.25, 0.5, 0.75, 1])
+  })
+})
+
+describe('computeScatterXTicks（#360 X 軸刻度）', () => {
+  it('xMax 13 時 2 天一格', () => {
+    expect(computeScatterXTicks(13)).toEqual([0, 2, 4, 6, 8, 10, 12])
+  })
+
+  it('xMax 5 時 1 天一格', () => {
+    expect(computeScatterXTicks(5)).toEqual([0, 1, 2, 3, 4, 5])
+  })
+})
+
+describe('placeScatterLabels（#360 標籤防重疊）', () => {
+  const point = (symbol: string, fillRate: number, avgFillDays: number): BenchmarkScatterPoint => ({
+    symbol,
+    fillRate,
+    avgFillDays,
+    medianFillDays: null,
+    score: null,
+    grade: 'excellent',
+    eventCount: 10,
+    quadrant: 'star',
+    rank: 1,
+  })
+  // 與元件相同的幾何：PLOT 640×360，PAD_L 48／PAD_R 16／PAD_T 16／PAD_B 36
+  const xMax = 13
+  const domain = { min: 0.85, max: 1 }
+  const x = (days: number) => 48 + (Math.min(days, xMax) / xMax) * (640 - 48 - 16)
+  const y = (rate: number) => 16 + ((1 - rate) / (1 - 0.85)) * (360 - 16 - 36)
+  const bounds = { left: 48, right: 640 - 16, top: 16, bottom: 360 - 36 }
+
+  it('生產五點的標籤互不重疊（006208／00713、00929／00940 不再連成一串）', () => {
+    const pts = [
+      point('006208', 1.0, 9.8),
+      point('00713', 1.0, 10.6),
+      point('00929', 0.927, 0.8),
+      point('00919', 0.929, 8.8),
+      point('00940', 0.933, 1.3),
+    ]
+    const placed = placeScatterLabels(pts, (p) => ({ x: x(p.avgFillDays), y: y(p.fillRate) }), bounds)
+    expect(placed.size).toBe(5)
+    const boxes = pts.map((p) => scatterLabelBox(p.symbol, placed.get(p.symbol)!))
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i]!
+        const b = boxes[j]!
+        const overlap = a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1
+        expect(overlap).toBe(false)
+      }
+    }
+  })
+
+  it('兩點緊貼時改用不同位置（上方／下方交錯）', () => {
+    const pts = [point('AAAAAA', 1.0, 9.8), point('BBBBBB', 1.0, 10.0)]
+    const placed = placeScatterLabels(pts, (p) => ({ x: x(p.avgFillDays), y: y(p.fillRate) }), bounds)
+    const a = placed.get('AAAAAA')!
+    const b = placed.get('BBBBBB')!
+    expect(`${a.x},${a.y},${a.anchor}`).not.toBe(`${b.x},${b.y},${b.anchor}`)
+  })
+
+  it('空池回傳空 Map', () => {
+    expect(placeScatterLabels([], (p) => ({ x: 0, y: 0 }), bounds).size).toBe(0)
   })
 })

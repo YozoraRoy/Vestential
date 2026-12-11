@@ -1,6 +1,6 @@
 import { resolveStockDisplayName, type StockMultilingualName } from '@stock/core'
 import { registry } from '@stock/market-data'
-import { getAgentSetting, getTwseDividendsByYear, migrate, setAgentSetting } from '@stock/database'
+import { getAgentSetting, getEtfDividendCompositions, getTwseDividendsByYear, migrate, setAgentSetting, type EtfDividendCompositionRow } from '@stock/database'
 import { resolveServerStockNames } from '@/lib/stock-names-server'
 import { getLastCompletedTradingDay, isTwseTradingDay, taipeiTodayStr } from './twse-calendar'
 import { getDividendsCacheInfo } from './twse-dividends'
@@ -19,6 +19,7 @@ import {
   alertFillCompleted,
 } from './ex-dividend-alerts'
 import { reportServerError } from './server-alert'
+import { resolveUpcomingCashDividend } from './ex-dividend-mops'
 
 export const EX_DIVIDEND_SNAPSHOT_KEY = 'ex_dividend.snapshot_v1'
 export const EX_DIVIDEND_CACHE_TTL_MS = 30 * 60 * 1000 // 30 分鐘快取（Issue #123）
@@ -38,6 +39,10 @@ export interface ExDividendItem {
   ex_last_buy_date: string
   days_to_ex: number | null
   cash_dividend: number
+  /** 現金股利來源：twse＝TWT48U；mops＝MOPS 公告補上（僅 TWT48U 為 0 時，Issue #361） */
+  cash_dividend_source?: 'twse' | 'mops'
+  /** MOPS 公告階段（來源為 mops 時才有） */
+  cash_dividend_stage?: 'estimated' | 'final'
   yield_pct: number | null
   quote_type: string
   asset_kind: 'etf' | 'stock' | 'unknown'
@@ -286,6 +291,20 @@ async function computeExDividendSnapshot(today: string): Promise<CachedExDividen
   }).catch(() => ({} as Record<string, StockMultilingualName>))
 
   const fiveYearsAgo = `${todayYear - HISTORY_YEARS}-${today.slice(5)}`
+
+  // Issue #361：TWT48U 金額為 0 者，以 MOPS 投信收益分配公告金額補上。
+  // 只查金額為 0 的標的（其餘已有參考價推導金額）；失敗不擋主流程，該標的維持「待公告」。
+  const mopsRowsBySymbol = new Map<string, EtfDividendCompositionRow[]>()
+  const mopsSymbols = picked.filter((s) => (upcomingBySymbol.get(s)?.cash_dividend ?? 0) <= 0)
+  await mapPool(mopsSymbols, HISTORY_CONCURRENCY, async (symbol) => {
+    try {
+      const rows = await getEtfDividendCompositions(symbol)
+      mopsRowsBySymbol.set(symbol, rows)
+    } catch (e) {
+      console.error(`[ExDividend] MOPS compositions failed for ${symbol} (non-blocking):`, e)
+    }
+  })
+
   const items = await mapPool(picked, HISTORY_CONCURRENCY, async (symbol): Promise<ExDividendItem> => {
     const upcoming = upcomingBySymbol.get(symbol)!
     const q = quoteMap.get(symbol.toUpperCase())
@@ -331,6 +350,12 @@ async function computeExDividendSnapshot(today: string): Promise<CachedExDividen
       statsReason = s.insufficient ? 'insufficient' : 'ok'
     }
 
+    const resolvedCash = resolveUpcomingCashDividend(
+      upcoming.cash_dividend,
+      mopsRowsBySymbol.get(symbol) ?? [],
+      upcoming.ex_date,
+    )
+
     return {
       symbol,
       name: displayName,
@@ -338,10 +363,12 @@ async function computeExDividendSnapshot(today: string): Promise<CachedExDividen
       ex_date: upcoming.ex_date,
       ex_last_buy_date: computeExLastBuyDate(upcoming.ex_date, isTwseTradingDay),
       days_to_ex: daysUntilEx(today, upcoming.ex_date),
-      cash_dividend: upcoming.cash_dividend,
+      cash_dividend: resolvedCash.cashDividend,
+      cash_dividend_source: resolvedCash.source,
+      cash_dividend_stage: resolvedCash.stage ?? undefined,
       yield_pct:
-        latestClose != null && latestClose > 0 && upcoming.cash_dividend > 0
-          ? Math.round((upcoming.cash_dividend / latestClose) * 10000) / 100
+        latestClose != null && latestClose > 0 && resolvedCash.cashDividend > 0
+          ? Math.round((resolvedCash.cashDividend / latestClose) * 10000) / 100
           : null,
       quote_type: quoteType,
       asset_kind: assetKind,
