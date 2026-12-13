@@ -9,6 +9,7 @@ import type { Dict } from '@/i18n/dictionaries'
 import { SITE_SOCIAL_LINKS, type SiteSocialKey } from '@/lib/site-social'
 
 const footerLinks: { key: keyof Dict['footer']; href: string }[] = [
+  { key: 'changelog', href: '/changelog' },
   { key: 'privacy', href: '/privacy' },
   { key: 'terms', href: '/terms' },
   { key: 'about', href: '/about' },

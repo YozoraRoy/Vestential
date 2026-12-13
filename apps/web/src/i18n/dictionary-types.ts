@@ -23,6 +23,7 @@ export interface Dict {
     brandTagline: string
   }
   footer: {
+    changelog: string
     privacy: string
     terms: string
     about: string

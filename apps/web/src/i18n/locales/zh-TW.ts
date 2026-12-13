@@ -16,6 +16,7 @@ export const zhTW: Dict = {
     brandTagline: 'AI 驅動的智慧股票分析平台',
   },
   footer: {
+    changelog: '更新日誌',
     privacy: '隱私權政策',
     terms: '服務條款',
     about: '關於 Vestential',

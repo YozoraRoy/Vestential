@@ -1,0 +1,96 @@
+export type ChangelogCategory = 'feature' | 'improvement' | 'fix'
+
+export interface ChangelogEntry {
+  /** 唯一識別碼，同時作為 /changelog#<id> 分享錨點與未讀紅點比對基準 */
+  id: string
+  /** 上線日期（YYYY-MM-DD），陣列須由新到舊排序 */
+  date: string
+  category: ChangelogCategory
+  title: string
+  summary: string
+  /** 可選：對應功能站內路徑（例如 /loan-invest） */
+  href?: string
+  /** 可選：CTA 按鈕文案（未填時預設「立即使用」） */
+  ctaLabel?: string
+}
+
+export const CHANGELOG_STORAGE_KEY = 'vestential:changelog:lastReadId'
+export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
+
+/**
+ * Vestential 公開更新日誌（靜態版控資料源，依日期由新到舊排序）。
+ * 每次有面向投資人的新功能或重大體驗優化上線時，於陣列最頂端新增一筆，
+ * Header 的未讀紅點會自動比對第一筆 id 並提醒訪客。
+ */
+export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    id: '2026-12-13-changelog',
+    date: '2026-12-13',
+    category: 'feature',
+    title: '推出「更新日誌」專頁與導覽列新功能提醒',
+    summary:
+      '集中整理 Vestential 近期上線的分析工具與體驗改進，搭配右上角低調紅點提示，回訪時一眼就能發現新工具並直接點進去試用。',
+  },
+  {
+    id: '2026-12-10-loan-invest',
+    date: '2026-12-10',
+    category: 'feature',
+    title: '借貸投資划算試算上線',
+    summary:
+      '輸入貸款利率、期數與標的，自動產出月付表、實際配息月份現金流、漲跌三情境損益，並與定期定額做對照，幫你先看清風險再決定。',
+    href: '/loan-invest',
+    ctaLabel: '前往試算',
+  },
+  {
+    id: '2026-12-10-tdcc-radar',
+    date: '2026-12-10',
+    category: 'improvement',
+    title: '集保籌碼雷達升級：警示燈號與 24 週趨勢',
+    summary:
+      '新增大戶與散戶持股變動警示燈號、連續增減週數常顯與 24 週籌碼走勢，資料不足時也會明確標示，不再誤判訊號。',
+    href: '/chip-radar',
+    ctaLabel: '查看籌碼雷達',
+  },
+  {
+    id: '2026-12-10-dividend-refill',
+    date: '2026-12-10',
+    category: 'feature',
+    title: '填息雷達與回測地圖視覺化',
+    summary:
+      '透過互動視覺化地圖檢視個股歷年填息表現，並補齊 P25／P75 填息天數分位數、貼息最大回撤與條件機率，存股領息更有依據。',
+    href: '/dividend-refill',
+    ctaLabel: '開啟填息雷達',
+  },
+  {
+    id: '2026-12-10-etf-rebalance-perf',
+    date: '2026-12-10',
+    category: 'improvement',
+    title: 'ETF 換股事件預警全面加速',
+    summary:
+      '將成分股調整統計改為排程預算快照搭配背景暖機快取，大幅縮短頁面載入等待時間，盤中查閱更順暢。',
+    href: '/etf-rebalance',
+    ctaLabel: '查看 ETF 換股',
+  },
+  {
+    id: '2026-12-10-portfolio-ocr',
+    date: '2026-12-10',
+    category: 'improvement',
+    title: '投資組合截圖匯入支援深色模式強化',
+    summary:
+      '針對券商 App 深色介面截圖加入反相與解析度前處理，顯著提升持股代號與股數的 OCR 辨識準確度。',
+    href: '/portfolio',
+    ctaLabel: '前往投資組合',
+  },
+  {
+    id: '2026-12-08-market-level-freshness',
+    date: '2026-12-08',
+    category: 'fix',
+    title: '大盤水位資料新鮮度透明標示',
+    summary:
+      '改以上游實際交易日期寫入並直接顯示於頁面，當交易所資料尚未更新或有延遲時主動提示，避免誤拿舊數據判斷水位。',
+    href: '/market-level',
+    ctaLabel: '查看大盤水位',
+  },
+]
+
+export const LATEST_CHANGELOG_ID = CHANGELOG_ENTRIES[0]?.id ?? ''

@@ -16,6 +16,7 @@ export const en: Dict = {
     brandTagline: 'AI-powered smart stock analysis platform',
   },
   footer: {
+    changelog: 'Changelog',
     privacy: 'Privacy Policy',
     terms: 'Terms of Service',
     about: 'About Vestential',

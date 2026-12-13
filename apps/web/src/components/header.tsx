@@ -1,12 +1,17 @@
 'use client'
 
-import { ChevronDown, LogOut, User, Zap, Menu, X } from 'lucide-react'
+import { ChevronDown, LogOut, User, Zap, Menu, X, Sparkles } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '@/i18n/LanguageProvider'
 import { localizePath } from '@/i18n/paths'
 import type { Locale } from '@/i18n/config'
+import {
+  CHANGELOG_READ_EVENT,
+  CHANGELOG_STORAGE_KEY,
+  LATEST_CHANGELOG_ID,
+} from '@/data/changelog'
 
 export interface HeaderUser {
   id: number
@@ -193,6 +198,7 @@ export function Header({ initialUser }: { initialUser: HeaderUser | null }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null)
+  const [hasUnreadChangelog, setHasUnreadChangelog] = useState(false)
   const hamburgerRef = useRef<HTMLButtonElement>(null)
 
   const navEntries = NAV_COPY[locale] ?? NAV_COPY['zh-TW']
@@ -209,6 +215,28 @@ export function Header({ initialUser }: { initialUser: HeaderUser | null }) {
     setOpenDropdownId(null)
     hamburgerRef.current?.focus()
   }, [])
+
+  // 比對 localStorage 已讀版本 ID：首次造訪與有新功能上線時亮紅點，進 /changelog 後自動消除
+  useEffect(() => {
+    if (!LATEST_CHANGELOG_ID) return
+    const syncUnread = () => {
+      try {
+        const lastRead = window.localStorage.getItem(CHANGELOG_STORAGE_KEY)
+        setHasUnreadChangelog(
+          barePathname !== '/changelog' && lastRead !== LATEST_CHANGELOG_ID,
+        )
+      } catch {
+        setHasUnreadChangelog(false)
+      }
+    }
+    syncUnread()
+    window.addEventListener(CHANGELOG_READ_EVENT, syncUnread)
+    window.addEventListener('storage', syncUnread)
+    return () => {
+      window.removeEventListener(CHANGELOG_READ_EVENT, syncUnread)
+      window.removeEventListener('storage', syncUnread)
+    }
+  }, [barePathname])
 
   useEffect(() => {
     if (!user) return
@@ -356,6 +384,26 @@ export function Header({ initialUser }: { initialUser: HeaderUser | null }) {
                 )
               })}
             </nav>
+
+            <Link
+              href={localizePath(locale, '/changelog')}
+              className={`relative p-2 rounded-lg transition ${
+                barePathname === '/changelog'
+                  ? 'text-[var(--accent)] bg-white/10'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-white/5'
+              }`}
+              aria-label={dict.footer.changelog}
+              title={dict.footer.changelog}
+            >
+              <Sparkles className="w-4 h-4" aria-hidden="true" />
+              {hasUnreadChangelog && (
+                <span
+                  data-testid="changelog-unread-dot"
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--accent-red)] ring-2 ring-[var(--bg-secondary)]"
+                />
+              )}
+            </Link>
 
             {user ? (
               <div className="relative">
@@ -509,6 +557,22 @@ export function Header({ initialUser }: { initialUser: HeaderUser | null }) {
                   </Link>
                 )
               })}
+              <Link
+                href={localizePath(locale, '/changelog')}
+                onClick={() => setDrawerOpen(false)}
+                className="flex items-center justify-between px-3 py-2.5 text-sm rounded-lg text-[var(--text-primary)] hover:bg-white/5 transition border-t border-white/5 mt-1 pt-3"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
+                  <span>{dict.footer.changelog}</span>
+                </span>
+                {hasUnreadChangelog && (
+                  <span
+                    aria-hidden="true"
+                    className="w-2 h-2 rounded-full bg-[var(--accent-red)]"
+                  />
+                )}
+              </Link>
             </nav>
             <div className="mt-auto shrink-0 border-t border-white/5 p-3 flex flex-col gap-2">
               {user ? (

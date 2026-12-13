@@ -16,6 +16,7 @@ export const ja: Dict = {
     brandTagline: 'AI が支えるスマート株式分析プラットフォーム',
   },
   footer: {
+    changelog: '更新履歴',
     privacy: 'プライバシーポリシー',
     terms: '利用規約',
     about: 'Vestential について',
