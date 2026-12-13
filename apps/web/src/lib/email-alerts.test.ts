@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildDigest, maDeviation, type AlertDigestItem } from "./email-alerts";
+import {
+  buildDigest,
+  lastBuyAlertDaysLeft,
+  maDeviation,
+  type AlertDigestItem,
+} from "./email-alerts";
 
 describe("maDeviation", () => {
   it("資料不足 60 日回傳 null", () => {
@@ -42,5 +47,27 @@ describe("buildDigest", () => {
       "t",
     );
     expect(subject).toContain("2 則");
+  });
+});
+
+describe("lastBuyAlertDaysLeft", () => {
+  it("窗口邊界：1–3 天回傳剩餘天數，0 與 4 天以上回傳 null", () => {
+    expect(lastBuyAlertDaysLeft("2026-12-14", "2026-12-14")).toBeNull();
+    expect(lastBuyAlertDaysLeft("2026-12-14", "2026-12-15")).toBe(1);
+    expect(lastBuyAlertDaysLeft("2026-12-14", "2026-12-16")).toBe(2);
+    expect(lastBuyAlertDaysLeft("2026-12-14", "2026-12-17")).toBe(3);
+    expect(lastBuyAlertDaysLeft("2026-12-14", "2026-12-18")).toBeNull();
+    expect(lastBuyAlertDaysLeft("2026-12-14", "2026-12-11")).toBeNull();
+  });
+  it("週末 T-3 情境：最後買進週二，週一執行補觸發剩 1 天", () => {
+    // 00919：最後買進 2026-12-15（二），T-3 為 12/12（六）timer 不執行；
+    // 週五 12/11 距最後買進 4 天尚在窗口外，週一 12/14 進窗口補寄。
+    expect(lastBuyAlertDaysLeft("2026-12-11", "2026-12-15")).toBeNull();
+    expect(lastBuyAlertDaysLeft("2026-12-14", "2026-12-15")).toBe(1);
+  });
+  it("本週三檔於週一 12/14 執行皆在窗口內（剩 1/2/3 天）", () => {
+    expect(lastBuyAlertDaysLeft("2026-12-14", "2026-12-15")).toBe(1); // 00919
+    expect(lastBuyAlertDaysLeft("2026-12-14", "2026-12-16")).toBe(2); // 00929
+    expect(lastBuyAlertDaysLeft("2026-12-14", "2026-12-17")).toBe(3); // 00918
   });
 });

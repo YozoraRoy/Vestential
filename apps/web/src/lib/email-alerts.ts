@@ -4,8 +4,8 @@
  * 標的來源：使用者 /portfolio 持股（MVP 不做 watchlist，Roy 2026-12-01 拍板）。
  * 三類提醒：
  * A deviation — 持股季線（MA60）乖離「跌破門檻當天」提醒（穿越才寄，避免天天重複）
- * B ex_dividend — 持股除息最後買進日 T-3 提醒
- * B gift — 持股紀念品最後買進日 T-3 提醒
+ * B ex_dividend — 持股除息最後買進日前 1–3 天窗口提醒
+ * B gift — 持股紀念品最後買進日前 1–3 天窗口提醒
  * C market_level — 大盤水位燈號與前一交易日不同時提醒（只寄主動開啟者）
  *
  * 護欄（沿用 2026-11-05 半夜寄信事故教訓）：
@@ -56,6 +56,21 @@ function daysBetween(fromDate: string, toDate: string): number {
   return Math.round((b - a) / 86_400_000);
 }
 
+/**
+ * 最後買進日提醒窗口：距最後買進日 1–3 天回傳剩餘天數，否則 null。
+ * 用窗口而非「剛好 T-3」：timer 只在平日執行，最後買進日落在週二/三時
+ * T-3 正好是週末，剛好 3 天的條件會靜默漏寄且無補寄（Issue #365）。
+ * 不含 0 天：最後買進日當天 16:30 執行時已收盤，提醒無意義。
+ * 同一事件窗口內多日皆可觸發，靠 eventKey 冪等擋重複寄。
+ */
+export function lastBuyAlertDaysLeft(
+  today: string,
+  lastBuyDate: string,
+): number | null {
+  const daysLeft = daysBetween(today, lastBuyDate);
+  return daysLeft >= 1 && daysLeft <= 3 ? daysLeft : null;
+}
+
 function twHoldings(records: PortfolioRecord[]): Map<string, PortfolioRecord> {
   const map = new Map<string, PortfolioRecord>();
   for (const r of records) {
@@ -66,7 +81,7 @@ function twHoldings(records: PortfolioRecord[]): Map<string, PortfolioRecord> {
   return map;
 }
 
-// ─── B1：除息 T-3 ────────────────────────────────────────────────
+// ─── B1：除息最後買進日前 1–3 天窗口 ─────────────────────────────
 async function evaluateExDividend(
   holdings: Map<string, PortfolioRecord>,
   today: string,
@@ -91,12 +106,13 @@ async function evaluateExDividend(
     if (!exDate) continue;
     const lastBuy = computeExLastBuyDate(exDate, isTwseTradingDay);
     if (!lastBuy) continue;
-    if (daysBetween(today, lastBuy) !== 3) continue;
+    const daysLeft = lastBuyAlertDaysLeft(today, lastBuy);
+    if (daysLeft === null) continue;
     const name = record.symbol_name || symbol;
     items.push({
       alertType: "ex_dividend",
       symbol,
-      headline: `${name}（${symbol}）除息最後買進日剩 3 天`,
+      headline: `${name}（${symbol}）除息最後買進日剩 ${daysLeft} 天`,
       detail: `最後買進日 ${lastBuy}，除息日 ${exDate}。想領這次股息的話，要在最後買進日收盤前持有；這只是行事曆提醒，不是買賣建議。`,
       eventKey: `ex_dividend:${symbol}:${exDate}`,
       path: "/ex-dividend",
@@ -105,7 +121,7 @@ async function evaluateExDividend(
   return items;
 }
 
-// ─── B2：紀念品最後買進日 T-3 ────────────────────────────────────
+// ─── B2：紀念品最後買進日前 1–3 天窗口 ───────────────────────────
 async function evaluateGift(
   holdings: Map<string, PortfolioRecord>,
   today: string,
@@ -123,12 +139,13 @@ async function evaluateGift(
   for (const [symbol, record] of holdings) {
     const g = giftBySymbol.get(symbol);
     if (!g || !g.lastBuyDateFull) continue;
-    if (daysBetween(today, g.lastBuyDateFull) !== 3) continue;
+    const daysLeft = lastBuyAlertDaysLeft(today, g.lastBuyDateFull);
+    if (daysLeft === null) continue;
     const name = record.symbol_name || g.stockName || symbol;
     items.push({
       alertType: "gift",
       symbol,
-      headline: `${name}（${symbol}）紀念品最後買進日剩 3 天`,
+      headline: `${name}（${symbol}）紀念品最後買進日剩 ${daysLeft} 天`,
       detail: `最後買進日 ${g.lastBuyDateFull}，紀念品：${g.giftName || "股東會紀念品"}。零股股東能否領取依各公司規定，出席或委託前請再確認。`,
       eventKey: `gift:${symbol}:${g.lastBuyDateFull}`,
       path: "/gift-map",
