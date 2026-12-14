@@ -24,6 +24,16 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: '2026-12-15-fill-dividend-raw-price',
+    date: '2026-12-15',
+    category: 'fix',
+    title: '填息統計改以未還原股價判定（口徑修正）',
+    summary:
+      '填息雷達、回測地圖與填息回顧改以未還原股價回到除息前一日收盤價判定填息（先前還原價已內含配息價值，會高估填息率與速度）；進行中事件不再計入勝率分母，年限標示修正為近 6 年。修正後數字較先前保守，屬口徑校正。',
+    href: '/dividend-refill',
+    ctaLabel: '查看填息雷達',
+  },
+  {
     id: '2026-12-13-changelog',
     date: '2026-12-13',
     category: 'feature',

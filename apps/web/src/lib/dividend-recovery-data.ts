@@ -50,7 +50,7 @@ function toTaipeiDate(ts: number): string {
 export interface DividendRecoveryResult {
   symbol: string
   mode: FillMode
-  /** 摘要涵蓋年限（#340：3、5 或 10） */
+  /** 摘要涵蓋年限（3、5 或 6；除息快取近 6 年，舊 10 年期夾至 6） */
   period: number
   summary: DividendRecoverySummary | null
   /** 是否為上游失敗時降級回傳的 last-good 快取（#318） */
@@ -79,7 +79,7 @@ export interface DividendRecoveryBenchmarkResult {
   pool: string | null
   symbols: string[]
   mode: FillMode
-  /** 摘要涵蓋年限（3、5 或 10） */
+  /** 摘要涵蓋年限（3、5 或 6） */
   period: number
   items: DividendRecoveryResult[]
   /** 是否為上游失敗時降級回傳的 last-good 快照 */
@@ -141,11 +141,16 @@ async function fetchBarsWithHigh(
       if (hist && hist.length > 0) {
         const map = new Map<string, HistoricalBar>()
         for (const h of hist) {
-          if (Number.isFinite(h.close) && h.close > 0) {
+          // 填息判定須用未還原價（#337/#338）：close/high 為全還原價，
+          // 除息跳空在還原序列不存在，會系統性高估填息率。優先 rawClose/rawHigh，
+          // 缺省（舊資料/測試夾具）才退回 close/high。
+          const rawClose = Number.isFinite(h.rawClose) && (h.rawClose as number) > 0 ? (h.rawClose as number) : h.close
+          const rawHigh = Number.isFinite(h.rawHigh) && (h.rawHigh as number) > 0 ? (h.rawHigh as number) : h.high
+          if (Number.isFinite(rawClose) && rawClose > 0) {
             map.set(toTaipeiDate(h.timestamp), {
               date: toTaipeiDate(h.timestamp),
-              close: h.close,
-              high: Number.isFinite(h.high) && h.high > 0 ? h.high : null,
+              close: rawClose,
+              high: Number.isFinite(rawHigh) && rawHigh > 0 ? rawHigh : null,
             })
           }
         }
@@ -175,8 +180,8 @@ async function computeDividendRecovery(
   const today = deps.todayStr()
   const year = Number(today.slice(0, 4))
   // 多抓一年 K 線，確保 N 年前除息事件有「除息前一日」基準價。
-  // #340：年限支援 3／5／10 年，抓取窗口隨 periodYears 展開（10 年期
-  // 抓 10 年除息＋11 年 K 線），引擎再以最後一根 K 線為錨篩選近 N 年事件。
+  // 年限支援 3／5／6 年（除息快取近 6 年；舊 10 年期夾至 6，避免名實不符），
+  // 抓取窗口隨 periodYears 展開，引擎再以最後一根 K 線為錨篩選近 N 年事件。
   const barStart = `${year - periodYears - 1}-${today.slice(5)}`
   const divStart = `${year - periodYears}-01-01`
 
@@ -258,10 +263,12 @@ async function computeDividendRecovery(
 export async function getDividendRecovery(
   symbol: string,
   mode: FillMode,
-  periodYears: number = 5,
+  periodYearsInput: number = 5,
   deps: DividendRecoveryDeps = defaultDeps,
 ): Promise<DividendRecoveryResult> {
-  const cacheKey = `${symbol}:${mode}:${periodYears}`
+  // 除息快取近 6 年，年限夾至 6（舊 10 年期請求以 6 年回應，名實相符）。
+  const periodYears = periodYearsInput === 3 ? 3 : periodYearsInput >= 6 ? 6 : 5
+  const cacheKey = `raw:${symbol}:${mode}:${periodYears}`
   const nowMs = deps.now()
 
   // 15 分鐘內命中新鮮快取直接回傳，避免重複打 DB 與 Yahoo
@@ -320,7 +327,7 @@ export async function getDividendRecoveryBenchmark(
   options: DividendRecoveryBenchmarkOptions = {},
 ): Promise<DividendRecoveryBenchmarkResult> {
   const mode: FillMode = options.mode === 'high' ? 'high' : 'close'
-  const periodYears = options.periodYears === 3 ? 3 : options.periodYears === 10 ? 10 : 5
+  const periodYears = options.periodYears === 3 ? 3 : options.periodYears != null && options.periodYears >= 6 ? 6 : 5
   const deps = options.deps ?? defaultDeps
   const nowMs = deps.now()
 
@@ -346,7 +353,7 @@ export async function getDividendRecoveryBenchmark(
     throw new Error(`too many symbols: ${symbols.length} > ${MAX_BENCHMARK_SYMBOLS}`)
   }
 
-  const cacheKey = `benchmark:${pool ?? `custom:${symbols.join(',')}`}:${mode}:${periodYears}`
+  const cacheKey = `benchmark:raw:${pool ?? `custom:${symbols.join(',')}`}:${mode}:${periodYears}`
   const cached = benchmarkCache.get(cacheKey)
   if (cached && cached.freshUntil > nowMs) {
     return cached.result

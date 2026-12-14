@@ -363,6 +363,7 @@ export const yahooFinanceProvider: MarketDataProvider = {
           low: (quote.low?.[i] ?? 0) * ratio,
           close: adj,
           rawClose,
+          rawHigh: quote.high?.[i] ?? 0,
           volume: quote.volume?.[i] ?? 0,
         }
       })

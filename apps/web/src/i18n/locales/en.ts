@@ -1679,7 +1679,7 @@ export const en: Dict = {
     unfilled: 'Not recovered',
     period3y: '3Y',
     period5y: '5Y',
-    period10y: '10Y',
+    period10y: '6Y',
     radarTitle: 'Recovery Radar: Fill-Days Distribution',
     distributionLabel: 'Fill-days distribution',
     maxFillDaysLabel: 'Longest fill',

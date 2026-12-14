@@ -6,7 +6,7 @@ import type { FillMode } from '@/lib/fill-dividend-recovery'
 export const runtime = 'nodejs'
 
 /**
- * GET /api/dividend-recovery?symbol=00878&mode=close|high&period=3y|5y|10y
+ * GET /api/dividend-recovery?symbol=00878&mode=close|high&period=3y|5y|6y
  * （#339，Spec #338：填息回測統計核心擴充；#340：年限擴充至 10 年）
  * 與 /api/stocks/[symbol]/dividend-recovery 相同回傳結構（完全相容舊版
  * 前端呼叫），摘要內含 distribution（P25／中位數／P75）、
@@ -27,7 +27,7 @@ export async function GET(req: Request) {
   const modeParam = searchParams.get('mode')
   const mode: FillMode = modeParam === 'high' ? 'high' : 'close'
   const periodParam = searchParams.get('period')
-  const periodYears = periodParam === '3y' ? 3 : periodParam === '10y' ? 10 : 5
+  const periodYears = periodParam === '3y' ? 3 : periodParam === '6y' || periodParam === '10y' ? 6 : 5
 
   try {
     const result = await getDividendRecovery(symbol, mode, periodYears)

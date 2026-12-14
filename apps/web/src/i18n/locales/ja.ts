@@ -1679,7 +1679,7 @@ export const ja: Dict = {
     unfilled: '未回復',
     period3y: '直近3年',
     period5y: '直近5年',
-    period10y: '直近10年',
+    period10y: '直近6年',
     radarTitle: '回復レーダー：回復日数の分布',
     distributionLabel: '回復日数の分布',
     maxFillDaysLabel: '最長回復日数',

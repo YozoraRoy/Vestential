@@ -6,7 +6,7 @@
  * 統計數字，不在請求路徑即時重算（#342 教訓）。
  * 呈現：評級與填息率、P25／中位數／P75 天數分佈條、30／60／90 天
  * 填息機率、歷次填息耗時直方圖、貼息回撤警示、進行中除息進度條。
- * 年限切換 3／5／10 年；不配息標的（#328 non_distributing，如 009816）
+ * 年限切換 3／5／6 年；不配息標的（#328 non_distributing，如 009816）
  * 顯示「不配息」說明，不畫空圖表、不呈現填息數字。
  */
 import { useEffect, useMemo, useState } from 'react'
@@ -142,7 +142,7 @@ export function DividendRecoveryRadar({ symbol }: { symbol: string }) {
           <div className="flex gap-1 text-xs">
             {(
               [
-                [10, t.period10y],
+                [6, t.period10y],
                 [5, t.period5y],
                 [3, t.period3y],
               ] as [PeriodYears, string][]
