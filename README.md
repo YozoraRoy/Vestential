@@ -1,13 +1,14 @@
 **English** ｜ [繁體中文](./README_zh.md)
 
-# Vestential — Taiwan & US Stock AI Analysis and Odd-Lot Gift Intelligence Platform
+# Vestential — A 10-Minute-a-Week Investing Dashboard for Working Adults
 
-> **About the name**: **Vestential = Vest + Essential**. *Vest* stands for "invest", *Essential* for "indispensable" — a Taiwan and US stock research platform built for value investors.
-
-Vestential is a Taiwan and US stock investment assistant built on Next.js 15 with a multi-agent architecture. It offers in-depth AI stock analysis, post-close odd-lot quotes, integrated shareholder-meeting gift intelligence, personal holdings P&L estimation (after-tax net P&L, portfolio risk dashboard, trading journal), 60-day moving-average deviation and cycle-entry model backtesting (with AI interpretation), and a closed trading-strategy loop (ideas → backtest → plan).
+> **Positioning**: a Taiwan-stock dashboard for office workers and small investors, built around **regular (dollar-cost) investing** — no daily screen-watching; ten minutes a week on market level, holdings and reminders keeps the discipline.
+>
+> **About the name**: **Vestential = Vest + Essential** — "invest" plus "indispensable".
 
 * **Live site**: [https://vestential.com](https://vestential.com)
 * **Support email**: `service@vestential.com`
+* **Changelog**: [`/changelog`](https://vestential.com/changelog) on the site (entries dated by actual availability)
 
 ---
 
@@ -15,118 +16,156 @@ Vestential is a Taiwan and US stock investment assistant built on Next.js 15 wit
 
 | Module | Route | Highlights | Sign-in |
 | :--- | :--- | :--- | :---: |
-| 🏠 **Home** | `/` | Quick tour of the core features, 6 curated multi-source AI market highlights, closing section on master investors' principles | Not required |
-| 📰 **AI Market Focus** | `/market-focus` | Aggregates cnyes, Economic Daily News and Yahoo Finance into 10 balanced stories with plain-language AI summaries (including structured news-impact fields) | Not required |
-| 🤖 **AI Stock Analysis** | `/analyze` | 12-agent deep dive (technical, sentiment, macro, fundamentals, bull/bear debate, research-director ruling, trader proposal, three-way risk debate, portfolio-manager decision) with a 0.3s circuit breaker for invalid symbols | Required |
-| 🎁 **Odd-Lot Intelligence** | `/odd-lot` | Direct TWSE TWT53U post-close odd-lot data, 7 thematic categories, 5-year gift history cross-validated against official dates | Not required |
-| 💰 **Portfolio P&L** | `/portfolio` | TW/US holdings, bulk broker-statement OCR, the five investment rules, after-tax net P&L shown side by side, total-return spread, a single yield column (trailing 12 months, TTM) with a details modal (YTD, 5-year average at today's price, per-year realized yield on the ex-date prior close), risk dashboard + stress test, card and table views, guest mode with a 120-bit claim code | Partial |
-| 📒 **Trading Journal** | `/journal` (nav entry removed; direct URL still works) | Trade record CRUD + monthly stats + AI review (discipline attribution; shares the tiered quota with `analyze`: 1/day for users, 3/day for admins) | Required |
-| 🌕 **Festival Banner** | Site-wide (below the header) | Automatically shows a greeting banner on the holiday and restores the next day; festival social posts are published fully automatically | Not required |
-| 📉 **MA Deviation Backtest** | `/backtest` | 60-day moving-average deviation algorithm, 3 major swing-style cards, live bidirectional symbol/Chinese-name lookup, top-20 volume ranking, one-click idea backtest, AI interpretation (numbers may not be invented) | Not required |
-| 🔄 **Cycle Entry** | `/cycle-entry` | Scans the whole market for symbols that have "reached a suitable entry point", with cycle timing and strength assessment, updated automatically after close | Not required |
-| ⚔️ **AI Agent Arena** | `/agent-arena` | 4 fixed-persona AI agents (NT$500,000 starting capital) making five-stage decisions on Taiwan time; universe is the top 200 by market cap plus ETFs; trades include dividend credits and remaining-cash disclosure; daily leaderboard | Not required |
-| 📧 **Newsletter** | `/market-focus#subscribe` | One "Market Focus Digest" email per day straight to subscribers (admins additionally receive anomaly alerts); one-click unsubscribe | Not required |
-| 📈 **Symbol Page** | `/stock/[symbol]` | Deep data browsing and the analysis entry point for a single symbol | Not required |
-| 🔐 **Admin Console** | `/admin` | Admin backend (social-post dry run, festival posting, first-reply Q&A toggle, arena inspection, usage, settings) | Admin |
-| 🔐 **Sign In** | `/login` | Google and LINE third-party quick sign-in; manages the daily free quota securely | — |
+| 🏠 Home dashboard | `/` | Market level, curated market-focus highlights, small-investor calendar, core tools | No |
+| 🌡️ Market level | `/market-level` | Historical percentiles and a five-band signal for the TAIEX and market-wide valuation (P/E, P/B, yield) | No |
+| 📰 AI Market Focus | `/market-focus` | Multi-source news (cnyes, Economic Daily News, Yahoo Finance) with plain-language AI summaries | No |
+| 🤖 AI stock analysis | `/analyze` | 12 specialised agents for Taiwan stocks (technical, sentiment, macro, fundamentals, bull/bear debate, three-way risk debate, portfolio-manager ruling); invalid symbols rejected fast | Yes |
+| 📈 Symbol page | `/stock/[symbol]` | Per-symbol data, dividend composition and health check, TDCC chip data, fill-dividend recovery | No |
+| 💰 Portfolio P&L | `/portfolio`, `/portfolio/us` | TW/US holdings, **broker-screenshot AI bulk import**, after-tax net P&L, yield, portfolio risk and stress tests, guest mode | Partial |
+| 📧 Email alerts | settings card on `/portfolio` | Opt-in only: ex-dividend / shareholder-gift last-buy-day windows (1–3 days ahead), MA60 deviation crossings, market-level band changes; daily digest with idempotent de-duplication | Yes |
+| ✉️ Weekly investing dashboard | `/market-focus#subscribe` | Monday-morning email: market level and regular-investing conclusion, personalised holdings recap, market-focus picks, a rotating tool tip | No |
+| 🔁 Regular-investing tools | `/dca`, `/dca-lab`, `/dca-check`, `/drip`, `/cashflow-plan` | DCA simulation and checks, dividend reinvestment, cash-flow planning | No / partial |
+| 📉 Strategy backtesting | `/backtest`, `/cycle-entry` | MA60-deviation backtests, cycle-entry scan, one-click idea backtests with AI interpretation (numbers injected by the engine) | No |
+| 🎁 Odd-lot & gift intelligence | `/odd-lot`, `/shareholder-gift`, `/gift-map`, `/ex-dividend` | TWSE post-close odd-lot data, shareholder-meeting gift categories and history, **gift map** (last-buy-day countdown and claim guide), ex-dividend calendar | No |
+| 🛰️ TDCC chip radar | `/chip-radar`, symbol-page chip card | Weekly TDCC shareholding distribution: large holders / mid holders / retail tiers and a chip-quadrant diagnosis | No |
+| 🔄 ETF rebalance alerts | `/etf-rebalance` | Index-provider rebalance events transcribed from official announcements, cross-ETF merged statistics and impact alerts | No |
+| 🩺 Dividend health check | symbol-page dividend card, `/dividend-refill` | Equalisation-reserve look-through, actual cash received, NHI supplementary-premium safe lot count; fill-dividend recovery (non-distributing ETFs explicitly marked not applicable) | No |
+| 📒 Trading journal | `/journal` | Trade records, monthly stats and AI discipline review | Yes |
+| ⚔️ AI Agent Arena | `/agent-arena` | Simulated contest between 4 fixed-persona AI agents. **Currently frozen**: not expanded, not a traffic engine; schedule reduced to Mondays only | No |
+| 🔐 Admin / sign-in | `/admin`, `/login` | Admin console; Google and LINE sign-in with AI quota management | Yes |
 
-👉 For the algorithms, formulas and workflows behind each feature, see the [Feature & Module Guide](./docs/features-guide.md).
+👉 Algorithms and definitions: [Feature & Module Guide](./docs/features-guide.md).
 
 ---
 
 ## 🏗️ Architecture
 
-The platform uses a modern monorepo layout with a high-availability design:
-
 ```mermaid
-flowchart LR
-    Browser["🌐 Browser (zh-TW / en / ja)"] --> Next["Next.js 15 Web<br/>(App Router + Middleware)"]
-    Next --> AgentEngine["12-Agent Engine<br/>(Primary / Fallback LLMs)"]
-    Next --> DB[("Persistence<br/>Azure SQL / SQLite")]
-    Next --> ExtData["TWSE OpenAPI<br/>Multi-source finance news"]
+flowchart TB
+    User["🌐 Users<br/>(zh-TW / en / ja)"]
+
+    subgraph Azure["Azure App Service (vestential.com)"]
+        Web["Next.js 16 Web App<br/>App Router + API Routes"]
+        Engine["12-Agent AI engine<br/>three-tier LLM fallback"]
+        DB[("Azure SQL Server<br/>(SQLite for local dev)")]
+    end
+
+    subgraph Sched["Schedulers"]
+        GHA["GitHub Actions<br/>data sync / health / deploy"]
+        VM["VM systemd timers<br/>portfolio sync / email alerts / weekly digest"]
+        LogicApp["Azure Logic App<br/>market-focus schedule"]
+    end
+
+    subgraph Sources["External data & services"]
+        TWSE["TWSE OpenAPI<br/>odd-lot / ex-dividend / valuation"]
+        TDCC["TDCC OpenData<br/>weekly shareholding distribution"]
+        MOPS["MOPS<br/>dividend composition / filings"]
+        Yahoo["Yahoo Finance<br/>price history"]
+        News["News sources<br/>cnyes / Economic Daily / Yahoo"]
+        LLM["LLM providers<br/>Gemini, then Groq x2 fallback"]
+        SMTP["SMTP mail<br/>alerts / digest / ops notices"]
+        OAuth["Google / LINE OAuth"]
+    end
+
+    User --> Web
+    Web --> Engine --> LLM
+    Web --> DB
+    Web --> OAuth
+    Web --> SMTP
+    GHA -->|"Bearer-authenticated sync endpoints"| Web
+    VM -->|"Bearer-authenticated cron endpoints"| Web
+    LogicApp --> Web
+    Web --> TWSE
+    Web --> TDCC
+    Web --> MOPS
+    Web --> Yahoo
+    Web --> News
 ```
 
-- **Full stack**: Next.js 15 (React 19, App Router) + Tailwind CSS.
-- **AI engine**: multi-agent collaboration with a three-tier hot fallback (primary Google Gemini → fallback 1, Groq new key → fallback 2, Groq old key, separate pools) plus staggering/backoff so the service stays up (see the tech guide, §4).
-- **Dual database**: SQLite for local development, Azure SQL Server in production, with incremental migrations and anti-wipe protection.
-- **i18n**: built-in Traditional Chinese, English and Japanese routes with live switching.
+- **Stack**: Next.js 16 (React 19, App Router) + Tailwind CSS 4 + TypeScript, npm-workspaces monorepo.
+- **AI engine**: 12 collaborating agents with three-tier hot fallback (Gemini primary, then two Groq tiers on separate key pools) plus staggering/backoff.
+- **Database**: Azure SQL Server in production, SQLite locally; incremental migrations in `packages/database/migrations` (currently up to `047`), applied without wiping existing data.
+- **Deployment**: pushes to `main` trigger GitHub Actions, which builds on the runner, zip-deploys to Azure App Service and verifies `/api/health`.
+- **i18n**: Traditional Chinese, English and Japanese.
 
-👉 For the multi-agent architecture and fault-tolerance design, see the [Architecture & Tech Guide](./docs/architecture-and-tech.md).
+👉 Details: [Architecture & Tech Guide](./docs/architecture-and-tech.md) and [Azure Deployment & Ops Guide](./docs/deployment-and-ops.md).
+
+### Data flow and schedules (Asia/Taipei)
+
+| Job | Runner | Schedule | Purpose |
+| :--- | :--- | :--- | :--- |
+| `sync-oddlot` | GitHub Actions | Weekdays 15:10, 19:10 | TWSE post-close odd-lot sync |
+| `sync-market-level` | GitHub Actions | Weekdays 13:30, 15:30 | Market level and valuation sync |
+| `sync-cycle-entry` | GitHub Actions | Weekdays 16:00 | Cycle-entry scan |
+| `sync-etf-rebalance-stats` | GitHub Actions | Weekdays 16:00 | ETF rebalance statistics snapshot |
+| `sync-etf-dividend` | GitHub Actions | Weekdays 17:40 | ETF dividend composition (MOPS) |
+| `ex-dividend-daily` | GitHub Actions | Weekdays 08:30 | Ex-dividend prewarm and alerts |
+| `sync-tdcc` | GitHub Actions | Mon & Wed 10:00 | TDCC weekly distribution snapshot |
+| `sync-data` | GitHub Actions | Daily 02:30 (extra Mon run) | Gift and MOPS batch data |
+| `health-report` | GitHub Actions | Every 4 hours + daily 08:00 | Health checks and auto-repair |
+| Market-focus sync | Azure Logic App | Periodic | News aggregation and AI digest |
+| Portfolio price sync | VM timer | Weekdays 16:20 | Holdings prices and ex-dividend cache |
+| Email alerts | VM timer | Weekdays 16:30 | Ex-dividend / gift / deviation / level alerts |
+| Weekly dashboard | VM timer | Mondays 08:30 | Weekly digest email |
+| `arena-tick` | GitHub Actions | Mondays, five stages | Arena (frozen; Mondays only) |
+| `deploy` | GitHub Actions | Push to `main` | Build, deploy, health verification |
 
 ---
 
-## 🚀 Quick Start
-
-Three steps to get the full development environment running locally.
-
-### 1. Install dependencies and configure the environment
+## 🚀 Local Development
 
 ```bash
-# install all workspace dependencies
 npm ci
-
-# create your local env file
-cp .env.example .env.local
+cp .env.example .env.local   # fill in your own keys; never commit them
+npm run seed                 # initial odd-lot and gift seed data
+npm run local-build          # build internal packages
+npm run dev                  # http://localhost:3000
 ```
 
-Put your LLM API key in `.env.local` (OpenAI-compatible, Gemini and Groq are supported):
+Common commands: `npm run typecheck`, `npm test`, `npm run lint`, `npm run db:migrate`.
 
-```env
-LLM_PROVIDER=openai
-OPENAI_API_KEY=your_api_key_here
-LLM_BACKEND_URL=https://opencode.ai/zen/v1
-DEEP_THINK_MODEL=big-pickle
-QUICK_THINK_MODEL=big-pickle
-```
+### Environment variables (names only — never commit values)
 
-### 2. Initialize the database and scraping seeds
+| Group | Names |
+| :--- | :--- |
+| LLM | `LLM_PROVIDER`, `OPENAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `LLM_BACKEND_URL`, `DEEP_THINK_MODEL`, `QUICK_THINK_MODEL`, `FALLBACK_LLM_PROVIDER`, `FALLBACK_DEEP_LLM_API_KEY`, `FALLBACK_QUICK_LLM_API_KEY`, `FALLBACK2_LLM_PROVIDER`, `FALLBACK2_DEEP_LLM_API_KEY`, `FALLBACK2_QUICK_LLM_API_KEY`, `LLM_TEMPERATURE` |
+| Auth | `AUTH_SECRET`, `AUTH_BASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `LINE_CLIENT_ID`, `LINE_CLIENT_SECRET`, `ADMIN_EMAILS`, `ADMIN_LINE_USER_IDS` |
+| Database / sync | `DATABASE_URL`, `DATABASE_PATH`, `SYNC_TOKEN` |
+| Mail | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `NOTIFY_FROM`, `NOTIFY_TO` |
+| Social / misc | `THREADS_ACCESS_TOKEN`, `THREADS_USER_ID`, `THREADS_APP_ID`, `THREADS_APP_SECRET`, `ARENA_CRON_ENABLED` |
 
-```bash
-# fetch the initial odd-lot and shareholder-gift data
-npm run seed --workspace=packages/database
-```
-
-### 3. Build and start the service
-
-```bash
-# build all internal packages
-npm run local-build
-
-# start the local dev server
-npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) in your browser to get started.
+Production secrets are injected from Azure Key Vault and GitHub Secrets / App Settings; see the deployment guide.
 
 ---
+
+## 📁 Repository Layout
+
+```text
+apps/web/             Next.js 16 web app (pages, API routes, lib)
+packages/ai-engine/   12-agent analysis engine and LLM fallback
+packages/backtest/    MA60-deviation backtest engine
+packages/cycle-entry/ Cycle-entry engine
+packages/database/    Dual-database layer, migrations, sync scripts
+packages/market-data/ Market data and price-history fetching
+packages/core/        Shared types and constants
+docs/                 Feature, architecture, deployment and auth guides (English + *_zh.md)
+infra/                Azure Logic App and related infrastructure definitions
+.github/workflows/    Deployment and scheduled workflows
+```
 
 ## 📚 Documentation Index
 
-To keep things maintainable, detailed specs and operating guides live in the `docs/` directory.
+- [Feature & Module Guide](./docs/features-guide.md)
+- [Architecture & Tech Guide](./docs/architecture-and-tech.md)
+- [Azure Deployment & Ops Guide](./docs/deployment-and-ops.md)
+- [Auth & Quota Guide](./docs/auth-and-quota.md)
+- [Custom Domain Email Setup](./docs/custom-domain-email-setup.md)
+- [Design Assets](./docs/design/)
 
-> **Note**: the documents under `docs/` use English as the main version, with a Traditional Chinese version alongside as `*_zh.md` (e.g. `features-guide_zh.md`).
-
-- 📖 **[Feature & Module Guide](./docs/features-guide.md)**
-  Covers portfolio P&L (after-tax net P&L, portfolio risk, trading journal, table view), screenshot OCR, the 7 odd-lot gift categories, MA-deviation backtesting (with AI interpretation and the idea flow), cycle entry, the AI Agent Arena (NT$500k start, top-200 universe), and the admin/social-editor rules (festival posting, first-reply Q&A).
-- ⚙️ **[Architecture & Tech Guide](./docs/architecture-and-tech.md)**
-  Monorepo layout, 12-agent collaboration logic, the 0.3s circuit breaker, primary/fallback dual-model redundancy, persistence, and the modules added in 2026-09.
-- ☁️ **[Azure Deployment & Ops Guide](./docs/deployment-and-ops.md)**
-  GitHub Actions CI/CD, the packaging trick that avoids the Oryx out-of-memory failure, the secrets list, the issue-driven dev loop (`/dev-loop`), 9 scheduled jobs plus auto deploy, social-credential operations and troubleshooting.
-- 🔐 **[Auth & Quota Guide](./docs/auth-and-quota.md)**
-  Google and LINE OAuth setup, JWT session security, the tiered AI analysis quota (1/day for users, 3/day for admins) and the 10-image recognition quota.
-- ✉️ **[Custom Domain Email Setup](./docs/custom-domain-email-setup.md)**
-  Building a 100% free `service@vestential.com` support inbox with Spaceship forwarding plus Gmail SMTP.
-- 🎨 **[Design Assets](./docs/design/)**
-  Design guideline (`design-guideline.md`) and the logo history (`docs/design/icons/`).
+> Docs use English as the main version, with Traditional Chinese alongside as `*_zh.md`.
 
 ---
 
 ## 📄 License
 
-This project is released under the **Sustainable Use License 1.0 (SUL)** (fair-code / source-available, the same model as n8n):
-
-- ✅ **Personal, research and non-commercial use**: free of charge. The source is public on GitHub, open for study and personal use.
-- ❌ **Commercial restriction**: deploying this project or a derivative as a paid commercial service, or reselling it to third parties, is not allowed without permission.
-- 🔒 **Commercial licensing**: for commercial use, open a GitHub [Issue](https://github.com/YozoraRoy/vestential/issues) or email `service@vestential.com`.
-
-See [`LICENSE`](./LICENSE) for the full terms.
+Released under the **Sustainable Use License 1.0 (SUL)** (fair-code / source-available, the same model as n8n): free for personal, research and non-commercial use; deploying it as a paid commercial service or reselling it requires permission. For commercial licensing, open a GitHub Issue or email `service@vestential.com`. See [`LICENSE`](./LICENSE) for the full terms.
