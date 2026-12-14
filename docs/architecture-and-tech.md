@@ -2,7 +2,7 @@
 
 # Architecture & Tech Guide
 
-This document explains Vestential's monorepo layout, the 12-Agent AI collaboration engine, the two-tier LLM fallback and the dual-database persistence mechanism.
+This document explains Vestential's monorepo layout, the 12-Agent AI collaboration engine, the three-tier LLM fallback and the dual-database persistence mechanism.
 
 ---
 
@@ -10,52 +10,40 @@ This document explains Vestential's monorepo layout, the 12-Agent AI collaborati
 
 ```mermaid
 flowchart TB
-    User["🌐 User browser<br/>(zh-TW / en / ja supported)"]
+    User["🌐 Users (zh-TW / en / ja)"]
 
-    subgraph Actions["Scheduling & Ops (GitHub Actions)"]
-        Cron_MF["sync-market-focus<br/>fetch multi-source news every 6 hours"]
-        Cron_ODD["sync-oddlot<br/>sync odd-lot at 15:10 every weekday"]
-        Cron_Health["health-report<br/>health check and auto repair"]
-        Cron_ARENA["arena-tick + in-process<br/>arena five stages"]
-        Cron_SOCIAL["check-social-tokens<br/>check social credentials daily at 03:30"]
-        Cron_MISC["sync-data / sync-cycle-entry<br/>sync-portfolio-prices / social-festival<br/>(simplified diagram, see deployment-and-ops.md §3 for the rest)"]
+    subgraph Sched["Scheduling & ops"]
+        GHA["GitHub Actions<br/>data sync / health / deploy"]
+        VM["VM systemd timers<br/>portfolio sync / email alerts / weekly digest"]
+        LogicApp["Azure Logic App<br/>market-focus schedule"]
     end
 
-    subgraph Web["Core Application (Next.js 15 App Router)"]
-        MW["Middleware (i18n routing / Cookie)"]
-        Pages["Presentation layer (/analyze /portfolio /backtest /cycle-entry /odd-lot<br/>/market-focus /agent-arena /admin /stock)"]
-        API["API routes (OAuth / SSE streaming / Refresh / Health / Social / Arena)"]
-    end
-
-    subgraph CoreEngine["Multi-agent & model layer"]
-        AgentEngine["12-Agent AI analysis engine<br/>(@stock/ai-engine)"]
-        Guard["0.3s invalid-symbol circuit breaker"]
-        LLM_Primary["Primary (Google Gemini)"]
-        LLM_Fallback["Fallback tier1 (Groq new key)"]
-        LLM_Fallback2["Fallback tier2 (Groq old key)"]
+    subgraph Web["Core application (Azure App Service, vestential.com)"]
+        Pages["Next.js 16 pages<br/>/ /market-level /analyze /portfolio<br/>/backtest /odd-lot /gift-map /chip-radar<br/>/etf-rebalance /changelog /admin"]
+        API["API routes<br/>OAuth / SSE / sync / cron / health"]
+        Engine["12-Agent AI engine<br/>three-tier LLM fallback (Gemini, then Groq x2)"]
     end
 
     subgraph DataLayer["Data & external services"]
-        DB[("Persistence<br/>Azure SQL Server / SQLite (NFS)")]
-        TWSE["TWSE official OpenAPI (TWT53U / t187ap41_L)"]
-        NewsSources["Financial media pool (cnyes / Economic Daily News / Yahoo / Google News RSS)"]
-        Mail["SMTP mail server (Gmail / custom mailbox)"]
+        DB[("Azure SQL Server<br/>SQLite locally, migrations up to 047")]
+        TWSE["TWSE OpenAPI<br/>odd-lot / ex-dividend / valuation"]
+        TDCC["TDCC OpenData<br/>weekly shareholding distribution"]
+        MOPS["MOPS<br/>dividend composition / filings"]
+        Yahoo["Yahoo Finance / news sources"]
+        Mail["SMTP<br/>alerts / digest / ops notices"]
     end
 
-    User --> MW --> Pages
-    Pages --> API
-    API --> AgentEngine
-    AgentEngine --> Guard
-        Guard --> LLM_Primary
-        LLM_Primary -.->|auto-switch on connection failure/rate limit| LLM_Fallback
-        LLM_Fallback -.->|switch when still failing| LLM_Fallback2
+    User --> Pages --> API
+    API --> Engine
     API --> DB
-    Cron_MF -->|Bearer SYNC_TOKEN| API
-    Cron_ODD -->|Bearer SYNC_TOKEN| API
-    Cron_Health -->|auto-repair endpoint| API
     API --> TWSE
-    API --> NewsSources
+    API --> TDCC
+    API --> MOPS
+    API --> Yahoo
     API --> Mail
+    GHA -->|"Bearer-authenticated"| API
+    VM -->|"Bearer-authenticated"| API
+    LogicApp --> API
 ```
 
 ---
@@ -66,7 +54,7 @@ The project is managed with an npm workspaces architecture:
 
 | Package / directory | Responsibility |
 | :--- | :--- |
-| **`apps/web`** | Next.js 15 modern web front end, using the App Router, Tailwind CSS and Server Actions. |
+| **`apps/web`** | Next.js 16 modern web front end, using the App Router, Tailwind CSS and Server Actions. |
 | **`packages/ai-engine`** | 12 specialist analysis agents, prompt templates, the 0.3s invalid-instrument gate and the investment-rules engine. |
 | **`packages/backtest`** | The 60-day moving-average deviation backtest algorithm, win-rate computation and historical backtest data caching. |
 | **`packages/cycle-entry`** | The cycle-entry backtest engine (`rules.ts` / `runSignalBacktest`), used by `/cycle-entry` and the admin. |
@@ -139,7 +127,7 @@ This platform supports both lightweight local development and a high-availabilit
 
 ## 6. Internationalization and SEO
 
-- **Next.js 15 Middleware routing**: fully supports **Traditional Chinese (`zh-TW`)**, **English (`en`)** and **Japanese (`ja`)**. It determines the preference automatically via Cookie and Accept-Language, and keeps switching free of redirects.
+- **Next.js 16 Middleware routing**: fully supports **Traditional Chinese (`zh-TW`)**, **English (`en`)** and **Japanese (`ja`)**. It determines the preference automatically via Cookie and Accept-Language, and keeps switching free of redirects.
 - **Dynamic sitemap and metadata**: dynamically generates `sitemap.xml` and `robots.txt`, publicly declaring the canonical and alternate links for all locales, meeting modern search-engine-optimization standards.
 
 ---
@@ -172,3 +160,23 @@ The following modules went live successively in 2026-09; for details and operati
 - Strategy loop: one-click idea backtest, structured news impact, backtest AI interpretation (figures injected by the engine, no made-up ones), structured Trader; no additional quota.
 - Portfolio risk: concentration + three scenarios + AI summary (shared quota); trading journal `/journal`: CRUD + monthly stats + AI review.
 - Holdings records card | table dual view (table by default on desktop); the calculator page shows the after-tax net P&L side by side. For details see §1, §3~§4 and §9 of `docs/features-guide.md`.
+
+---
+
+## 8. Modules Added by 2026-12 and Current State (Outline)
+
+Positioning has narrowed to a "10-minute-a-week investing dashboard for working adults" built around regular investing; the AI Arena is frozen (not expanded, not a traffic engine, `arena-tick` reduced to Mondays only). The modules below are live; definitions follow the header comments in each lib file and the feature guide.
+
+### 8.1 Email alerts and the weekly investing dashboard
+- Email alerts (`lib/email-alerts.ts`, migration `041`): targets come from the user's holdings and mail goes only to users who opted in. Four triggers: 1–3 days before the ex-dividend last-buy day, 1–3 days before the shareholder-gift last-buy day, MA60-deviation crossings, and market-level band changes. Idempotency keys combine type, symbol and event date, written to `alert_events` only after a successful send. A VM timer calls `/api/cron/email-alerts` on weekdays at 16:30 Taipei time.
+- Weekly digest (`lib/weekly-digest.ts`): sent Mondays 08:30 Taipei time by a VM timer — market level and regular-investing conclusion, a personalised holdings recap (for subscribers whose email is bound to an account with holdings), market-focus picks and a tool tip; de-duplicated by ISO week. The market-focus AI digest is produced once and distributed in three places (site, social, weekly email).
+
+### 8.2 Data radars
+- TDCC chip radar (`/chip-radar`, migration `043`): TDCC OpenData exposes only the latest week, so `sync-tdcc.yml` snapshots it idempotently on Mondays and Wednesdays at 10:00 Taipei time to accumulate history; retail (≤50 lots) is tiers 1–8, tiers 16/17 excluded.
+- ETF rebalance alerts (`/etf-rebalance`, migrations `044`/`046`): no free structured event API exists, so events are transcribed from index-provider announcements; historical statistics are precomputed into a snapshot by schedule and the request path only reads the snapshot.
+- Dividend health check and fill-dividend recovery (symbol page, `lib/dividend-health-check.ts`): equalisation-reserve look-through, actual cash received, NHI safe lot count; non-distributing ETFs carry a `non_distributing` grade marking the metric not applicable.
+- Gift map (`/gift-map`): last-buy-day countdown, claim-eligibility classes and claim guide. Market level (`/market-level`) derives percentile bands from TWSE index and BWIBBU valuation data.
+- Site changelog (`/changelog`): entries are dated by actual availability, never pre-written.
+
+### 8.3 Schedule index
+The full schedule table (GitHub Actions, VM timers, Azure Logic App, Asia/Taipei times) is in the README "Data flow and schedules" table; deployment and ops details are in `docs/deployment-and-ops.md`.

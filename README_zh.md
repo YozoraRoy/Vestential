@@ -1,133 +1,171 @@
 [English](./README.md) ｜ **繁體中文**
 
-# Vestential 台灣股票 AI 分析與零股紀念品情報平台
+# Vestential — 上班族每週 10 分鐘投資儀表板
 
-> **名稱由來**：**Vestential = Vest + Essential**。Vest 代表「投資」、Essential 代表「不可或缺」——專為價值投資人打造的台股與美股研究平台。
+> **定位**：為上班族與小資投資人打造的台股投資儀表板，以**定期定額**為主軸——不用天天盯盤，每週花 10 分鐘看水位、持股與提醒，就能維持紀律。
+>
+> **名稱由來**：**Vestential = Vest + Essential**。Vest 代表「投資」、Essential 代表「不可或缺」。
 
-Vestential 是基於 Next.js 15 與多代理人協作架構（Multi-Agent Architecture）開發的台股與美股投資輔助系統，提供 AI 深度個股分析、盤後零股行情、股東會紀念品整合情報、個人持股損益試算（含稅費淨損益、組合風險儀表板、交易日誌）、季線乖離與週期進場模型回測（含 AI 解讀）、交易策略閉環（點子→回測→計畫）。
-
-* **線上體驗網站**：[https://vestential.com](https://vestential.com)
-* **官方客服信箱**：`service@vestential.com`
+* **線上網站**：[https://vestential.com](https://vestential.com)
+* **客服信箱**：`service@vestential.com`
+* **更新日誌**：站上 [`/changelog`](https://vestential.com/changelog)（條目日期為實際可用日）
 
 ---
 
-## 🌟 核心功能一覽
+## 🌟 功能總覽
 
-| 功能模組 | 路由路徑 | 功能重點與特色 | 登入需求 |
+| 模組 | 路由 | 重點 | 登入 |
 | :--- | :--- | :--- | :---: |
-| 🏠 **平台首頁** | `/` | 核心功能快速導覽、精選 6 則多來源 AI 市場焦點、大師投資心法收尾 | 免登入 |
-| 📰 **AI 市場焦點** | `/market-focus` | 聚合鉅亨、經濟日報與 Yahoo 股市，產出 10 則平衡報導與「說人話」AI 重點摘要（含新聞影響結構化欄位） | 免登入 |
-| 🤖 **AI 個股分析** | `/analyze` | 12-Agent 深度研判（技術、情緒、總經、基本面、多空辯論、研究主管裁決、交易員提案、風險三方激辯、組合經理定案），具備 0.3 秒無效標的熔斷門禁 | 需登入 |
-| 🎁 **零股情報** | `/odd-lot` | 直連證交所 TWT53U 盤後零股數據、7 大主題分類、近 5 年紀念品歷程與官方日期交叉驗證 | 免登入 |
-| 💰 **個人損益試算** | `/portfolio` | 台美股持倉、券商截圖 AI 批次辨識、5 大投資法則、含稅費淨損益並列、總報酬裸價差、殖利率單欄（近 12 個月 TTM）＋明細 modal（當年 YTD、5 年平均（現價口徑）、逐年已實現殖利率（÷除息日昨收））、組合風險儀表板＋壓力測試、卡片｜表格雙檢視、訪客模式與 120-bit 認領碼 | 部分功能需登入 |
-| 📒 **交易日誌** | `/journal`（導覽入口已移除，直連仍可進入） | 交易紀錄 CRUD＋月統計＋AI 覆盤（紀律歸因，與 analyze 共用分級額度：一般每日 1 次／管理員每日 3 次） | 需登入 |
-| 🌕 **節慶橫幅** | 全站（Header 下方） | 節日當天自動顯示賀圖橫幅、隔日恢復；節慶社群賀文全自動發布 | 免登入 |
-| 📉 **季線乖離回測** | `/backtest` | 60 日均線（季線）乖離率演算法、3 大波段風格卡片、代號與中文名即時雙向辨識、Top 20 成交量排行、點子一鍵回測、AI 解讀區（數字禁自創） | 免登入 |
-| 🔄 **週期進場** | `/cycle-entry` | 掃描全市場找出「已現合適進場點」標的，提供週期進場時點與強度判斷，盤後自動更新 | 免登入 |
-| ⚔️ **AI Agent 競技場** | `/agent-arena` | 4 隻固定角色 AI agent（起始資金 NT$500,000）依台灣時間五階段實戰決策，標的池為市值前 200＋ETF，交易含股息入帳與剩餘資金揭露，交易競賽與每日排行榜 | 免登入 |
-| 📧 **電子報訂閱** | `/market-focus#subscribe` | 每日一封「市場焦點總覽」直送訂閱者信箱（管理員另收異常告警），一鍵退訂 | 免登入 |
-| 📈 **個股頁** | `/stock/[symbol]` | 單一標的的深度資料瀏覽與分析入口 | 免登入 |
-| 🔐 **後台管理** | `/admin` | 管理員後台（社群小編乾跑、節慶發文、首回覆提問開關、競技場檢視、使用量、設定等） | 需管理員 |
-| 🔐 **會員登入** | `/login` | Google 與 LINE 第三方快速登入，安全管理每日免費配額 | — |
+| 🏠 首頁儀表板 | `/` | 大盤水位、市場焦點精選、小資行事曆與核心工具入口 | 免 |
+| 🌡️ 大盤水位 | `/market-level` | 加權指數與全市場估值（本益比／淨值比／殖利率）的歷史分位與五段燈號 | 免 |
+| 📰 AI 市場焦點 | `/market-focus` | 鉅亨、經濟日報、Yahoo 股市等多來源新聞，AI 白話摘要與影響結構化 | 免 |
+| 🤖 AI 個股分析 | `/analyze` | 12 個分工代理人深度研判台股（技術、情緒、總經、基本面、多空辯論、風險三方、組合經理定案），無效代號快速熔斷 | 需 |
+| 📈 個股頁 | `/stock/[symbol]` | 單一標的資料、配息組成與健檢、集保籌碼、填息力等卡片 | 免 |
+| 💰 持股損益 | `/portfolio`、`/portfolio/us` | 台美股持倉、**券商截圖 AI 批次辨識匯入**、含稅費淨損益、殖利率、組合風險與壓力測試、訪客模式 | 部分 |
+| 📧 Email 提醒 | `/portfolio` 設定卡 | 主動開啟者才寄：除息／紀念品最後買進日前 1–3 天、季線乖離穿越、水位燈號變化；每日摘要＋冪等去重 | 需 |
+| ✉️ 每週投資儀表板（週報） | `/market-focus#subscribe` | 每週一早上寄送：本週水位與定期定額結論、個人化持股週報、市場焦點精選、工具小提示 | 免 |
+| 🔁 定期定額工具 | `/dca`、`/dca-lab`、`/dca-check`、`/drip`、`/cashflow-plan` | 定期定額試算與檢查、股息再投入、現金流規劃 | 免／部分 |
+| 📉 策略回測 | `/backtest`、`/cycle-entry` | 季線（MA60）乖離回測、週期進場掃描、點子一鍵回測與 AI 解讀（數字由引擎注入） | 免 |
+| 🎁 零股與紀念品情報 | `/odd-lot`、`/shareholder-gift`、`/gift-map`、`/ex-dividend` | 證交所盤後零股、股東會紀念品分類與歷年紀錄、**紀念品地圖**（最後買進倒數與代領攻略）、除息行事曆 | 免 |
+| 🛰️ TDCC 集保雷達 | `/chip-radar`、個股頁籌碼卡 | 集保股權分散週資料：千張大戶／中實戶／散戶級距與籌碼四象限診斷 | 免 |
+| 🔄 ETF 換股預警 | `/etf-rebalance` | 指數公司公告人工摘錄的換股事件、跨 ETF 合併統計與衝擊預警 | 免 |
+| 🩺 配息健檢 | 個股頁配息卡、`/dividend-refill` | 收益平準金穿透、實領金額、二代健保安全張數；填息力（不配息 ETF 明確標示不適用） | 免 |
+| 📒 交易日誌 | `/journal` | 交易紀錄、月統計與 AI 紀律覆盤 | 需 |
+| ⚔️ AI 投資競技場 | `/agent-arena` | 4 隻固定角色 AI agent 的模擬競賽。**目前凍結**：不擴大、不列入流量引擎，排程僅保留每週一場次 | 免 |
+| 🔐 後台／登入 | `/admin`、`/login` | 管理後台；Google 與 LINE 第三方登入與 AI 配額管理 | 需 |
 
-👉 各項功能的深入演算法、公式與操作流程，請參閱 [核心功能與模組手冊](./docs/features-guide_zh.md)。
+👉 各功能演算法與口徑細節見 [核心功能與模組手冊](./docs/features-guide_zh.md)。
 
 ---
 
-## 🏗️ 系統架構簡介
-
-平台採用現代化 Monorepo 架構與高可用性設計：
+## 🏗️ 系統架構
 
 ```mermaid
-flowchart LR
-    Browser["🌐 瀏覽器 (zh-TW / en / ja)"] --> Next["Next.js 15 Web<br/>(App Router + Middleware)"]
-    Next --> AgentEngine["12-Agent 協作引擎<br/>(Primary / Fallback 雙 LLM)"]
-    Next --> DB[("持久化資料庫<br/>Azure SQL / SQLite")]
-    Next --> ExtData["TWSE OpenAPI<br/>財經新聞多來源池"]
+flowchart TB
+    User["🌐 使用者<br/>(zh-TW / en / ja)"]
+
+    subgraph Azure["Azure App Service（vestential.com）"]
+        Web["Next.js 16 Web App<br/>App Router + API Routes"]
+        Engine["12-Agent AI 引擎<br/>三層 LLM 備援"]
+        DB[("Azure SQL Server<br/>（本機開發用 SQLite）")]
+    end
+
+    subgraph Sched["排程"]
+        GHA["GitHub Actions<br/>資料同步 / 健康檢查 / 部署"]
+        VM["VM systemd timers<br/>持股同步 / Email 提醒 / 週報"]
+        LogicApp["Azure Logic App<br/>市場焦點排程"]
+    end
+
+    subgraph Sources["外部資料與服務"]
+        TWSE["TWSE OpenAPI<br/>零股 / 除息 / 大盤估值"]
+        TDCC["TDCC OpenData<br/>集保股權分散（週）"]
+        MOPS["MOPS 公開資訊觀測站<br/>配息組成 / 公告"]
+        Yahoo["Yahoo Finance<br/>歷史價量"]
+        News["財經新聞來源<br/>鉅亨 / 經濟日報 / Yahoo"]
+        LLM["LLM 供應商<br/>Gemini → Groq（兩層備援）"]
+        SMTP["SMTP 寄信<br/>提醒 / 週報 / 告警"]
+        OAuth["Google / LINE OAuth"]
+    end
+
+    User --> Web
+    Web --> Engine --> LLM
+    Web --> DB
+    Web --> OAuth
+    Web --> SMTP
+    GHA -->|"Bearer 驗證的同步端點"| Web
+    VM -->|"Bearer 驗證的 cron 端點"| Web
+    LogicApp --> Web
+    Web --> TWSE
+    Web --> TDCC
+    Web --> MOPS
+    Web --> Yahoo
+    Web --> News
 ```
 
-- **全端框架**：Next.js 15 (React 19, App Router) + Tailwind CSS。
-- **AI 推理引擎**：多代理人協作機制，三層熱備援（主 Google Gemini → 備援一 Groq 新 key → 備援二 Groq 舊 key，不同池）＋錯峰／退避，保障服務不中斷（詳見技術手冊 §4）。
-- **雙資料庫相容**：本地開發採用 SQLite，雲端生產環境支援 Azure SQL Server，配備資料增量遷移與防洗保護。
-- **國際化語系**：內建中、英、日三語系路由與即時切換。
+- **全端框架**：Next.js 16（React 19、App Router）+ Tailwind CSS 4 + TypeScript，npm workspaces monorepo。
+- **AI 引擎**：12 代理人協作，三層熱備援（主 Gemini → Groq 備援一 → Groq 備援二，不同 key 池）＋錯峰／退避。
+- **資料庫**：生產 Azure SQL Server、本機 SQLite；`packages/database/migrations` 增量遷移（目前至 `047`），啟動時只做增量升級、不清空既有資料。
+- **部署**：push 至 `main` 觸發 GitHub Actions，在 runner 建置打包後 zipdeploy 至 Azure App Service，並以 `/api/health` 驗證。
+- **國際化**：繁體中文、英文、日文三語系。
 
-👉 深入了解多代理人協作架構與容錯機制，請參閱 [系統架構與技術手冊](./docs/architecture-and-tech_zh.md)。
+👉 細節見 [系統架構與技術手冊](./docs/architecture-and-tech_zh.md) 與 [Azure 部署與維運手冊](./docs/deployment-and-ops_zh.md)。
+
+### 資料流與排程（台灣時間）
+
+| 排程 | 執行者 | 時間 | 用途 |
+| :--- | :--- | :--- | :--- |
+| `sync-oddlot` | GitHub Actions | 工作日 15:10、19:10 | TWSE 盤後零股同步 |
+| `sync-market-level` | GitHub Actions | 工作日 13:30、15:30 | 大盤水位與估值同步 |
+| `sync-cycle-entry` | GitHub Actions | 工作日 16:00 | 週期進場掃描 |
+| `sync-etf-rebalance-stats` | GitHub Actions | 工作日 16:00 | ETF 換股統計快照預算 |
+| `sync-etf-dividend` | GitHub Actions | 工作日 17:40 | ETF 配息組成同步（MOPS） |
+| `ex-dividend-daily` | GitHub Actions | 工作日 08:30 | 除息資料預熱與提醒 |
+| `sync-tdcc` | GitHub Actions | 週一、週三 10:00 | TDCC 集保週資料快照 |
+| `sync-data` | GitHub Actions | 每日 02:30（週一加跑） | 紀念品與 MOPS 批次資料 |
+| `health-report` | GitHub Actions | 每 4 小時＋每日 08:00 | 健康檢查與自動修復 |
+| 市場焦點同步 | Azure Logic App | 定期觸發 | 新聞聚合與 AI 總覽 |
+| 持股現價同步 | VM timer | 工作日 16:20 | 持倉現價與除息快取 |
+| Email 提醒 | VM timer | 工作日 16:30 | 除息／紀念品／乖離／水位提醒 |
+| 每週投資儀表板 | VM timer | 週一 08:30 | 週報寄送 |
+| `arena-tick` | GitHub Actions | 週一五階段 | 競技場（凍結中，僅保留週一） |
+| `deploy` | GitHub Actions | push 至 `main` | 建置、部署與健康驗證 |
 
 ---
 
-## 🚀 快速開始 (Quick Start)
-
-三步驟即可在本機端啟動完整的開發環境：
-
-### 1. 安裝套件與設定環境
+## 🚀 本機開發
 
 ```bash
-# 安裝所有工作區相依套件
 npm ci
-
-# 建立本機環境變數檔案
-cp .env.example .env.local
+cp .env.example .env.local   # 填入自己的金鑰，勿提交
+npm run seed                 # 初始零股與紀念品種子資料
+npm run local-build          # 建置內部套件
+npm run dev                  # http://localhost:3000
 ```
 
-在 `.env.local` 填入您的 LLM API Key（支援 OpenAI 相容規格、Gemini 或 Groq）：
+常用指令：`npm run typecheck`、`npm test`、`npm run lint`、`npm run db:migrate`。
 
-```env
-LLM_PROVIDER=openai
-OPENAI_API_KEY=your_api_key_here
-LLM_BACKEND_URL=https://opencode.ai/zen/v1
-DEEP_THINK_MODEL=big-pickle
-QUICK_THINK_MODEL=big-pickle
-```
+### 環境變數（僅列名稱，值請勿寫入 repo）
 
-### 2. 初始化資料庫與爬蟲種子
+| 分組 | 名稱 |
+| :--- | :--- |
+| LLM | `LLM_PROVIDER`、`OPENAI_API_KEY`、`GOOGLE_GENERATIVE_AI_API_KEY`、`LLM_BACKEND_URL`、`DEEP_THINK_MODEL`、`QUICK_THINK_MODEL`、`FALLBACK_LLM_PROVIDER`、`FALLBACK_DEEP_LLM_API_KEY`、`FALLBACK_QUICK_LLM_API_KEY`、`FALLBACK2_LLM_PROVIDER`、`FALLBACK2_DEEP_LLM_API_KEY`、`FALLBACK2_QUICK_LLM_API_KEY`、`LLM_TEMPERATURE` |
+| 登入 | `AUTH_SECRET`、`AUTH_BASE_URL`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`LINE_CLIENT_ID`、`LINE_CLIENT_SECRET`、`ADMIN_EMAILS`、`ADMIN_LINE_USER_IDS` |
+| 資料庫／同步 | `DATABASE_URL`、`DATABASE_PATH`、`SYNC_TOKEN` |
+| 寄信 | `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASS`、`NOTIFY_FROM`、`NOTIFY_TO` |
+| 社群／其他 | `THREADS_ACCESS_TOKEN`、`THREADS_USER_ID`、`THREADS_APP_ID`、`THREADS_APP_SECRET`、`ARENA_CRON_ENABLED` |
 
-```bash
-# 抓取台股零股與股東會紀念品初始數據
-npm run seed --workspace=packages/database
-```
-
-### 3. 編譯與啟動服務
-
-```bash
-# 編譯所有內部套件
-npm run local-build
-
-# 啟動本機開發伺服器
-npm run dev
-```
-
-開啟瀏覽器造訪 [http://localhost:3000](http://localhost:3000) 即可開始使用。
+生產環境的機密由 Azure Key Vault 與 GitHub Secrets／App Settings 注入，詳見部署手冊。
 
 ---
 
-## 📚 專案文檔手冊索引
+## 📁 目錄結構
 
-為了便於維護與深入查閱，詳細技術規格與操作指引已獨立整理於 `docs/` 目錄：
+```text
+apps/web/            Next.js 16 Web App（頁面、API routes、lib）
+packages/ai-engine/  12-Agent 分析引擎與 LLM 備援
+packages/backtest/   季線乖離回測引擎
+packages/cycle-entry/ 週期進場引擎
+packages/database/   雙資料庫抽象層、migrations、同步腳本
+packages/market-data/ 行情與歷史價量擷取
+packages/core/       共用型別與常數
+docs/                功能、架構、部署、認證等手冊（英文主檔＋*_zh.md）
+infra/               Azure Logic App 等基礎設施定義
+.github/workflows/   部署與排程 workflows
+```
 
-> **註**：`docs/` 文件以英文為主檔，繁體中文版以 `*_zh.md` 並列（例：`features-guide_zh.md`）。
+## 📚 文件索引
 
-- 📖 **[核心功能與模組手冊](./docs/features-guide_zh.md)**  
-  收錄個人損益試算（含稅費淨損益、組合風險、交易日誌、表格檢視）、截圖 OCR、零股紀念品 7 大分類、季線乖離回測（含 AI 解讀與點子流）、週期進場、AI Agent 競技場（50 萬起始、前 200 池）、後台與社群小編（含節慶發文、首回覆提問）規範。
-- ⚙️ **[系統架構與技術手冊](./docs/architecture-and-tech_zh.md)**  
-  Monorepo 結構、12-Agent 協作邏輯、0.3 秒熔斷門禁、Primary/Fallback 雙模型備援、持久化儲存機制與 2026-09 新增模組。
-- ☁️ **[Azure 部署與維運手冊](./docs/deployment-and-ops_zh.md)**  
-  GitHub Actions 自動化 CI/CD、繞過 Oryx 記憶體不足的打包技巧、Secrets 清單、Issue 驅動開發鏈路（`/dev-loop`）、9 個定時排程＋自動部署、社群憑證維運與排錯步驟。
-  > **註（每日優化規劃與巡檢）**：台股平台之每日網站巡檢與優化規劃建單（原 VM `opencode-stock-audit`）已統一移轉至 **AI Control Center（`YozoraRoy/ai-control-center` 的 `/audit` 頁面，見 Issue #31）** 單一託管，本專案端不另設第二套重複排程。
-- 🔐 **[身分驗證與配額規範手冊](./docs/auth-and-quota_zh.md)**  
-  Google 與 LINE OAuth 申請流程、JWT Session 安全規範、分級 AI 分析配額（一般每日 1 次／管理員每日 3 次）與 10 次圖片辨識配額機制。
-- ✉️ **[品牌專屬客服信箱建置手冊](./docs/custom-domain-email-setup_zh.md)**  
-  利用 Spaceship 免費轉寄 + Gmail SMTP 建立 `service@vestential.com` 的 100% 免費官方客服信箱教學。
-- 🎨 **[品牌設計資產](./docs/design/)**  
-  設計準則（`design-guideline.md`）與歷代 Logo 產出（`docs/design/icons/`）。
+- [核心功能與模組手冊](./docs/features-guide_zh.md)
+- [系統架構與技術手冊](./docs/architecture-and-tech_zh.md)
+- [Azure 部署與維運手冊](./docs/deployment-and-ops_zh.md)
+- [身分驗證與配額規範](./docs/auth-and-quota_zh.md)
+- [品牌專屬客服信箱建置](./docs/custom-domain-email-setup_zh.md)
+- [設計資產](./docs/design/)
+
+> `docs/` 以英文為主檔，繁體中文版以 `*_zh.md` 並列。
 
 ---
 
-## 📄 授權條款 (License)
+## 📄 授權
 
-本專案採用 **Sustainable Use License 1.0 (SUL)**（fair-code / source-available 授權模式，同 n8n）：
-
-- ✅ **個人學習、研究與非商業用途**：完全免費，原始碼公開於 GitHub 可自由研讀與個人使用。
-- ❌ **商業營利限制**：嚴禁未經許可將本專案或其衍生版本部署為商用收費服務或轉售予第三方。
-- 🔒 **商業授權合作**：若有商用需求，請透過 GitHub [Issues](https://github.com/YozoraRoy/vestential/issues) 提出，或寄信至官方信箱 `service@vestential.com`。
-
-完整條款細節請參閱 [`LICENSE`](./LICENSE)。
+本專案採用 **Sustainable Use License 1.0 (SUL)**（fair-code / source-available，同 n8n 模式）：個人學習、研究與非商業用途免費；未經許可不得部署為商用收費服務或轉售。商業授權請開 GitHub Issue 或寄信至 `service@vestential.com`。完整條款見 [`LICENSE`](./LICENSE)。

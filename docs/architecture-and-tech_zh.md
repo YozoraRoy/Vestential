@@ -2,7 +2,7 @@
 
 # 系統架構與技術手冊
 
-本文件說明 Vestential 的 Monorepo 結構、12-Agent AI 協作引擎、雙層 LLM 備援與雙資料庫持久化機制。
+本文件說明 Vestential 的 Monorepo 結構、12-Agent AI 協作引擎、三層 LLM 備援與雙資料庫持久化機制。
 
 ---
 
@@ -10,52 +10,40 @@
 
 ```mermaid
 flowchart TB
-    User["🌐 使用者瀏覽器<br/>(支援 zh-TW / en / ja)"]
+    User["🌐 使用者 (zh-TW / en / ja)"]
 
-    subgraph Actions["排程與維運 (GitHub Actions)"]
-        Cron_MF["sync-market-focus<br/>每 6 小時抓取多來源新聞"]
-        Cron_ODD["sync-oddlot<br/>每工作日 15:10 同步零股"]
-        Cron_Health["health-report<br/>健康檢查與自動修復"]
-        Cron_ARENA["arena-tick + in-process<br/>競技場五階段"]
-        Cron_SOCIAL["check-social-tokens<br/>每日 03:30 檢查社群憑證"]
-        Cron_MISC["sync-data / sync-cycle-entry<br/>sync-portfolio-prices / social-festival<br/>（簡圖，其餘排程見 deployment-and-ops.md §3）"]
+    subgraph Sched["排程與維運"]
+        GHA["GitHub Actions<br/>資料同步 / 健康檢查 / 部署"]
+        VM["VM systemd timers<br/>持股同步 / Email 提醒 / 週報"]
+        LogicApp["Azure Logic App<br/>市場焦點排程"]
     end
 
-    subgraph Web["核心應用 (Next.js 15 App Router)"]
-        MW["Middleware (多語系路由 / Cookie)"]
-        Pages["展示層 (/analyze /portfolio /backtest /cycle-entry /odd-lot<br/>/market-focus /agent-arena /admin /stock)"]
-        API["API 路由 (OAuth / SSE 串流 / Refresh / Health / Social / Arena)"]
-    end
-
-    subgraph CoreEngine["多代理人與模型層"]
-        AgentEngine["12-Agent AI 分析引擎<br/>(@stock/ai-engine)"]
-        Guard["0.3 秒無效代號熔斷門禁"]
-        LLM_Primary["Primary (Google Gemini)"]
-        LLM_Fallback["Fallback tier1 (Groq 新 key)"]
-        LLM_Fallback2["Fallback tier2 (Groq 舊 key)"]
+    subgraph Web["核心應用 (Azure App Service, vestential.com)"]
+        Pages["Next.js 16 頁面層<br/>/ /market-level /analyze /portfolio<br/>/backtest /odd-lot /gift-map /chip-radar<br/>/etf-rebalance /changelog /admin"]
+        API["API Routes<br/>OAuth / SSE / 同步 / cron / health"]
+        Engine["12-Agent AI 引擎<br/>三層 LLM 備援 (Gemini → Groq x2)"]
     end
 
     subgraph DataLayer["資料與外部服務"]
-        DB[("持久化資料庫<br/>Azure SQL Server / SQLite (NFS)")]
-        TWSE["TWSE 官方 OpenAPI (TWT53U / t187ap41_L)"]
-        NewsSources["財經媒體池 (鉅亨 / 經濟日報 / Yahoo / Google News RSS)"]
-        Mail["SMTP 郵件伺服器 (Gmail / 自訂信箱)"]
+        DB[("Azure SQL Server<br/>本機 SQLite，migrations 至 047")]
+        TWSE["TWSE OpenAPI<br/>零股 / 除息 / 大盤估值"]
+        TDCC["TDCC OpenData<br/>集保股權分散（週）"]
+        MOPS["MOPS<br/>配息組成 / 公告"]
+        Yahoo["Yahoo Finance / 新聞來源"]
+        Mail["SMTP<br/>提醒 / 週報 / 告警"]
     end
 
-    User --> MW --> Pages
-    Pages --> API
-    API --> AgentEngine
-    AgentEngine --> Guard
-        Guard --> LLM_Primary
-        LLM_Primary -.->|連線失敗/限流時自動切換| LLM_Fallback
-        LLM_Fallback -.->|仍失敗時切換| LLM_Fallback2
+    User --> Pages --> API
+    API --> Engine
     API --> DB
-    Cron_MF -->|Bearer SYNC_TOKEN| API
-    Cron_ODD -->|Bearer SYNC_TOKEN| API
-    Cron_Health -->|自動修復端點| API
     API --> TWSE
-    API --> NewsSources
+    API --> TDCC
+    API --> MOPS
+    API --> Yahoo
     API --> Mail
+    GHA -->|"Bearer 驗證"| API
+    VM -->|"Bearer 驗證"| API
+    LogicApp --> API
 ```
 
 ---
@@ -66,7 +54,7 @@ flowchart TB
 
 | 套件 / 目錄 | 職責說明 |
 | :--- | :--- |
-| **`apps/web`** | Next.js 15 現代化 Web 前端，採用 App Router、Tailwind CSS 與 Server Actions。 |
+| **`apps/web`** | Next.js 16 現代化 Web 前端，採用 App Router、Tailwind CSS 與 Server Actions。 |
 | **`packages/ai-engine`** | 12 個專業分析代理人、Prompt 模板、0.3 秒無效標的門禁機制與投資法則引擎。 |
 | **`packages/backtest`** | 60 日均線乖離率回測演算法、勝率計算與歷史回測資料快取。 |
 | **`packages/cycle-entry`** | 週期進場回測引擎（`rules.ts`／`runSignalBacktest`），供 `/cycle-entry` 與後台使用。 |
@@ -139,7 +127,7 @@ flowchart TB
 
 ## 6. 國際化多語系與 SEO
 
-- **Next.js 15 Middleware 路由**：全面支援 **繁體中文 (`zh-TW`)**、**英文 (`en`)** 與 **日文 (`ja`)**。透過 Cookie 與 Accept-Language 自動判定偏好，並保持無跳轉切換。
+- **Next.js 16 Middleware 路由**：全面支援 **繁體中文 (`zh-TW`)**、**英文 (`en`)** 與 **日文 (`ja`)**。透過 Cookie 與 Accept-Language 自動判定偏好，並保持無跳轉切換。
 - **動態 Sitemap 與中繼資料**：動態產生 `sitemap.xml` 與 `robots.txt`，對外宣示所有語系的 canonical 與 alternate 連結，符合現代搜尋引擎最佳化標準。
 
 ---
@@ -172,3 +160,23 @@ flowchart TB
 - 策略閉環：點子一鍵回測、新聞影響結構化、回測 AI 解讀（數字引擎注入禁自創）、Trader 結構化；quota 不新增。
 - 組合風險：集中度＋三情境＋AI 總結（共用 quota）；交易日誌 `/journal`：CRUD＋月統計＋AI 覆盤。
 - 持股紀錄卡片｜表格雙檢視（桌機預設表格）；試算頁含稅費淨損益並列。細節見 `docs/features-guide.md` §1、§3~§4、§9。
+
+---
+
+## 8. 2026-12 新增模組與現況（概要）
+
+定位收斂為「上班族每週 10 分鐘投資儀表板」，以定期定額為主軸；AI 競技場凍結（不擴大、不列入流量引擎，`arena-tick` 排程僅保留週一五階段）。以下模組已上線，口徑以各 lib 檔頭註解與功能手冊為準：
+
+### 8.1 Email 提醒與每週投資儀表板
+- Email 提醒（`lib/email-alerts.ts`、migration `041`）：標的來自使用者持股、只寄主動開啟者；四類觸發為除息最後買進日前 1–3 天、紀念品最後買進日前 1–3 天、季線乖離穿越、水位燈號變化。冪等鍵含類型＋標的＋事件日期，寄成功才寫入 `alert_events`。VM timer 工作日 16:30 觸發 `/api/cron/email-alerts`。
+- 週報（`lib/weekly-digest.ts`）：每週一 08:30（VM timer）寄送，內容為本週水位與定期定額結論、個人化持股週報（信箱綁定帳號且有持股者）、市場焦點精選、工具小提示；以 ISO 週次防重寄。市場焦點 AI 總覽採「一次生產、三處分發」（站上、社群、週報）。
+
+### 8.2 資料雷達類
+- TDCC 集保雷達（`/chip-radar`、migration `043`）：TDCC OpenData 只有最新一週，`sync-tdcc.yml` 週一／週三 10:00 冪等快照累積歷史；散戶 ≤50 張為分級 1–8，分級 16／17 排除。
+- ETF 換股預警（`/etf-rebalance`、migration `044`／`046`）：事件源無免費結構化 API，採指數公司公告人工摘錄建檔；歷史統計由排程預算快照，請求路徑只讀快照、不即時重算。
+- 配息健檢與填息力（個股頁、`lib/dividend-health-check.ts`）：平準金穿透、實領金額、二代健保安全張數；不配息 ETF 以 `non_distributing` grade 明確標示「指標不適用」。
+- 紀念品地圖（`/gift-map`）：最後買進倒數、領取資格分類與代領攻略；大盤水位（`/market-level`）以 TWSE 指數與 BWIBBU 估值彙算歷史分位燈號。
+- 全站更新日誌（`/changelog`）：條目日期為實際可用日，未可用不得預寫。
+
+### 8.3 排程總表
+完整排程（GitHub Actions、VM timers、Azure Logic App）與台灣時間對照見 README「資料流與排程」表；部署與維運細節見 `docs/deployment-and-ops_zh.md`。
