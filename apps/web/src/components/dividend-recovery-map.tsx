@@ -144,7 +144,7 @@ export function DividendRecoveryMap() {
         <div className="flex gap-1 text-xs">
           {(
             [
-              [10, tr.period10y],
+              [6, tr.period10y],
               [5, tr.period5y],
               [3, tr.period3y],
             ] as [PeriodYears, string][]

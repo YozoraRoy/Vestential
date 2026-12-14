@@ -1679,7 +1679,7 @@ export const zhTW: Dict = {
     unfilled: '未填息（貼息）',
     period3y: '近 3 年',
     period5y: '近 5 年',
-    period10y: '近 10 年',
+    period10y: '近 6 年',
     radarTitle: '填息雷達：歷次填息耗時分佈',
     distributionLabel: '填息天數分位數',
     maxFillDaysLabel: '最長填息天數',

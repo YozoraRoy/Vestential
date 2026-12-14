@@ -2,7 +2,8 @@
  * 填息力回測引擎（Issue #247/#248，#275 擴充）：純函式、client-safe、零外部依賴。
  *
  * 判定：每次除息以「除息前一日收盤」為基準價，於觀測窗內找第一個
- * 價格回到基準價的交易日。雙軌標準：mode='close' 以收盤價判定（嚴格，
+ * 價格回到基準價的交易日。價格序列須為未還原價（#337/#338：還原價
+ * 已內含配息價值、除息跳空不存在，會系統性高估填息率與速度）。雙軌標準：mode='close' 以收盤價判定（嚴格，
  * 預設）；mode='high' 以盤中最高價判定（寬鬆）。
  * 觀測窗截斷（censoring）：「下一次除息日前一日」與「除息後最多
  * maxWindowDays 個交易日（預設 250）」取較早者。
@@ -24,14 +25,15 @@
  *   與既有 medianFillDays 同一分位定義）、最長填息天數 maxFillDays、
  *   貼息逾期事件最長貼息天數 maxDiscountDays。
  * - 條件機率 conditionalProbabilities：30／60／90 天內填息機率（分母為
- *   全部事件），以及「已知最終填息」條件下的同窗機率（分母為已填息事件）。
+ *   已結案 settled 事件＝filled＋discount，ongoing 未結案不入分母），
+ *   以及「已知最終填息」條件下的同窗機率（分母為已填息事件）。
  * - 進行中摘要 ongoingCount／latestOngoing：最新一筆進行中事件的回補進度
  *   （fillRatio）與已歷交易日數（elapsedDays）。
  * 不配息（#328）：grade 為 non_distributing 時事件數為 0，上述統計全為
  * null／0，不以填息統計呈現。
  *
  * 評分（0–100，可解釋三維加權，Issue #247 決議）：
- * - 填息率 ×50：窗內成功填息比例
+ * - 填息率 ×50：已結案事件中窗內成功填息比例（ongoing 不入分母）
  * - 速度 ×30：平均填息天數映射（0 天→滿分，≥120 天→0 分，線性）
  * - 近期穩定度 ×20：最近 3 次除息的填息率
  * 無事件或資料不足 → score 為 null、grade='insufficient'。
@@ -99,10 +101,11 @@ export interface FillDaysDistribution {
 
 /**
  * 條件機率（#339）：30／60／90 天內填息機率。
- * - fillWithin*Days：分母為全部事件（貼息／進行中事件計為未於窗內填息）。
+ * - fillWithin*Days：分母為已結案事件（filled＋discount；ongoing 未結案
+ *   不入分母，避免進行中事件稀釋勝率）。
  * - fillWithin*DaysGivenFilled：分母為已填息事件（「已知最終填息」條件下
  *   於窗內填息的比例）；無已填息事件為 null。
- * 事件數為 0 時全為 null。
+ * 已結案事件數為 0 時 fillWithin*Days 為 null。
  */
 export interface ConditionalProbabilities {
   fillWithin30Days: number | null
@@ -321,7 +324,9 @@ export function evaluateDividendRecovery(
   const eventCount = results.length
   const filledResults = results.filter((r) => r.filled)
   const filledCount = filledResults.length
-  const fillRate = eventCount > 0 ? filledCount / eventCount : null
+  // 勝率分母只計已結案（filled＋discount）；ongoing 尚未結案，不入分母。
+  const settledCount = results.filter((r) => r.status !== 'ongoing').length
+  const fillRate = settledCount > 0 ? filledCount / settledCount : null
 
   const fillDaysList = filledResults.map((r) => r.fillDays!).sort((a, b) => a - b)
   const avgFillDays = fillDaysList.length > 0 ? fillDaysList.reduce((a, b) => a + b, 0) / fillDaysList.length : null
@@ -347,9 +352,9 @@ export function evaluateDividendRecovery(
   // #339：30／60／90 天內填息機率與「已知最終填息」條件機率。
   const within = (days: number) => filledResults.filter((r) => r.fillDays! <= days).length
   const conditionalProbabilities: ConditionalProbabilities = {
-    fillWithin30Days: eventCount > 0 ? round4(within(30) / eventCount) : null,
-    fillWithin60Days: eventCount > 0 ? round4(within(60) / eventCount) : null,
-    fillWithin90Days: eventCount > 0 ? round4(within(90) / eventCount) : null,
+    fillWithin30Days: settledCount > 0 ? round4(within(30) / settledCount) : null,
+    fillWithin60Days: settledCount > 0 ? round4(within(60) / settledCount) : null,
+    fillWithin90Days: settledCount > 0 ? round4(within(90) / settledCount) : null,
     fillWithin30DaysGivenFilled: filledCount > 0 ? round4(within(30) / filledCount) : null,
     fillWithin60DaysGivenFilled: filledCount > 0 ? round4(within(60) / filledCount) : null,
     fillWithin90DaysGivenFilled: filledCount > 0 ? round4(within(90) / filledCount) : null,
@@ -374,7 +379,7 @@ export function evaluateDividendRecovery(
       avgFillDays == null
         ? 0
         : 30 * Math.max(0, Math.min(1, 1 - (avgFillDays - SPEED_FULL_DAYS) / (SPEED_ZERO_DAYS - SPEED_FULL_DAYS)))
-    const recent = results.slice(-3)
+    const recent = results.filter((r) => r.status !== 'ongoing').slice(-3)
     const recentRate = recent.length > 0 ? recent.filter((r) => r.filled).length / recent.length : 0
     const stabilityPart = recentRate * 20
     score = Math.round((ratePart + speedPart + stabilityPart) * 10) / 10

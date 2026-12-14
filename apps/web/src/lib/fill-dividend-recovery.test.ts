@@ -260,7 +260,8 @@ describe('#339 回測統計擴充：分位數、條件機率、進行中摘要',
     expect(s.ongoingCount).toBe(1)
     expect(s.latestOngoing).toEqual({ exDate: '2026-01-06', fillRatio: 0.6, elapsedDays: 2, maxDrawdownRate: -0.1 })
     expect(s.distribution).toEqual({ p25: null, median: null, p75: null, maxFillDays: null, maxDiscountDays: null })
-    expect(s.conditionalProbabilities.fillWithin30Days).toBe(0)
+    expect(s.conditionalProbabilities.fillWithin30Days).toBeNull() // ongoing 不入分母，已結案為 0
+    expect(s.fillRate).toBeNull()
     expect(s.conditionalProbabilities.fillWithin30DaysGivenFilled).toBeNull()
     expect(s.conditionalProbabilities.fillWithin60DaysGivenFilled).toBeNull()
     expect(s.conditionalProbabilities.fillWithin90DaysGivenFilled).toBeNull()

@@ -34,7 +34,7 @@ function toTaipeiDate(ts: number): string {
 }
 
 const DISCLAIMER_TEXT =
-  '歷史填息統計僅供參考（Yahoo Finance 還原收盤價 adjclose 與 TWSE 除息資料計算，填息定義＝除息後 40 個交易日內收盤 ≥ 除息前一日收盤），過去表現不代表未來表現，亦不構成任何投資建議。'
+  '歷史填息統計僅供參考（Yahoo Finance 未還原收盤價與 TWSE 除息資料計算，填息定義＝除息後 40 個交易日內未還原收盤 ≥ 除息前一日收盤），過去表現不代表未來表現，亦不構成任何投資建議。'
 
 export async function GET(req: NextRequest) {
   try {
@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
 
     const today = taipeiTodayStr()
     const forceRefresh = searchParams.get('refresh') === '1' || searchParams.get('refresh') === 'true'
-    const cacheKey = `v2:${today}:${rawSymbol}`
+    const cacheKey = `v3:${today}:${rawSymbol}`
     const cached = refillCache.get(cacheKey)
     if (!forceRefresh && cached && Date.now() - cached.cachedAt < CACHE_TTL_MS) {
       return NextResponse.json(
@@ -95,7 +95,7 @@ export async function GET(req: NextRequest) {
       ;({ hist: histEvents, upcoming: upcomingEvents, missing: missingDividendYears } = await collectEvents())
     }
 
-    // 2. 取得名稱、quoteType 與還原股價 bars（先 .TW，無資料再試 .TWO）
+    // 2. 取得名稱、quoteType 與未還原股價 bars（先 .TW，無資料再試 .TWO）
     const provider = registry.get('yahoo-finance')
     let yahooName: string | null = null
     let quoteType = ''
@@ -116,8 +116,10 @@ export async function GET(req: NextRequest) {
         if (history.length > 0) {
           const byDate = new Map<string, number>()
           for (const h of history) {
-            if (!Number.isFinite(h.close) || h.close <= 0) continue
-            byDate.set(toTaipeiDate(h.timestamp), h.close)
+            // 填息判定須用未還原價（#337/#338），還原價會系統性高估填息率。
+            const raw = Number.isFinite(h.rawClose) && (h.rawClose as number) > 0 ? (h.rawClose as number) : h.close
+            if (!Number.isFinite(raw) || raw <= 0) continue
+            byDate.set(toTaipeiDate(h.timestamp), raw)
           }
           bars = [...byDate.entries()]
             .map(([date, close]) => ({ date, close }))
