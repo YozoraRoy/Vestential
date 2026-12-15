@@ -49,7 +49,7 @@ const ALERT_STYLE: Record<DrawdownAlertLevel, { box: string; text: string }> = {
   },
 }
 
-type PeriodYears = 3 | 5 | 10
+type PeriodYears = 3 | 5 | 6
 
 export function DividendRecoveryRadar({ symbol }: { symbol: string }) {
   const { dict } = useI18n()
@@ -142,7 +142,7 @@ export function DividendRecoveryRadar({ symbol }: { symbol: string }) {
           <div className="flex gap-1 text-xs">
             {(
               [
-                [6, t.period10y],
+                [6, t.period6y],
                 [5, t.period5y],
                 [3, t.period3y],
               ] as [PeriodYears, string][]
@@ -190,8 +190,11 @@ export function DividendRecoveryRadar({ symbol }: { symbol: string }) {
                 {data.fillRate != null ? `${(data.fillRate * 100).toFixed(0)}%` : '—'}
               </strong>
               <span className="tabular-nums">
-                （{data.filledCount}/{data.eventCount}）
+                （{data.filledCount}/{data.settledCount}）
               </span>
+              {data.ongoingCount > 0 && (
+                <span className="ml-1 text-[var(--text-secondary)]">{t.ongoingExtraNote(data.ongoingCount)}</span>
+              )}
             </div>
             <div className="text-sm">
               {t.drawdownWorstLabel}{' '}

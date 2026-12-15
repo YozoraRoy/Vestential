@@ -129,6 +129,8 @@ export interface OngoingProgress {
 
 export interface DividendRecoverySummary {
   eventCount: number
+  /** 已結案事件數（filled＋discount）；填息率分母，排除 ongoing。 */
+  settledCount: number
   filledCount: number
   /** 0–1 */
   fillRate: number | null
@@ -388,6 +390,7 @@ export function evaluateDividendRecovery(
   const grade = gradeForScore(score)
   return {
     eventCount,
+    settledCount,
     filledCount,
     fillRate,
     avgFillDays,

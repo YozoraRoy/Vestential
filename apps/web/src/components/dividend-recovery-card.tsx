@@ -144,7 +144,7 @@ export function DividendRecoveryCard({ symbol }: { symbol: string }) {
         <p className="mt-3 text-sm text-[var(--text-secondary)]">{t.loading}</p>
       ) : upstreamFailed ? (
         <p className="mt-3 text-sm text-amber-700 dark:text-amber-400">{t.upstreamError}</p>
-      ) : !data || data.eventCount === 0 || data.score == null ? (
+      ) : !data || data.eventCount === 0 ? (
         <p className="mt-3 text-sm text-[var(--text-secondary)]">
           {data?.grade === 'non_distributing' ? t.nonDistributingNote : t.noData}
         </p>
@@ -153,20 +153,25 @@ export function DividendRecoveryCard({ symbol }: { symbol: string }) {
           <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">
             <div>
               <span className="text-3xl font-bold" style={{ color: GRADE_COLOR[data.grade] }}>
-                {data.score.toFixed(0)}
+                {data.score != null ? data.score.toFixed(0) : '—'}
               </span>
               <span className="ml-1 text-sm text-[var(--text-secondary)]">/ 100 {t.scoreLabel}</span>
-              <span
-                className="ml-2 rounded-full px-2 py-0.5 text-xs font-medium text-white"
-                style={{ backgroundColor: GRADE_COLOR[data.grade] }}
-              >
-                {gradeLabel(data.grade)}
-              </span>
+              {data.score != null && (
+                <span
+                  className="ml-2 rounded-full px-2 py-0.5 text-xs font-medium text-white"
+                  style={{ backgroundColor: GRADE_COLOR[data.grade] }}
+                >
+                  {gradeLabel(data.grade)}
+                </span>
+              )}
             </div>
             <div className="text-sm">
               {t.fillRateLabel}{' '}
               <strong>{data.fillRate != null ? `${(data.fillRate * 100).toFixed(0)}%` : '—'}</strong>
-              （{data.filledCount}/{data.eventCount}）
+              （{data.filledCount}/{data.settledCount}）
+              {data.ongoingCount > 0 && (
+                <span className="ml-1 text-[var(--text-secondary)]">{t.ongoingExtraNote(data.ongoingCount)}</span>
+              )}
             </div>
             <div className="text-sm">
               {t.avgDaysLabel} <strong>{data.avgFillDays != null ? data.avgFillDays.toFixed(1) : '—'}</strong> {t.daysUnit}
