@@ -1611,7 +1611,8 @@ export interface Dict {
     unfilled: string
     period3y: string
     period5y: string
-    period10y: string
+    period6y: string
+    ongoingExtraNote: (n: number) => string
     radarTitle: string
     distributionLabel: string
     maxFillDaysLabel: string

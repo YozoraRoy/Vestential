@@ -46,7 +46,7 @@ const QUADRANT_BG: Record<BenchmarkQuadrant, string> = {
   lagging: 'rgba(185, 28, 28, 0.06)',
 }
 
-type PeriodYears = 3 | 5 | 10
+type PeriodYears = 3 | 5 | 6
 
 const PLOT_W = 640
 const PLOT_H = 360
@@ -144,7 +144,7 @@ export function DividendRecoveryMap() {
         <div className="flex gap-1 text-xs">
           {(
             [
-              [6, tr.period10y],
+              [6, tr.period6y],
               [5, tr.period5y],
               [3, tr.period3y],
             ] as [PeriodYears, string][]

@@ -198,6 +198,26 @@ describe('getDividendRecovery（Issue #318 上游失敗區分、快取與效能�
     expect(res.summary?.filledCount).toBe(0)
     expect(res.summary?.events[0]?.status).toBe('ongoing')
   })
+
+  it('未還原價判定 mode=high（#337/#338）：吃 rawHigh 而非還原 high', async () => {
+    // 除息前未還原收盤 100；除息日還原 high 101（誤判秒填）、未還原 high 99 未達；
+    // 次日未還原 high 100.5 才填息 → fillDays=1 證明判定吃 rawHigh。
+    const bars = [
+      { timestamp: Date.parse('2025-07-18T05:30:00Z'), open: 95, high: 95.5, low: 94.8, close: 95, rawClose: 100, rawHigh: 100.5, volume: 1000 },
+      { timestamp: Date.parse('2025-07-21T05:30:00Z'), open: 96, high: 101, low: 95.8, close: 96, rawClose: 96, rawHigh: 99, volume: 1000 },
+      { timestamp: Date.parse('2025-07-22T05:30:00Z'), open: 97, high: 101, low: 96, close: 97, rawClose: 97, rawHigh: 100.5, volume: 1000 },
+    ]
+    const deps: DividendRecoveryDeps = {
+      getHistory: async (sym: string) => (sym === '0056.TW' ? bars : []),
+      getTwseDividendsInWindow: async () => makeDividends(),
+      hasDb: () => true,
+      todayStr: () => '2026-12-06',
+      now: () => Date.parse('2026-12-06T02:00:00Z'),
+    }
+    const res = await getDividendRecovery('0056', 'high', 5, deps)
+    expect(res.summary?.events[0]?.referencePrice).toBe(100)
+    expect(res.summary?.events[0]).toMatchObject({ filled: true, fillDays: 1 })
+  })
 })
 
 describe('getDividendRecoveryBenchmark（#339 標竿池批次查詢、12 小時 SWR 快照）', () => {

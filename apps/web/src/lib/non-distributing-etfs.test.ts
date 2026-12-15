@@ -29,6 +29,7 @@ describe('isNonDistributingEtf', () => {
 
 const baseSummary: DividendRecoverySummary = {
   eventCount: 0,
+  settledCount: 0,
   filledCount: 0,
   fillRate: null,
   avgFillDays: null,

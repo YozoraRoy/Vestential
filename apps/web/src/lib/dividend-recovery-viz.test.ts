@@ -32,6 +32,7 @@ function makeEvent(over: Partial<DividendRecoveryEventResult> & { exDate: string
 function makeSummary(over: Partial<DividendRecoverySummary>): DividendRecoverySummary {
   return {
     eventCount: 10,
+    settledCount: 10,
     filledCount: 9,
     fillRate: 0.9,
     avgFillDays: 2,

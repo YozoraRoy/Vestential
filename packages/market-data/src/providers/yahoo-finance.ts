@@ -351,6 +351,9 @@ export const yahooFinanceProvider: MarketDataProvider = {
     // 確保回傳序列是完全還原價格（引擎只吃全還原數據）。
     // #352：同時保留未還原收盤 rawClose——領現（cash）模式須以未還原價計市值，
     // 否則還原價已內含配息價值、再加現金股利即重複計息。
+    // 口徑備查：Yahoo quote.close／quote.high 已還原股票分割、未還原配息，
+    // 故 rawClose／rawHigh 適用於填息判定（分割如 0050 1 拆 4 不造成假跳空，
+    // 除息跳空則如實保留）；adjclose 才同時還原分割與配息。
     const rows: OHLCV[] = result.timestamp
       .map((ts, i) => {
         const rawClose = quote.close?.[i] ?? 0
