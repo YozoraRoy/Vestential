@@ -23,8 +23,8 @@ import { resolveUpcomingCashDividend } from './ex-dividend-mops'
 
 export const EX_DIVIDEND_SNAPSHOT_KEY = 'ex_dividend.snapshot_v1'
 export const EX_DIVIDEND_CACHE_TTL_MS = 30 * 60 * 1000 // 30 分鐘快取（Issue #123）
-export const EX_DIVIDEND_REFRESH_TIMEOUT_MS = 45 * 1000 // single-flight 總超時保護（Issue #336）
-export const EX_DIVIDEND_YAHOO_CALL_TIMEOUT_MS = 15 * 1000 // 單次 Yahoo 請求超時保護（Issue #336）
+export const EX_DIVIDEND_REFRESH_TIMEOUT_MS = 90 * 1000 // single-flight 總超時保護（Issue #336，放寬避免旺季誤判）
+export const EX_DIVIDEND_YAHOO_CALL_TIMEOUT_MS = 8 * 1000 // 單次 Yahoo 請求超時保護（Issue #336）
 
 const WINDOW_DAYS = 30
 const HISTORY_YEARS = 5
@@ -305,6 +305,8 @@ async function computeExDividendSnapshot(today: string): Promise<CachedExDividen
     }
   })
 
+  const historyBarsBySymbol = new Map<string, { date: string; close: number }[]>()
+
   const items = await mapPool(picked, HISTORY_CONCURRENCY, async (symbol): Promise<ExDividendItem> => {
     const upcoming = upcomingBySymbol.get(symbol)!
     const q = quoteMap.get(symbol.toUpperCase())
@@ -329,6 +331,9 @@ async function computeExDividendSnapshot(today: string): Promise<CachedExDividen
       bars = [...byDate.entries()]
         .map(([date, close]) => ({ date, close }))
         .sort((a, b) => (a.date < b.date ? -1 : 1))
+      if (bars.length > 0) {
+        historyBarsBySymbol.set(symbol, bars)
+      }
     } catch (e) {
       console.error(`[ExDividend] history failed for ${symbol} (non-blocking):`, e)
     }
@@ -421,17 +426,27 @@ async function computeExDividendSnapshot(today: string): Promise<CachedExDividen
     HISTORY_CONCURRENCY,
     async (ev): Promise<ExDividendTrackingItem | null> => {
       try {
-        const yahooSymbol = `${ev.symbol}.TW`
-        const history = await provider.getHistory(yahooSymbol, 'TW', addDaysStr(ev.ex_date, -10), today).catch(() => [])
-        const byDate = new Map<string, number>()
-        for (const h of history) {
-          if (Number.isFinite(h.close) && h.close > 0) {
-            byDate.set(toTaipeiDate(h.timestamp), h.close)
+        let bars = historyBarsBySymbol.get(ev.symbol) ?? []
+        if (bars.length === 0) {
+          const yahooSymbol = `${ev.symbol}.TW`
+          const history = await withTimeout(
+            provider.getHistory(yahooSymbol, 'TW', addDaysStr(ev.ex_date, -10), today),
+            EX_DIVIDEND_YAHOO_CALL_TIMEOUT_MS,
+            `ExDividend tracking getHistory(${ev.symbol})`,
+          ).catch((e) => {
+            console.error(`[ExDividend] tracking history failed for ${ev.symbol} (non-blocking):`, e)
+            return []
+          })
+          const byDate = new Map<string, number>()
+          for (const h of history) {
+            if (Number.isFinite(h.close) && h.close > 0) {
+              byDate.set(toTaipeiDate(h.timestamp), h.close)
+            }
           }
+          bars = [...byDate.entries()]
+            .map(([date, close]) => ({ date, close }))
+            .sort((a, b) => (a.date < b.date ? -1 : 1))
         }
-        const bars = [...byDate.entries()]
-          .map(([date, close]) => ({ date, close }))
-          .sort((a, b) => (a.date < b.date ? -1 : 1))
 
         if (bars.length === 0) return null
 
