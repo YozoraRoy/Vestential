@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Coins, Download, Info, Minus, Plus, RotateCcw, Search, ShieldAlert, Sparkles, Trash2 } from 'lucide-react'
 import { WorkspaceBackLink } from '@/components/workspace-back-link'
@@ -276,7 +277,16 @@ function fmtNtd(n: number): string {
   return `NT$${Math.round(n).toLocaleString('en-US')}`
 }
 
-export default function CashflowPlanPage() {
+function CashflowPlanInner() {
+  const searchParams = useSearchParams()
+  // URL 預填（Issue #375）：?target= 合法範圍 1,000–1,000,000，非法退回預設；
+  // 帶參數進入時以參數為準，不被 localStorage 舊設定覆蓋。
+  const targetParam = Number(searchParams.get('target'))
+  const queryTarget =
+    Number.isInteger(targetParam) && targetParam >= 1000 && targetParam <= 1_000_000
+      ? targetParam
+      : null
+  const initialTarget = queryTarget ?? DEFAULT_CASHFLOW_TARGET
   const { locale } = useI18n()
   const t = PAGE_COPY[locale] ?? PAGE_COPY['zh-TW']
   const styleText = STYLE_COPY[locale] ?? STYLE_COPY['zh-TW']
@@ -285,8 +295,8 @@ export default function CashflowPlanPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
 
-  const [targetMonthly, setTargetMonthly] = useState<number>(DEFAULT_CASHFLOW_TARGET)
-  const [customInput, setCustomInput] = useState<string>(String(DEFAULT_CASHFLOW_TARGET))
+  const [targetMonthly, setTargetMonthly] = useState<number>(initialTarget)
+  const [customInput, setCustomInput] = useState<string>(String(initialTarget))
   const [styleId, setStyleId] = useState<CashflowStyleId>('balanced')
   const [allocations, setAllocations] = useState<PlanAllocationInput[]>([])
 
@@ -335,10 +345,14 @@ export default function CashflowPlanPage() {
         const profMap = json.profiles as Record<string, PlanAssetProfile>
         setProfiles(profMap)
 
-        // 嘗試讀取 localStorage 記憶
+        // 嘗試讀取 localStorage 記憶（帶 ?target= 進入時跳過，以參數為準）
         let restored = false
+        if (queryTarget !== null) {
+          setAllocations(applyTemplate('balanced', queryTarget, profMap))
+          restored = true
+        }
         try {
-          const raw = localStorage.getItem(STORAGE_KEY)
+          const raw = restored ? null : localStorage.getItem(STORAGE_KEY)
           if (raw) {
             const parsed = JSON.parse(raw) as SavedPlanState
             if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
@@ -377,7 +391,8 @@ export default function CashflowPlanPage() {
     return () => {
       cancelled = true
     }
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queryTarget])
 
   // 自動儲存至 localStorage
   useEffect(() => {
@@ -916,5 +931,13 @@ export default function CashflowPlanPage() {
         </p>
       </div>
     </div>
+  )
+}
+
+export default function CashflowPlanPage() {
+  return (
+    <Suspense fallback={null}>
+      <CashflowPlanInner />
+    </Suspense>
   )
 }
