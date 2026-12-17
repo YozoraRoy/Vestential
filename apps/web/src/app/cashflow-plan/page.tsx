@@ -299,6 +299,9 @@ function CashflowPlanInner() {
   const [customInput, setCustomInput] = useState<string>(String(initialTarget))
   const [styleId, setStyleId] = useState<CashflowStyleId>('balanced')
   const [allocations, setAllocations] = useState<PlanAllocationInput[]>([])
+  // 預填保護（Issue #382）：帶合法 ?target= 進入時先不自動存檔，
+  // 避免覆蓋使用者原本的 localStorage 自訂配置；手動調整後才解除。
+  const [prefillPending, setPrefillPending] = useState(queryTarget !== null)
 
   const [addSymbol, setAddSymbol] = useState('')
   const [adding, setAdding] = useState(false)
@@ -394,9 +397,9 @@ function CashflowPlanInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryTarget])
 
-  // 自動儲存至 localStorage
+  // 自動儲存至 localStorage（預填模式未手動修改前不覆蓋既有設定）
   useEffect(() => {
-    if (loading || allocations.length === 0) return
+    if (loading || allocations.length === 0 || prefillPending) return
     try {
       const payload: SavedPlanState = {
         targetMonthly,
@@ -409,7 +412,7 @@ function CashflowPlanInner() {
       }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
     } catch {}
-  }, [allocations, targetMonthly, styleId, loading])
+  }, [allocations, targetMonthly, styleId, loading, prefillPending])
 
   const evaluation = useMemo(
     () => evaluateCashflowPlan(allocations, targetMonthly),
@@ -423,6 +426,7 @@ function CashflowPlanInner() {
   // Q10：點選月領金額時，依當前標的清單權重重新反推達標張數
   const handleSelectTarget = (nextMonthly: number) => {
     trackInteract('target')
+    setPrefillPending(false)
     const safe = Math.max(1000, Math.round(nextMonthly))
     setTargetMonthly(safe)
     setCustomInput(String(safe))
@@ -439,11 +443,13 @@ function CashflowPlanInner() {
   // Q10：切換風格範本或重設時，載入該範本預設標的與達標張數
   const handleSelectStyle = (nextStyle: CashflowStyleId) => {
     trackInteract('style')
+    setPrefillPending(false)
     setStyleId(nextStyle)
     setAllocations(applyTemplate(nextStyle, targetMonthly, profiles))
   }
 
   const handleReset = () => {
+    setPrefillPending(false)
     setTargetMonthly(DEFAULT_CASHFLOW_TARGET)
     setCustomInput(String(DEFAULT_CASHFLOW_TARGET))
     setStyleId('balanced')
@@ -471,12 +477,14 @@ function CashflowPlanInner() {
 
   const updateLots = (symbol: string, nextLots: number) => {
     trackInteract('lots')
+    setPrefillPending(false)
     const clamped = Math.max(0, Math.min(9999, Math.round(nextLots)))
     setAllocations((prev) => prev.map((a) => (a.asset.symbol === symbol ? { ...a, lots: clamped } : a)))
   }
 
   const removeSymbol = (symbol: string) => {
     trackInteract('remove_symbol')
+    setPrefillPending(false)
     setAllocations((prev) => prev.filter((a) => a.asset.symbol !== symbol))
   }
 
@@ -493,6 +501,7 @@ function CashflowPlanInner() {
     try {
       const cachedProf = profiles[clean]
       if (cachedProf) {
+        setPrefillPending(false)
         setAllocations((prev) => [...prev, { asset: cachedProf, lots: 1 }])
         setAddSymbol('')
         return
@@ -504,6 +513,7 @@ function CashflowPlanInner() {
       }
       const prof = json.profile as PlanAssetProfile
       setProfiles((prev) => ({ ...prev, [prof.symbol]: prof }))
+      setPrefillPending(false)
       setAllocations((prev) => [...prev, { asset: prof, lots: 1 }])
       setAddSymbol('')
     } catch (err: unknown) {

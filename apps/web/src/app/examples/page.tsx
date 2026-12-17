@@ -91,7 +91,7 @@ const COPY: Record<Locale, ExamplesCopy> = {
           '用 12 AI 分析（免登入看摘要、登入每日免費 1 次完整分析）看基本面／籌碼／新聞辯論，學會分辨事實與推論。',
         ],
         conclusion: '先用小額定期定額建立紀律；AI 分析當學習教材而非買賣訊號，回撤數字幫忙決定投入比例。',
-        ctaLabel: '一鍵帶入這組設定試算 →',
+        ctaLabel: '前往回測實驗室驗證 →',
         ctaHref: '/backtest',
         links: [
           { label: '大盤水位', href: '/market-level' },
@@ -133,7 +133,7 @@ const COPY: Record<Locale, ExamplesCopy> = {
           '到個股頁看集保籌碼健檢的散戶持股比例變化，判斷被動買盤是否已被散戶接走。',
         ],
         conclusion: '換股是被動資金流事件，不等於買進訊號；定期定額者維持扣款即可，不追被納入股的短線漲幅。',
-        ctaLabel: '一鍵帶入這組設定試算 →',
+        ctaLabel: '查看本輪 ETF 換股名單 →',
         ctaHref: '/etf-rebalance',
         links: [
           { label: 'ETF 換股預警', href: '/etf-rebalance' },
@@ -200,7 +200,7 @@ const COPY: Record<Locale, ExamplesCopy> = {
           'Read a 12-agent AI analysis (free summary without login, 1 full analysis/day when logged in) and learn fact vs inference.',
         ],
         conclusion: 'Build discipline with small DCA amounts; treat AI analysis as study material, and size positions by drawdown.',
-        ctaLabel: 'Try this setup now →',
+        ctaLabel: 'Verify in Backtest Lab →',
         ctaHref: '/backtest',
         links: [
           { label: 'Market level', href: '/market-level' },
@@ -241,7 +241,7 @@ const COPY: Record<Locale, ExamplesCopy> = {
           'Check TDCC chip health on stock pages to see whether retail holders already absorbed the passive buying.',
         ],
         conclusion: 'Rebalancing is a passive-flow event, not a buy signal; DCA investors can simply keep contributing.',
-        ctaLabel: 'Try this setup now →',
+        ctaLabel: "See this round's ETF rebalance list →",
         ctaHref: '/etf-rebalance',
         links: [
           { label: 'ETF rebalance radar', href: '/etf-rebalance' },
@@ -308,7 +308,7 @@ const COPY: Record<Locale, ExamplesCopy> = {
           '12 AI分析（ログイン不要で要約、ログインで1日1回無料の完全分析）で事実と推論の区別を学びます。',
         ],
         conclusion: '少額積立で規律を作り、AI分析は教材として、投入比率はドローダウンで決めます。',
-        ctaLabel: 'この設定で試算する →',
+        ctaLabel: 'バックテスト実験室で検証 →',
         ctaHref: '/backtest',
         links: [
           { label: '市場水準', href: '/market-level' },
@@ -348,7 +348,7 @@ const COPY: Record<Locale, ExamplesCopy> = {
           '銘柄ページの集保チップ健診で個人保有比率の変化を見ます。',
         ],
         conclusion: '入替はパッシブフローイベントであり買いシグナルではありません。積立は継続で構いません。',
-        ctaLabel: 'この設定で試算する →',
+        ctaLabel: '今回のETF銘柄入替リストを見る →',
         ctaHref: '/etf-rebalance',
         links: [
           { label: 'ETF銘柄入替予報', href: '/etf-rebalance' },
