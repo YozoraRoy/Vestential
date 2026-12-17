@@ -38,6 +38,12 @@ import { resolveServerStockNames } from '@/lib/stock-names-server'
 import { pickTopReads } from '@/lib/market-focus-top-reads'
 import { HomeHeroSearch } from '@/components/home-hero-search'
 import { TrackedLink } from '@/components/tracked-link'
+import { getEtfRebalancePayload } from '@/lib/etf-rebalance-data'
+import {
+  HomeRebalanceBanner,
+  type HomeRebalanceBannerItem,
+} from '@/components/home-rebalance-banner'
+import { HomeMarketLevelAlertCta } from '@/components/home-market-level-alert-cta'
 
 const BASE_URL = 'https://vestential.com'
 
@@ -439,13 +445,40 @@ export default async function Home() {
   const t = HOME_COPY[locale] ?? HOME_COPY['zh-TW']
 
   // 並行讀取首頁第 2、3、4 層所需的真實動態數據（含安全 fallback）
-  const [rawFocus, latestMarketLevel, cycleMeta, giftCal, divRows] = await Promise.all([
-    getMarketFocus(20, 2).catch(() => [] as MarketFocusItem[]),
-    getLatestMarketLevel().catch(() => null),
-    getLatestCycleEntryMeta().catch(() => null),
-    getGiftCalendarData({ view: 'active', limit: 200 }).catch(() => null),
-    getTwseDividendsByYear(taipeiTodayStr().slice(0, 4)).catch(() => []),
-  ])
+  const [rawFocus, latestMarketLevel, cycleMeta, giftCal, divRows, etfRebalance] =
+    await Promise.all([
+      getMarketFocus(20, 2).catch(() => [] as MarketFocusItem[]),
+      getLatestMarketLevel().catch(() => null),
+      getLatestCycleEntryMeta().catch(() => null),
+      getGiftCalendarData({ view: 'active', limit: 200 }).catch(() => null),
+      getTwseDividendsByYear(taipeiTodayStr().slice(0, 4)).catch(() => []),
+      // Issue #376：只讀既有快取 payload（stats 快照），不觸發重算；失敗降級為不顯示橫幅。
+      getEtfRebalancePayload().catch(() => null),
+    ])
+
+  // ETF 換股季橫幅窗口（Issue #376）：生效日前 14 天至後 5 天。
+  const rebalanceBannerItems: HomeRebalanceBannerItem[] = etfRebalance
+    ? [
+        ...[...etfRebalance.upcoming, ...etfRebalance.recent]
+          .filter((r) => r.daysUntilEffective >= -5 && r.daysUntilEffective <= 14)
+          .map((r) => ({
+            etfSymbols: [r.etfSymbol],
+            effectiveDate: r.effectiveDate,
+            adds: r.adds.length,
+            removes: r.removes.length,
+          })),
+        ...etfRebalance.upcomingReviews
+          .filter((r) => r.daysUntilEffective >= 0 && r.daysUntilEffective <= 14)
+          .map((r) => ({
+            etfSymbols: r.etfSymbols,
+            effectiveDate: r.effectiveDate,
+            adds: null,
+            removes: null,
+          })),
+      ]
+        .sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate))
+        .slice(0, 6)
+    : []
 
   const todayStr = taipeiTodayStr()
   const calExCandidates = (divRows ?? [])
@@ -557,6 +590,11 @@ export default async function Home() {
 
   return (
     <div className="max-w-6xl mx-auto w-full px-4 py-7 md:py-10 space-y-12">
+      {rebalanceBannerItems.length > 0 && (
+        <div className="-mb-6">
+          <HomeRebalanceBanner locale={locale} items={rebalanceBannerItems} />
+        </div>
+      )}
       {/* ═══════════════════════════════════════════════════════════════
           第 2 層：首屏戰情室（Hero Section）— 60% 價值主張+萬用搜尋框 / 40% 今日市場節奏即時卡
          ═══════════════════════════════════════════════════════════════ */}
@@ -708,6 +746,7 @@ export default async function Home() {
                   </Link>
                 </div>
               )}
+              <HomeMarketLevelAlertCta locale={locale} isLoggedIn={isLoggedIn} />
             </div>
           </div>
         </div>
