@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { Suspense, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { AlertTriangle, ArrowLeft, Calculator, Info } from 'lucide-react'
 import { useI18n } from '@/i18n/LanguageProvider'
@@ -33,16 +34,25 @@ function defaultDateRange(): { start: string; end: string } {
   return { start, end }
 }
 
-export default function DcaCheckPage() {
+function DcaCheckInner() {
+  const searchParams = useSearchParams()
+  // URL 預填（Issue #375）：非法參數退回預設，不報錯。
+  const symbolParam = (searchParams.get('symbol') ?? '').trim().toUpperCase()
+  const monthlyParam = Number(searchParams.get('monthly'))
+  const initialSymbol = SYMBOL_RE.test(symbolParam) ? symbolParam : '0050'
+  const initialMonthly =
+    Number.isInteger(monthlyParam) && monthlyParam > 0 && monthlyParam <= 10_000_000
+      ? String(monthlyParam)
+      : '5000'
   const { dict, locale } = useI18n()
   const t = dict.dcaCheck
   const typo = useTableTypography()
 
   const defaults = defaultDateRange()
-  const [symbol, setSymbol] = useState('0050')
+  const [symbol, setSymbol] = useState(initialSymbol)
   const [startDate, setStartDate] = useState(defaults.start)
   const [endDate, setEndDate] = useState(defaults.end)
-  const [monthlyAmount, setMonthlyAmount] = useState('5000')
+  const [monthlyAmount, setMonthlyAmount] = useState(initialMonthly)
   const [feeDiscount, setFeeDiscount] = useState('0.6')
   const [reinvestDividends, setReinvestDividends] = useState(true)
   const [includeFees, setIncludeFees] = useState(true)
@@ -384,5 +394,13 @@ export default function DcaCheckPage() {
         </div>
       </footer>
     </main>
+  )
+}
+
+export default function DcaCheckPage() {
+  return (
+    <Suspense fallback={null}>
+      <DcaCheckInner />
+    </Suspense>
   )
 }

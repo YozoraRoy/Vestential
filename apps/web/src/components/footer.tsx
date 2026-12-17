@@ -8,6 +8,12 @@ import { localizePath } from '@/i18n/paths'
 import type { Dict } from '@/i18n/dictionaries'
 import { SITE_SOCIAL_LINKS, type SiteSocialKey } from '@/lib/site-social'
 
+const examplesLabel: Record<string, string> = {
+  'zh-TW': '使用範例',
+  en: 'Use Cases',
+  ja: '利用例',
+}
+
 const footerLinks: { key: keyof Dict['footer']; href: string }[] = [
   { key: 'changelog', href: '/changelog' },
   { key: 'privacy', href: '/privacy' },
@@ -34,6 +40,12 @@ export function Footer() {
           </div>
           <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-5">
             <nav className="flex items-center gap-4 text-sm text-[var(--text-secondary)]">
+              <Link
+                href={localizePath(locale, '/examples')}
+                className="hover:text-[var(--text-primary)] transition"
+              >
+                {examplesLabel[locale] ?? examplesLabel['zh-TW']}
+              </Link>
               {footerLinks.map((link) => (
                 <Link
                   key={link.href}

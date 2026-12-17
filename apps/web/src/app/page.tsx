@@ -122,6 +122,8 @@ const HOME_COPY: Record<
     toolExDivSub: string
     toolGift: string
     toolGiftSub: string
+    personaIntro: string
+    personaChips: string[]
     stepsTitle: string
     step1Title: string
     step1Desc: string
@@ -211,6 +213,8 @@ const HOME_COPY: Record<
     toolExDivSub: '未還原價口徑判定填息，不高估填息率',
     toolGift: '🎁 股東會紀念品地圖',
     toolGiftSub: '1 股可領門檻、最後買進日，含代領成本提醒',
+    personaIntro: '我是：',
+    personaChips: ['上班族定期定額', '小資零股', '學生第一次', '存股領息', 'ETF 換股'],
     stepsTitle: '每週 10 分鐘，三步驟就好',
     step1Title: '1. 看水位',
     step1Desc: '大盤現在貴還是便宜？先看燈號，再決定本週要不要加碼。',
@@ -299,6 +303,8 @@ const HOME_COPY: Record<
     toolExDivSub: 'Fill judged on unadjusted prices, never overstated',
     toolGift: '🎁 Shareholder Gift Map',
     toolGiftSub: '1-share eligibility, last-buy dates, pickup-cost notes',
+    personaIntro: 'I am:',
+    personaChips: ['Office-worker DCA', 'Small-budget odd lots', 'Student first buy', 'Dividend income', 'ETF rebalancing'],
     stepsTitle: '10 Minutes a Week, Three Steps',
     step1Title: '1. Check the Level',
     step1Desc: 'Is the market expensive or cheap right now? See the gauge before you add.',
@@ -387,6 +393,8 @@ const HOME_COPY: Record<
     toolExDivSub: '未調整価格基準で配当埋めを判定し過大表示しません',
     toolGift: '🎁 株主優待マップ',
     toolGiftSub: '1株優待条件・最終買付日・受取代行コスト注記',
+    personaIntro: '私は：',
+    personaChips: ['会社員の積立', '少額の単元未満株', '学生の初購入', '配当生活', 'ETF銘柄入替'],
     stepsTitle: '週10分、3ステップだけ',
     step1Title: '1. 水準を見る',
     step1Desc: '市場は割高か割安か。シグナルを見てから今週の積立を決めます。',
@@ -704,6 +712,22 @@ export default async function Home() {
           </div>
         </div>
       </section>
+
+      {/* Persona 入口列（Issue #375）：Hero 下方精簡 Chip，連至 /examples 對應錨點 */}
+      <nav aria-label={t.personaIntro} className="-mt-6 flex items-center gap-2 overflow-x-auto pb-1">
+        <span className="shrink-0 text-xs font-semibold text-[var(--text-secondary)]">{t.personaIntro}</span>
+        {['office-worker', 'odd-lot', 'student', 'dividend', 'etf-rebalance'].map((anchor, i) => (
+          <TrackedLink
+            key={anchor}
+            href={`${localizePath(locale, '/examples')}#${anchor}`}
+            event="persona_chip_click"
+            params={{ persona: anchor }}
+            className="shrink-0 rounded-full border border-white/10 bg-white/[0.03] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]/50 hover:text-[var(--accent)] transition"
+          >
+            {t.personaChips[i]}
+          </TrackedLink>
+        ))}
+      </nav>
 
       {/* ═══════════════════════════════════════════════════════════════
           第 2.5 層：三步驟（看水位 → 健檢定期定額 → 追蹤真報酬）

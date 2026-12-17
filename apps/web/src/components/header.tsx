@@ -41,11 +41,12 @@ const NAV_COPY: Record<Locale, NavEntry[]> = {
     {
       id: 'market-rhythm',
       label: '市場節奏',
-      matchPrefixes: ['/market-level', '/cycle-entry', '/backtest'],
+      matchPrefixes: ['/market-level', '/cycle-entry', '/backtest', '/examples'],
       children: [
         { href: '/market-level', label: '大盤水位與乖離率', desc: '加權指數歷史分位、五段燈號與底部雷達' },
         { href: '/cycle-entry', label: '今日週期進場候選', desc: '量化篩選低基期與技術面轉強候選標的' },
         { href: '/backtest', label: '策略回測實驗室', desc: '驗證歷年進出場勝率、報酬率與最大回撤' },
+        { href: '/examples', label: '使用範例', desc: '5 種投資情境照著走：定期定額、零股、存股領息與 ETF 換股' },
       ],
     },
     {
@@ -89,11 +90,12 @@ const NAV_COPY: Record<Locale, NavEntry[]> = {
     {
       id: 'market-rhythm',
       label: 'Market Rhythm',
-      matchPrefixes: ['/market-level', '/cycle-entry', '/backtest'],
+      matchPrefixes: ['/market-level', '/cycle-entry', '/backtest', '/examples'],
       children: [
         { href: '/market-level', label: 'Market Valuation Level', desc: 'TAIEX valuation percentiles & 5-stage gauge' },
         { href: '/cycle-entry', label: 'Cycle Entry Screener', desc: 'Daily quantitative cycle entry stock picks' },
         { href: '/backtest', label: 'Backtest Lab', desc: 'Verify historical win rate, CAGR & max drawdown' },
+        { href: '/examples', label: 'Use Cases', desc: 'Five scenarios walked through: DCA, odd lots, dividends, ETF rebalancing' },
       ],
     },
     {
@@ -137,11 +139,12 @@ const NAV_COPY: Record<Locale, NavEntry[]> = {
     {
       id: 'market-rhythm',
       label: '市場リズム',
-      matchPrefixes: ['/market-level', '/cycle-entry', '/backtest'],
+      matchPrefixes: ['/market-level', '/cycle-entry', '/backtest', '/examples'],
       children: [
         { href: '/market-level', label: '市場水準・乖離率', desc: '台湾加権指数の水準判定とバリュエーション' },
         { href: '/cycle-entry', label: '周期エントリー候補', desc: '日次クオンツスクリーニング候補銘柄' },
         { href: '/backtest', label: 'バックテスト実験室', desc: '過去データによる勝率・リターン検証' },
+        { href: '/examples', label: '利用例', desc: '5つのシナリオ：積立・単元未満株・配当・ETF入替' },
       ],
     },
     {
