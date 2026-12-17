@@ -117,13 +117,15 @@ export function HomeMarketLevelAlertCta({
     }
   }
 
-  if (state === 'loading') return null
+  // 載入中保留同等高度佔位，避免已登入用戶水位卡高度跳動（CLS）
+  if (state === 'loading') return <div className="mt-3 h-7" aria-hidden="true" />
 
   return (
     <div className="mt-3">
       {state === 'unauthenticated' ? (
         <Link
           href={`${localizePath(locale, '/login')}?redirect=${encodeURIComponent(localizePath(locale, '/'))}`}
+          onClick={() => trackEvent('market_level_alert_login_click', { source: 'home' })}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline"
         >
           <BellRing className="w-3.5 h-3.5" />
