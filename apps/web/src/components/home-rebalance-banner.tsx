@@ -92,8 +92,13 @@ export function HomeRebalanceBanner({
     .join('；')
 
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-2.5 text-xs sm:text-sm">
-      <p className="min-w-0 flex-1 text-[var(--text-primary)]">
+    <div
+      // 父容器 space-y-12 在 Tailwind v4 設 margin-block-end，與 mb-* 衝突會造成重疊，
+      // 故間距用 inline style 固定；關閉時元件不渲染、不留空白（#380）。
+      style={{ marginBottom: '1.5rem' }}
+      className="flex flex-wrap items-start gap-x-3 gap-y-1.5 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-2.5 text-xs sm:items-center sm:text-sm"
+    >
+      <p className="min-w-[12rem] flex-1 text-[var(--text-primary)]">
         <span className="font-bold text-amber-300">{t.prefix}：</span>
         <span>{summary}</span>
       </p>
