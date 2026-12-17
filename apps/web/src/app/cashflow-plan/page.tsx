@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Coins, Download, Info, Minus, Plus, RotateCcw, Search, ShieldAlert, Sparkles, Trash2 } from 'lucide-react'
 import { WorkspaceBackLink } from '@/components/workspace-back-link'
@@ -9,6 +9,7 @@ import { useI18n } from '@/i18n/LanguageProvider'
 import type { Locale } from '@/i18n/config'
 import { localizePath } from '@/i18n/paths'
 import { buildCashflowPlanExportHtml } from '@/lib/cashflow-plan-export'
+import { trackEvent } from '@/lib/analytics'
 import {
   CASHFLOW_STYLE_TEMPLATES,
   CASHFLOW_TARGET_PRESETS,
@@ -294,6 +295,21 @@ export default function CashflowPlanPage() {
   const [addError, setAddError] = useState<string | null>(null)
   const [activeMonth, setActiveMonth] = useState<number | null>(null)
 
+  // GA4（Issue #374）：調整目標／配置去抖動觸發，避免滑桿連續操作灌爆事件。
+  const interactTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const trackInteract = (action: string) => {
+    if (interactTimer.current) clearTimeout(interactTimer.current)
+    interactTimer.current = setTimeout(() => {
+      trackEvent('cashflow_plan_interact', { action })
+    }, 800)
+  }
+  useEffect(
+    () => () => {
+      if (interactTimer.current) clearTimeout(interactTimer.current)
+    },
+    [],
+  )
+
   // 從 presets 計算某個風格範本在指定目標月領下的初始張數
   const applyTemplate = (
     tplId: CashflowStyleId,
@@ -391,6 +407,7 @@ export default function CashflowPlanPage() {
 
   // Q10：點選月領金額時，依當前標的清單權重重新反推達標張數
   const handleSelectTarget = (nextMonthly: number) => {
+    trackInteract('target')
     const safe = Math.max(1000, Math.round(nextMonthly))
     setTargetMonthly(safe)
     setCustomInput(String(safe))
@@ -406,6 +423,7 @@ export default function CashflowPlanPage() {
 
   // Q10：切換風格範本或重設時，載入該範本預設標的與達標張數
   const handleSelectStyle = (nextStyle: CashflowStyleId) => {
+    trackInteract('style')
     setStyleId(nextStyle)
     setAllocations(applyTemplate(nextStyle, targetMonthly, profiles))
   }
@@ -437,11 +455,13 @@ export default function CashflowPlanPage() {
   }
 
   const updateLots = (symbol: string, nextLots: number) => {
+    trackInteract('lots')
     const clamped = Math.max(0, Math.min(9999, Math.round(nextLots)))
     setAllocations((prev) => prev.map((a) => (a.asset.symbol === symbol ? { ...a, lots: clamped } : a)))
   }
 
   const removeSymbol = (symbol: string) => {
+    trackInteract('remove_symbol')
     setAllocations((prev) => prev.filter((a) => a.asset.symbol !== symbol))
   }
 

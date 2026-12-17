@@ -37,6 +37,7 @@ import { normalizeStockCode, resolveStockDisplayName } from '@stock/core'
 import { resolveServerStockNames } from '@/lib/stock-names-server'
 import { pickTopReads } from '@/lib/market-focus-top-reads'
 import { HomeHeroSearch } from '@/components/home-hero-search'
+import { TrackedLink } from '@/components/tracked-link'
 
 const BASE_URL = 'https://vestential.com'
 
@@ -80,11 +81,12 @@ const HOME_COPY: Record<
     heroTitle: string
     heroSubtitle: string
     heroCtaLevel: string
-    heroCtaPortfolio: string
+    heroCtaDca: string
     rhythmCardTitle: string
     rhythmCardLive: string
     taiexLabel: string
     percentileLabel: string
+    percentileNote: string
     statusMap: Record<string, { label: string; hint: string; color: string }>
     candidatesTitle: string
     backtestCta: string
@@ -100,13 +102,18 @@ const HOME_COPY: Record<
     bentoAPreviewTaxNote: string
     bentoAPreviewRadarNote: string
     bentoACta: string
+    bentoAHonest: string
     bentoBTag: string
     bentoBTitle: string
     bentoBDesc: string
-    bentoBCtaAnalyze: string
+    bentoBCta: string
+    bentoBHonest: string
     bentoCTag: string
     bentoCTitle: string
     bentoCDesc: string
+    bentoCPortfolioCta: string
+    toolAnalyze: string
+    toolAnalyzeSub: string
     toolOddLot: string
     toolOddLotSub: string
     toolCashflow: string
@@ -140,8 +147,6 @@ const HOME_COPY: Record<
     methodTitle: string
     methodDesc: string
     methodCta: string
-    toolLevel: string
-    toolLevelSub: string
     trust1Title: string
     trust1Desc: string
     trust2Title: string
@@ -158,11 +163,12 @@ const HOME_COPY: Record<
     heroSubtitle:
       '每週看一次大盤水位、算清楚扣完手續費與稅的真實損益，該加碼或該停看時，我們用 Email 通知你。你只需要每週 10 分鐘。',
     heroCtaLevel: '先看本週水位 →',
-    heroCtaPortfolio: '上傳截圖，算我的真實損益',
+    heroCtaDca: '免登入先試算定期定額真實年化',
     rhythmCardTitle: '今日市場節奏 Market Rhythm',
     rhythmCardLive: 'TWSE 實盤同步',
     taiexLabel: '台股加權指數 / 估值分位',
     percentileLabel: '綜合估值歷史分位',
+    percentileNote: '口徑：PR 為 PE／PB 綜合分位，數字越高代表估值越貴；燈號依 PR 五段判定（<20 極冷、20–40 偏冷、40–60 合理、60–80 偏熱、≥80 過熱）。',
     statusMap: {
       overheated: { label: '水位過熱', hint: '宜嚴控部位、分批停利', color: 'text-rose-400 bg-rose-500/15 border-rose-500/30' },
       high: { label: '水位偏高', hint: '宜分批佈局、不追高', color: 'text-amber-300 bg-amber-500/15 border-amber-500/30' },
@@ -175,36 +181,41 @@ const HOME_COPY: Record<
     viewAllRhythm: '查看完整大盤水位',
     bentoSectionTitle: '三大核心投資情境',
     bentoSectionSub: '不堆疊冗長功能表，從你的真實投資痛點一鍵切入',
-    bentoATag: '【看持股】留存首選',
-    bentoATitle: '投資組合損益與風險壓測（Portfolio P&L）',
+    bentoATag: '【免登入試算】定期定額主軸',
+    bentoATitle: '定期定額真實年化健檢（XIRR）',
     bentoADesc:
-      '支援券商交割／庫存截圖 AI 自動辨識，自動扣除手續費與證交稅計算真實淨報酬率，並提供買賣自動加權結算、股利現金流月曆與穿透雷達。',
-    bentoAPreviewStep1: '📸 上傳券商庫存截圖',
-    bentoAPreviewStep2: '⚡ 自動產出稅後損益與風險雷達',
-    bentoAPreviewNetPnl: '稅後實拿淨損益 +NT$128,450 (+14.8%)',
-    bentoAPreviewTaxNote: '已自動扣除折讓手續費、0.3%/0.1% 證交稅與 54C 二代健保',
-    bentoAPreviewRadarNote: 'ETF 穿透雷達 + 買賣結算',
-    bentoACta: '立即體驗截圖記帳 →',
-    bentoBTag: '【找標的】多智能體協作',
-    bentoBTitle: '12 AI 智能體個股分析',
-    bentoBDesc: '結合基本面、籌碼面與新聞面的 12 角色辯論報告，幫你補齊資訊落差，做出有依據的決定。',
-    bentoBCtaAnalyze: '啟動 AI 個股分析',
-    bentoCTag: '【算現金流】存股族必備',
-    bentoCTitle: '小資存股與零股工具箱',
-    bentoCDesc: '專為定期定額與領息族打造的 4 大高頻輔助情報：',
+      '每月扣款到底賺多少？輸入代號與每月金額，扣除折讓手續費、證交稅與配息再投入，算出真實年化 XIRR，並對比一次單筆投入與放定存兩條基準線。',
+    bentoAPreviewStep1: '輸入代號＋每月扣款金額',
+    bentoAPreviewStep2: '⚡ XIRR 對比單筆與定存',
+    bentoAPreviewNetPnl: '真實年化 XIRR（以站上試算為準）',
+    bentoAPreviewTaxNote: '稅費折損單獨列出，不灌水',
+    bentoAPreviewRadarNote: '免登入，馬上能玩',
+    bentoACta: '免登入健檢我的定期定額 →',
+    bentoAHonest: '誠實口徑：扣除折讓手續費、證交稅與配息再投入後計算，對比單筆與定存。',
+    bentoBTag: '【免登入試算】存股現金流',
+    bentoBTitle: '股利現金流試算',
+    bentoBDesc: '月領 3,000 起：設定每月稅後實拿目標，看所需本金與 12 個月入帳分佈，把存股變成看得見的月曆。',
+    bentoBCta: '試算月領現金流 →',
+    bentoBHonest: '誠實口徑：54C 二代健保精算＋平準金穿透，帳面配息不等於實拿。',
+    bentoCTag: '【下一步】登入追蹤＋工具箱',
+    bentoCTitle: '投資組合追蹤與小資工具箱',
+    bentoCDesc: '試算建立信任後，下一步登入追蹤真報酬；工具箱情報照實揭露成本與口徑：',
+    bentoCPortfolioCta: '上傳截圖，算我的真實損益 →',
+    toolAnalyze: '12 AI 智能體個股分析',
+    toolAnalyzeSub: '免登入看摘要 · 登入每日免費 1 次完整分析',
     toolOddLot: '零股盤中即時情報',
-    toolOddLotSub: '熱門零股排行與價差監控',
+    toolOddLotSub: '熱門零股排行；溢價 ≥2% 明確警示，不買貴',
     toolCashflow: '股利現金流試算',
     toolCashflowSub: '從月領 3,000 起的配置與 54C 健保',
     toolExDiv: '🔥 除權息填息追蹤',
-    toolExDivSub: '歷年填息天數與最後買進提醒',
+    toolExDivSub: '未還原價口徑判定填息，不高估填息率',
     toolGift: '🎁 股東會紀念品地圖',
-    toolGiftSub: '零股可領門檻與最後買進日',
+    toolGiftSub: '1 股可領門檻、最後買進日，含代領成本提醒',
     stepsTitle: '每週 10 分鐘，三步驟就好',
     step1Title: '1. 看水位',
     step1Desc: '大盤現在貴還是便宜？先看燈號，再決定本週要不要加碼。',
-    step2Title: '2. 照紀律扣款',
-    step2Desc: '把你的定期定額策略丟進回測，確認它在過去 10 年真的有效。',
+    step2Title: '2. 健檢定期定額',
+    step2Desc: '免登入試算真實年化 XIRR，扣完手續費與稅後再決定要不要調整扣款。',
     step3Title: '3. 追蹤真報酬',
     step3Desc: '上傳券商截圖，扣完手續費、稅與健保費的真實損益一目了然。',
     calTitle: '本週小資行事曆',
@@ -225,8 +236,6 @@ const HOME_COPY: Record<
     methodTitle: '我們的方法：季線乖離＋水位分位',
     methodDesc: '不猜漲跌。我們用加權指數的本益比歷史分位判斷水位高低，用季線乖離率判斷個股相對位置，所有訊號都附過去 5–15 年的回測勝率、報酬與最大回撤。回測是歷史統計，不保證未來績效；它的用途是讓你在進場前先知道這套紀律過去值多少信任。',
     methodCta: '自己驗證一次 →',
-    toolLevel: '大盤水位儀表板',
-    toolLevelSub: 'PE/PBR 歷史分位與五段燈號',
     trust1Title: '權威公開數據源',
     trust1Desc: '串接 TWSE 證交所公開資訊、FinMind 與主流財經媒體',
     trust2Title: '事實與推論透明分離',
@@ -242,11 +251,12 @@ const HOME_COPY: Record<
     heroSubtitle:
       'From market valuation gauges, 12-agent AI stock research, and strategy backtesting to broker screenshot P&L tracking—built for busy professionals.',
     heroCtaLevel: 'Check This Week\'s Level →',
-    heroCtaPortfolio: 'Upload a Screenshot, See My Real P&L',
+    heroCtaDca: 'No login: check my DCA real return',
     rhythmCardTitle: "Today's Market Rhythm",
     rhythmCardLive: 'TWSE Synced',
     taiexLabel: 'TAIEX Index / Valuation Percentile',
     percentileLabel: 'Composite Valuation Percentile',
+    percentileNote: 'How to read: PR is the PE/PB composite percentile — higher means more expensive. The gauge follows five PR bands (<20 deep value, 20–40 attractive, 40–60 fair, 60–80 elevated, ≥80 overheated).',
     statusMap: {
       overheated: { label: 'Overheated', hint: 'Trim risk & take partial profits', color: 'text-rose-400 bg-rose-500/15 border-rose-500/30' },
       high: { label: 'Elevated', hint: 'Scale in gradually, avoid chasing', color: 'text-amber-300 bg-amber-500/15 border-amber-500/30' },
@@ -259,36 +269,41 @@ const HOME_COPY: Record<
     viewAllRhythm: 'Full Valuation Dashboard',
     bentoSectionTitle: 'Three Core Investing Workflows',
     bentoSectionSub: 'High-density tools organized around your real investing decisions',
-    bentoATag: '[Manage Holdings] Top Retention Tool',
-    bentoATitle: 'Portfolio P&L & Stress Test',
+    bentoATag: '[No Login] DCA First',
+    bentoATitle: 'DCA Real Return Check (XIRR)',
     bentoADesc:
-      'AI-powered broker screenshot recognition, net P&L after commission & transaction tax, automated buy/sell weighted-average settlement, dividend calendar, and ETF look-through radar.',
-    bentoAPreviewStep1: '📸 Upload Broker Screenshot',
-    bentoAPreviewStep2: '⚡ Auto Net P&L & Risk Radar',
-    bentoAPreviewNetPnl: 'Net After-Tax P&L +NT$128,450 (+14.8%)',
-    bentoAPreviewTaxNote: 'Includes fee discounts, 0.3%/0.1% transaction tax & 54C NHI check',
-    bentoAPreviewRadarNote: 'ETF Look-Through + Trade Ledger',
-    bentoACta: 'Try Screenshot P&L Now →',
-    bentoBTag: '[Find Stocks] Multi-Agent AI',
-    bentoBTitle: '12-Agent AI Stock Analysis',
-    bentoBDesc: 'Fundamental, chip & news multi-agent debate reports that close your information gap.',
-    bentoBCtaAnalyze: 'Launch AI Analysis',
-    bentoCTag: '[Cashflow] Dividend & Odd-Lot',
-    bentoCTitle: 'Dividend & Odd-Lot Toolbox',
-    bentoCDesc: 'Four essential utilities for income & DCA investors:',
+      'What has your monthly investing really earned? Enter a ticker and monthly amount to get XIRR after discounted fees, transaction tax and dividend reinvestment, benchmarked against lump-sum and savings deposits.',
+    bentoAPreviewStep1: 'Enter ticker + monthly amount',
+    bentoAPreviewStep2: '⚡ XIRR vs lump-sum & savings',
+    bentoAPreviewNetPnl: 'Real annualized XIRR (per on-site calc)',
+    bentoAPreviewTaxNote: 'Fee/tax drag shown separately, never hidden',
+    bentoAPreviewRadarNote: 'No login, try it now',
+    bentoACta: 'Check my DCA now, no login →',
+    bentoAHonest: 'Honest basis: after discounted fees, transaction tax and dividend reinvestment, vs lump-sum and savings.',
+    bentoBTag: '[No Login] Dividend Cashflow',
+    bentoBTitle: 'Monthly Cashflow Planner',
+    bentoBDesc: 'From NT$3,000/mo: set a monthly after-tax target and see required capital plus the 12-month payout calendar.',
+    bentoBCta: 'Plan my monthly cashflow →',
+    bentoBHonest: 'Honest basis: 54C NHI precision calc + equalization-fund look-through — headline yield is not take-home.',
+    bentoCTag: '[Next Step] Track + Toolbox',
+    bentoCTitle: 'Portfolio Tracking & Small-Investor Toolbox',
+    bentoCDesc: 'After the calculators earn your trust, log in to track real returns; toolbox costs and bases are disclosed as-is:',
+    bentoCPortfolioCta: 'Upload a screenshot, see my real P&L →',
+    toolAnalyze: '12-Agent AI Stock Analysis',
+    toolAnalyzeSub: 'Free summary without login · 1 full analysis/day when logged in',
     toolOddLot: 'Odd-Lot Intraday Radar',
-    toolOddLotSub: 'Active odd-lot rankings & spreads',
+    toolOddLotSub: 'Odd-lot rankings; premiums ≥2% flagged, never overpay',
     toolCashflow: 'Monthly Cashflow Planner',
-    toolCashflowSub: 'NT$20k–100k/mo & 54C NHI calc',
+    toolCashflowSub: 'From NT$3,000/mo, 54C NHI precision calc',
     toolExDiv: '🔥 Ex-Dividend Fill Tracker',
-    toolExDivSub: 'Historical fill days & buy reminders',
+    toolExDivSub: 'Fill judged on unadjusted prices, never overstated',
     toolGift: '🎁 Shareholder Gift Map',
-    toolGiftSub: 'Odd-lot eligibility & last buy dates',
+    toolGiftSub: '1-share eligibility, last-buy dates, pickup-cost notes',
     stepsTitle: '10 Minutes a Week, Three Steps',
     step1Title: '1. Check the Level',
     step1Desc: 'Is the market expensive or cheap right now? See the gauge before you add.',
-    step2Title: '2. Invest on Discipline',
-    step2Desc: 'Backtest your DCA plan and confirm it actually worked over the past 10 years.',
+    step2Title: '2. Check Your DCA',
+    step2Desc: 'No-login XIRR check after fees and tax, then decide whether to adjust your monthly amount.',
     step3Title: '3. Track Real Returns',
     step3Desc: 'Upload a broker screenshot and see P&L net of fees, taxes and NHI surcharges.',
     calTitle: "This Week's Small-Investor Calendar",
@@ -309,8 +324,6 @@ const HOME_COPY: Record<
     methodTitle: 'Our Method: MA60 Deviation + Valuation Percentiles',
     methodDesc: 'No predictions. We gauge market level with TAIEX PE percentiles and individual positions with quarterly-line deviation, and every signal ships with 5–15 years of backtested win rate, return and max drawdown. Backtests are historical statistics, not a promise of future results.',
     methodCta: 'Verify it yourself →',
-    toolLevel: 'Market Level Dashboard',
-    toolLevelSub: 'PE/PBR percentiles & 5-stage gauge',
     trust1Title: 'Authoritative Data',
     trust1Desc: 'Powered by official TWSE disclosures, FinMind, and major financial news outlets',
     trust2Title: 'Fact vs. AI Separation',
@@ -326,11 +339,12 @@ const HOME_COPY: Record<
     heroSubtitle:
       '市場水準の判定、12 AI エージェントによる銘柄分析、戦略バックテストから証券スクショ損益管理まで、再現性のある投資リズムを構築。',
     heroCtaLevel: '今週の水準を見る →',
-    heroCtaPortfolio: 'スクショをアップして実質損益を見る',
+    heroCtaDca: 'ログイン不要：積立の実質利回りを試算',
     rhythmCardTitle: '本日の市場リズム Market Rhythm',
     rhythmCardLive: 'TWSE データ同期',
     taiexLabel: '台湾加権指数 / バリュエーション分位',
     percentileLabel: '総合バリュエーション分位',
+    percentileNote: '読み方：PRはPER／PBR総合分位で、高いほど割高です。ゲージはPRの5段階（<20 極度の割安、20–40 割安、40–60 適正、60–80 やや割高、≥80 過熱）で判定します。',
     statusMap: {
       overheated: { label: '過熱圏', hint: 'ポジション管理・分割利確を推奨', color: 'text-rose-400 bg-rose-500/15 border-rose-500/30' },
       high: { label: 'やや割高', hint: '高値掴み注意・分散エントリー', color: 'text-amber-300 bg-amber-500/15 border-amber-500/30' },
@@ -343,36 +357,41 @@ const HOME_COPY: Record<
     viewAllRhythm: '市場水準の詳細を見る',
     bentoSectionTitle: '3つのコア投資シナリオ',
     bentoSectionSub: '投資家の実際のアクションに直結する高密度ツール群',
-    bentoATag: '【資産管理】人気 No.1',
-    bentoATitle: 'ポートフォリオ損益・リスク管理（Portfolio P&L）',
+    bentoATag: '【ログイン不要】積立診断',
+    bentoATitle: '積立投資リアル利回り診断（XIRR）',
     bentoADesc:
-      '証券アプリのスクショAI自動認識、手数料・税金控除後の実質損益計算、売買自動精算、配当キャッシュフローカレンダーと重複レーダーを搭載。',
-    bentoAPreviewStep1: '📸 証券スクショをアップロード',
-    bentoAPreviewStep2: '⚡ 税引後損益とリスクを自動算出',
-    bentoAPreviewNetPnl: '税引後純損益 +NT$128,450 (+14.8%)',
-    bentoAPreviewTaxNote: '手数料割引・取引税・54C二代健保を自動反映',
-    bentoAPreviewRadarNote: 'ETF 重複レーダー + 売買精算',
-    bentoACta: 'スクショ損益管理を試す →',
-    bentoBTag: '【銘柄発掘】マルチAI',
-    bentoBTitle: '12 AI エージェント分析 × AI 投資アリーナ',
-    bentoBDesc: 'ファンダ・需給・ニュースの多角的分析で、根拠ある判断をサポート。',
-    bentoBCtaAnalyze: 'AI 銘柄分析へ',
-    bentoCTag: '【配当・少額投資】ツール箱',
-    bentoCTitle: '配当キャッシュフロー＆単元未満株ツール',
-    bentoCDesc: '積立・高配当投資家向けの4つの実用ツール：',
+      '毎月の積立は本当にいくら増えた？銘柄と月額を入力し、手数料割引・取引税・配当再投資込みの実質年率XIRRを、一括投資と定期預金と比較できます。',
+    bentoAPreviewStep1: '銘柄＋毎月の積立額を入力',
+    bentoAPreviewStep2: '⚡ XIRRを一括・預金と比較',
+    bentoAPreviewNetPnl: '実質年率XIRR（サイト試算基準）',
+    bentoAPreviewTaxNote: '税費の目減りは別途明示し、水増ししません',
+    bentoAPreviewRadarNote: 'ログイン不要ですぐ試算',
+    bentoACta: 'ログイン不要で積立を診断 →',
+    bentoAHonest: '正直な基準：手数料割引・取引税・配当再投資込みで計算し、一括投資と定期預金と比較します。',
+    bentoBTag: '【ログイン不要】配当キャッシュフロー',
+    bentoBTitle: '月次配当プラン試算',
+    bentoBDesc: '月3,000元から：月間手取り目標を設定し、必要元本と12ヶ月の受取分布を確認できます。',
+    bentoBCta: '月次キャッシュフローを試算 →',
+    bentoBHonest: '正直な基準：54C二代健保精密試算＋平準金（分配原資）透視。表面利回り＝手取りではありません。',
+    bentoCTag: '【次のステップ】追跡＋ツール箱',
+    bentoCTitle: 'ポートフォリオ追跡＆少額投資ツール箱',
+    bentoCDesc: '試算で納得したら、ログインして実質リターンを追跡。ツール箱のコストと基準はそのまま開示します：',
+    bentoCPortfolioCta: 'スクショをアップして実質損益を見る →',
+    toolAnalyze: '12 AI エージェント銘柄分析',
+    toolAnalyzeSub: 'ログイン不要で要約閲覧 · ログインで1日1回無料の完全分析',
     toolOddLot: '単元未満株（零股）情報',
-    toolOddLotSub: '人気ランキングと価格差監視',
+    toolOddLotSub: '人気ランキング；プレミアム≥2%を明示し割高買いを防止',
     toolCashflow: '月次配当プラン試算',
-    toolCashflowSub: '月2〜10万設定と54C健保計算',
+    toolCashflowSub: '月3,000元から、54C健保精密試算',
     toolExDiv: '🔥 権利落ち・配当埋め追跡',
-    toolExDivSub: '過去の配当埋め日数と通知',
+    toolExDivSub: '未調整価格基準で配当埋めを判定し過大表示しません',
     toolGift: '🎁 株主優待マップ',
-    toolGiftSub: '1株優待条件と最終買付日',
+    toolGiftSub: '1株優待条件・最終買付日・受取代行コスト注記',
     stepsTitle: '週10分、3ステップだけ',
     step1Title: '1. 水準を見る',
     step1Desc: '市場は割高か割安か。シグナルを見てから今週の積立を決めます。',
-    step2Title: '2. 規律どおり積立',
-    step2Desc: '積立プランをバックテストし、過去10年で有効だったか確認します。',
+    step2Title: '2. 積立を診断',
+    step2Desc: 'ログイン不要で手数料・税金込みの実質年率XIRRを試算し、月額調整を判断します。',
     step3Title: '3. 実質リターンを追う',
     step3Desc: '証券口座のスクショをアップし、手数料・税金控除後の損益を確認します。',
     calTitle: '今週の少額投資カレンダー',
@@ -393,8 +412,6 @@ const HOME_COPY: Record<
     methodTitle: '私たちの手法：季線乖離＋水準分位',
     methodDesc: '予測はしません。加権指数のPER歴史分位で水準を判断し、季線乖離率で銘柄の位置を測ります。すべてのシグナルに過去5–15年のバックテスト（勝率・リターン・最大ドローダウン）を添えます。バックテストは過去の統計であり、将来の成果を保証するものではありません。',
     methodCta: '自分で検証する →',
-    toolLevel: '市場水準ダッシュボード',
-    toolLevelSub: 'PER/PBR 分位と5段階ゲージ',
     trust1Title: '信頼性の高い公開データ',
     trust1Desc: 'TWSE台湾証取の公式開示データ・FinMind・主要経済メディアと連携',
     trust2Title: '事実とAI推論の明確な分離',
@@ -471,7 +488,17 @@ export default async function Home() {
     price: s.price,
   }))
 
-  const levelStatusKey = latestMarketLevel?.level_status ?? 'high'
+  // DB level_status 為 extreme_cold/cold/fair/warm/overheated（determineLevelStatus 五段），
+  // HOME_COPY statusMap 沿用 high/low/undervalued 命名，須先對照，否則 warm/cold 會誤落「水位偏高」。
+  const rawLevelStatus = latestMarketLevel?.level_status ?? 'warm'
+  const levelStatusKey =
+    rawLevelStatus === 'warm'
+      ? 'high'
+      : rawLevelStatus === 'cold'
+        ? 'low'
+        : rawLevelStatus === 'extreme_cold'
+          ? 'undervalued'
+          : rawLevelStatus
   const statusInfo = t.statusMap[levelStatusKey] ?? t.statusMap.high!
   const percentile =
     typeof latestMarketLevel?.composite_percentile === 'number'
@@ -542,19 +569,23 @@ export default async function Home() {
           </p>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Link
-              href={`${localizePath(locale, '/market-level')}?utm_source=home&utm_medium=hero_cta`}
+            <TrackedLink
+              href={localizePath(locale, '/market-level')}
+              event="home_cta_click"
+              params={{ section: 'hero', target: '/market-level' }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow hover:opacity-90 transition"
             >
               <Gauge className="w-4 h-4" />
               <span>{t.heroCtaLevel}</span>
-            </Link>
-            <Link
-              href={`${localizePath(locale, '/portfolio')}?utm_source=home&utm_medium=hero_cta`}
+            </TrackedLink>
+            <TrackedLink
+              href={localizePath(locale, '/dca-check')}
+              event="home_cta_click"
+              params={{ section: 'hero', target: '/dca-check' }}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)]/50 bg-[var(--accent)]/10 px-4 py-2.5 text-sm font-bold text-[var(--accent)] hover:bg-[var(--accent)]/20 transition"
             >
-              <span>{t.heroCtaPortfolio}</span>
-            </Link>
+              <span>{t.heroCtaDca}</span>
+            </TrackedLink>
           </div>
 
           <div className="pt-1">
@@ -613,6 +644,7 @@ export default async function Home() {
                       style={{ left: `calc(${Math.min(96, Math.max(4, percentile))}% - 5px)` }}
                     />
                   </div>
+                  <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">{t.percentileNote}</p>
                 </div>
               </div>
             </div>
@@ -674,7 +706,7 @@ export default async function Home() {
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════
-          第 2.5 層：三步驟（新定位主軸：看水位 → 照紀律扣款 → 追蹤真報酬）
+          第 2.5 層：三步驟（看水位 → 健檢定期定額 → 追蹤真報酬）
          ═══════════════════════════════════════════════════════════════ */}
       <section aria-labelledby="three-steps" className="space-y-4">
         <h2 id="three-steps" className="text-xl md:text-2xl font-bold text-[var(--text-primary)]">
@@ -683,25 +715,27 @@ export default async function Home() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {[
             { title: t.step1Title, desc: t.step1Desc, href: '/market-level' },
-            { title: t.step2Title, desc: t.step2Desc, href: '/backtest' },
+            { title: t.step2Title, desc: t.step2Desc, href: '/dca-check' },
             { title: t.step3Title, desc: t.step3Desc, href: '/portfolio' },
           ].map((step) => (
-            <Link
+            <TrackedLink
               key={step.href}
-              href={`${localizePath(locale, step.href)}?utm_source=home&utm_medium=steps`}
+              href={localizePath(locale, step.href)}
+              event="home_cta_click"
+              params={{ section: 'steps', target: step.href }}
               className="group rounded-2xl border border-white/10 bg-[var(--bg-card)] p-5 hover:border-[var(--accent)]/50 transition"
             >
               <div className="text-base font-bold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition">
                 {step.title}
               </div>
               <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed mt-1.5">{step.desc}</p>
-            </Link>
+            </TrackedLink>
           ))}
         </div>
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════
-          第 3 層：三大情境 Bento Grid（看持股 Portfolio P&L / 找標的 AI×競技場 / 算現金流 2x2 工具箱）
+          第 3 層：三大情境 Bento Grid（dca-check → cashflow-plan → portfolio＋工具箱）
          ═══════════════════════════════════════════════════════════════ */}
       <section aria-labelledby="bento-workflows" className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
@@ -714,7 +748,7 @@ export default async function Home() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          {/* 卡片 A（左側主視覺大卡 7 cols）：【看持股】投資組合損益與風險壓測 */}
+          {/* 卡片 A（左側主視覺大卡 7 cols）：【免登入試算】定期定額真實年化健檢 */}
           <div className="lg:col-span-7 rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-950/35 via-[var(--bg-card)] to-[var(--bg-card)] p-6 flex flex-col justify-between shadow-lg">
             <div className="space-y-3">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-xs font-semibold text-emerald-300">
@@ -730,7 +764,7 @@ export default async function Home() {
                 {t.bentoADesc}
               </p>
 
-              {/* 微縮 UI 預覽：上傳截圖 ➔ 自動產出損益表與風險雷達圖 */}
+              {/* 微縮 UI 預覽：輸入代號與月扣金額 ➔ XIRR 對比單筆與定存 */}
               <div className="mt-4 rounded-xl border border-white/10 bg-black/25 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 text-[var(--text-primary)] font-medium">
@@ -759,48 +793,47 @@ export default async function Home() {
               </div>
             </div>
 
+            <p className="mt-4 text-xs leading-relaxed text-[var(--text-secondary)]">{t.bentoAHonest}</p>
             <div className="mt-5 pt-3 flex flex-wrap items-center justify-between gap-3">
-              <Link
-                href={localizePath(locale, '/portfolio')}
+              <TrackedLink
+                href={localizePath(locale, '/dca-check')}
+                event="home_cta_click"
+                params={{ section: 'bento_dca', target: '/dca-check' }}
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm px-5 py-2.5 transition shadow-md"
               >
                 <span>{t.bentoACta}</span>
-              </Link>
-              <Link
-                href={localizePath(locale, '/cashflow-plan')}
-                className="text-xs font-medium text-emerald-300 hover:underline inline-flex items-center gap-1"
-              >
-                <Coins className="w-3.5 h-3.5" />
-                <span>{t.toolCashflow} →</span>
-              </Link>
+              </TrackedLink>
             </div>
           </div>
 
           {/* 右側 5 cols：上下疊放卡片 B 與卡片 C */}
           <div className="lg:col-span-5 flex flex-col gap-5">
-            {/* 卡片 B（右上中卡）：【找標的】12 AI 智能體分析 × AI 投資競技場 */}
+            {/* 卡片 B（右上中卡）：【免登入試算】股利現金流試算 */}
             <div className="flex-1 rounded-2xl border border-violet-500/30 bg-gradient-to-br from-violet-950/30 via-[var(--bg-card)] to-[var(--bg-card)] p-5 flex flex-col justify-between">
               <div className="space-y-2.5">
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-violet-500/15 border border-violet-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-violet-300">
-                  <Bot className="w-3.5 h-3.5" />
+                  <Coins className="w-3.5 h-3.5" />
                   <span>{t.bentoBTag}</span>
                 </div>
 
                 <h3 className="text-lg font-bold text-[var(--text-primary)]">{t.bentoBTitle}</h3>
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{t.bentoBDesc}</p>
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{t.bentoBHonest}</p>
               </div>
 
               <div className="mt-4 flex flex-wrap items-center gap-3">
-                <Link
-                  href={localizePath(locale, '/analyze')}
+                <TrackedLink
+                  href={localizePath(locale, '/cashflow-plan')}
+                  event="home_cta_click"
+                  params={{ section: 'bento_cashflow', target: '/cashflow-plan' }}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)]/20 hover:bg-[var(--accent)]/30 border border-[var(--accent)]/40 text-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold transition"
                 >
-                  <span>{t.bentoBCtaAnalyze}</span>
-                </Link>
+                  <span>{t.bentoBCta}</span>
+                </TrackedLink>
               </div>
             </div>
 
-            {/* 卡片 C（右下橫卡）：【算現金流】小資存股與零股工具箱 (2x2) */}
+            {/* 卡片 C（右下橫卡）：【下一步】portfolio＋工具箱（odd-lot／analyze／ex-dividend／gift-map） */}
             <div className="rounded-2xl border border-white/10 bg-[var(--bg-card)] p-5 space-y-3">
               <div>
                 <div className="text-[11px] font-semibold text-amber-300">{t.bentoCTag}</div>
@@ -808,50 +841,67 @@ export default async function Home() {
                 <p className="text-xs text-[var(--text-secondary)]">{t.bentoCDesc}</p>
               </div>
 
+              <TrackedLink
+                href={localizePath(locale, '/portfolio')}
+                event="home_cta_click"
+                params={{ section: 'bento_portfolio', target: '/portfolio' }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 px-3.5 py-1.5 text-xs font-semibold transition"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>{t.bentoCPortfolioCta}</span>
+              </TrackedLink>
               <div className="grid grid-cols-2 gap-2.5">
-                <Link
-                  href={localizePath(locale, '/market-level')}
+                <TrackedLink
+                  href={localizePath(locale, '/odd-lot')}
+                  event="home_cta_click"
+                  params={{ section: 'bento_toolbox', target: '/odd-lot' }}
                   className="group rounded-xl border border-white/5 bg-white/[0.03] hover:bg-white/[0.07] hover:border-[var(--accent)]/40 p-2.5 transition"
                 >
                   <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)] group-hover:text-[var(--accent)]">
                     <Gauge className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span className="truncate">{t.toolLevel}</span>
+                    <span className="truncate">{t.toolOddLot}</span>
                   </div>
-                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">{t.toolLevelSub}</div>
-                </Link>
+                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">{t.toolOddLotSub}</div>
+                </TrackedLink>
 
-                <Link
-                  href={localizePath(locale, '/cashflow-plan')}
+                <TrackedLink
+                  href={localizePath(locale, '/analyze')}
+                  event="home_cta_click"
+                  params={{ section: 'bento_toolbox', target: '/analyze' }}
                   className="group rounded-xl border border-white/5 bg-white/[0.03] hover:bg-white/[0.07] hover:border-emerald-400/40 p-2.5 transition"
                 >
                   <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)] group-hover:text-emerald-300">
-                    <Coins className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span className="truncate">{t.toolCashflow}</span>
+                    <Bot className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                    <span className="truncate">{t.toolAnalyze}</span>
                   </div>
-                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">{t.toolCashflowSub}</div>
-                </Link>
+                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">{t.toolAnalyzeSub}</div>
+                </TrackedLink>
 
-                <Link
+                <TrackedLink
                   href={localizePath(locale, '/ex-dividend')}
+                  event="home_cta_click"
+                  params={{ section: 'bento_toolbox', target: '/ex-dividend' }}
                   className="group rounded-xl border border-white/5 bg-white/[0.03] hover:bg-white/[0.07] hover:border-emerald-400/40 p-2.5 transition"
                 >
                   <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)] group-hover:text-emerald-300">
                     <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                     <span className="truncate">{t.toolExDiv}</span>
                   </div>
-                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">{t.toolExDivSub}</div>
-                </Link>
+                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">{t.toolExDivSub}</div>
+                </TrackedLink>
 
-                <Link
+                <TrackedLink
                   href={localizePath(locale, '/gift-map')}
+                  event="home_cta_click"
+                  params={{ section: 'bento_toolbox', target: '/gift-map' }}
                   className="group rounded-xl border border-white/5 bg-white/[0.03] hover:bg-white/[0.07] hover:border-amber-400/40 p-2.5 transition"
                 >
                   <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)] group-hover:text-amber-300">
                     <Gift className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                     <span className="truncate">{t.toolGift}</span>
                   </div>
-                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 truncate">{t.toolGiftSub}</div>
-                </Link>
+                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">{t.toolGiftSub}</div>
+                </TrackedLink>
               </div>
             </div>
           </div>
@@ -869,9 +919,9 @@ export default async function Home() {
           <div className="rounded-2xl border border-white/10 bg-[var(--bg-card)] p-5">
             <div className="flex items-center justify-between mb-3">
               <span className="text-sm font-bold text-[var(--text-primary)]">{t.calExTitle}</span>
-              <Link href={`${localizePath(locale, '/ex-dividend')}?utm_source=home&utm_medium=calendar`} className="text-xs text-[var(--accent)] hover:underline">
+              <TrackedLink href={localizePath(locale, '/ex-dividend')} event="home_cta_click" params={{ section: 'calendar', target: '/ex-dividend' }} className="text-xs text-[var(--accent)] hover:underline">
                 {t.focusViewAll} →
-              </Link>
+              </TrackedLink>
             </div>
             {calExList.length > 0 ? (
               <div className="space-y-2">
@@ -894,9 +944,9 @@ export default async function Home() {
           <div className="rounded-2xl border border-white/10 bg-[var(--bg-card)] p-5">
             <div className="flex items-center justify-between mb-3">
               <span className="text-sm font-bold text-[var(--text-primary)]">{t.calGiftTitle}</span>
-              <Link href={`${localizePath(locale, '/gift-map')}?utm_source=home&utm_medium=calendar`} className="text-xs text-[var(--accent)] hover:underline">
+              <TrackedLink href={localizePath(locale, '/gift-map')} event="home_cta_click" params={{ section: 'calendar', target: '/gift-map' }} className="text-xs text-[var(--accent)] hover:underline">
                 {t.focusViewAll} →
-              </Link>
+              </TrackedLink>
             </div>
             {calGiftList.length > 0 ? (
               <div className="space-y-2">
@@ -1041,12 +1091,14 @@ export default async function Home() {
           {t.methodTitle}
         </h2>
         <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{t.methodDesc}</p>
-        <Link
-          href={`${localizePath(locale, '/backtest')}?utm_source=home&utm_medium=method`}
+        <TrackedLink
+          href={localizePath(locale, '/backtest')}
+          event="home_cta_click"
+          params={{ section: 'method', target: '/backtest' }}
           className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--accent)] hover:underline"
         >
           {t.methodCta}
-        </Link>
+        </TrackedLink>
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════

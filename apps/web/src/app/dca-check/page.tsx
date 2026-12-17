@@ -8,6 +8,7 @@ import { localizePath } from '@/i18n/paths'
 import { useTableTypography } from '@/lib/use-table-typography'
 import { headTrClass, tableClass } from '@/lib/table-typography'
 import type { DcaCheckResult } from '@/lib/dca-irr'
+import { trackEvent } from '@/lib/analytics'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const SYMBOL_RE = /^\d{4,6}[A-Z0-9]{0,2}$/
@@ -87,6 +88,7 @@ export default function DcaCheckPage() {
         return
       }
       setResult(body as DcaCheckResult)
+      trackEvent('dca_check_submit', { symbol: symbol.trim().toUpperCase() })
     } catch {
       setErrorMsg(t.errFetch)
     } finally {
