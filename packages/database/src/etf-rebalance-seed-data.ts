@@ -9,6 +9,7 @@
  * 資料由查證紀錄整理（2026-12-04），涵蓋範圍與缺口見 Issue #304 留言。
  * 2026-12-05 補錄 2026-12 FTSE 輪次（0050／006208／0056，Issue #314）。
  * 2026-12-16 補錄 2026-12 TIP 輪次（00919，8 進 8 出，Issue #156）。
+ * 2026-12-17 追蹤擴充加入 00713（補錄 2025-12／2026-06／2026-12 三輪，Issue #156）。
  */
 import type { EtfRebalanceEventInput } from './db.js'
 
@@ -55,6 +56,7 @@ function expand(rounds: Round[]): EtfRebalanceEventInput[] {
 }
 
 const TIP_00919_INDEX = '特選臺灣上市上櫃精選高息指數'
+const TIP_00713_INDEX = '特選高股息低波動股價指數'
 const FTSE_TW50_INDEX = 'FTSE TWSE 臺灣 50 指數'
 const FTSE_DIVIDEND_INDEX = 'FTSE TWSE 臺灣高股息指數'
 const MSCI_00878_INDEX = 'MSCI 臺灣 ESG 永續高股息精選 30 指數'
@@ -315,6 +317,40 @@ const ROUNDS_00919: Round[] = [
   },
 ]
 
+/** 00713（TIP 特選高股息低波動，半年審核；2025-12／2026-06 為 TIP 技術通知原文，2026-12 為 MoneyDJ 全文轉載 TIP 公告、多家媒體一致）。生效日採 TIP 口徑「起生效日」。 */
+const ROUNDS_00713: Round[] = [
+  {
+    etfSymbol: '00713',
+    indexName: TIP_00713_INDEX,
+    announceDate: '2025-12-16',
+    effectiveDate: '2025-12-17',
+    sourceUrl: 'https://backend.taiwanindex.com.tw/api/downloadFile/TechnicalNotices/1162/tw',
+    sourceNote: 'TIP 定審公告 2025-12-16（15 進 15 出，8 個交易日調整過渡期）',
+    adds: ['1102', '1216', '2207', '2379', '2458', '2606', '2880', '2903', '3406', '4938', '5522', '6005', '6414', '9907', '9941'],
+    removes: ['1477', '2324', '2393', '2504', '2607', '2892', '3030', '3044', '3592', '6176', '6196', '6239', '6257', '6605', '6670'],
+  },
+  {
+    etfSymbol: '00713',
+    indexName: TIP_00713_INDEX,
+    announceDate: '2026-06-16',
+    effectiveDate: '2026-06-17',
+    sourceUrl: 'https://backend.taiwanindex.com.tw/api/downloadFile/TechnicalNotices/1267/tw',
+    sourceNote: 'TIP 定審公告 2026-06-16（15 進 15 出，8 個交易日調整過渡期）',
+    adds: ['1402', '1476', '1477', '2376', '2377', '2382', '2504', '2633', '2845', '2892', '3596', '5876', '6670', '8464', '8926'],
+    removes: ['1102', '2441', '2474', '2881', '2883', '3010', '3406', '4938', '5522', '6005', '6278', '6414', '9904', '9907', '9941'],
+  },
+  {
+    etfSymbol: '00713',
+    indexName: TIP_00713_INDEX,
+    announceDate: '2026-12-16',
+    effectiveDate: '2026-12-17',
+    sourceUrl: 'https://www.moneydj.com/kmdj/news/newsviewer.aspx?a=371ce587-0bd4-4913-addd-94fe9798fb46',
+    sourceNote: 'MoneyDJ 全文轉載 TIP 定審公告 2026-12-16（15 進 15 出，8 個交易日調整過渡期；今周刊、ETtoday、三立名單一致）',
+    adds: ['1229', '1232', '2027', '2211', '2393', '2501', '2542', '2597', '2603', '2607', '2609', '3005', '3010', '3231', '6669'],
+    removes: ['1402', '2015', '2303', '2376', '2379', '2458', '2845', '2850', '2882', '2885', '2887', '2903', '4915', '5434', '8926'],
+  },
+]
+
 /** 臺灣 50 輪次展開為 0050 與 006208 雙份（同指數、事件相同，D1）。 */
 const ROUNDS_TW50_BOTH: Round[] = ROUNDS_TW50.flatMap((r) => [
   { ...r, etfSymbol: '0050' },
@@ -326,4 +362,5 @@ export const ETF_REBALANCE_SEED: EtfRebalanceEventInput[] = expand([
   ...ROUNDS_0056,
   ...ROUNDS_00878,
   ...ROUNDS_00919,
+  ...ROUNDS_00713,
 ])

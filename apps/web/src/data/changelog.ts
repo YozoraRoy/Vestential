@@ -24,6 +24,16 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: '2026-12-17-etf-rebalance-00713',
+    date: '2026-12-17',
+    category: 'improvement',
+    title: 'ETF 換股追蹤加入 00713',
+    summary:
+      '換股事件預警新增元大台灣高息低波（00713）：本輪 15 進 15 出名單與前兩輪定審紀錄一併補齊，公告日、生效日與歷史統計同步呈現。',
+    href: '/etf-rebalance',
+    ctaLabel: '查看 ETF 換股',
+  },
+  {
     id: '2026-12-15-fill-dividend-raw-price',
     date: '2026-12-15',
     category: 'fix',
