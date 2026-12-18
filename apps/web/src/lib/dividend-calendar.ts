@@ -618,3 +618,134 @@ export function buildDividendCalendar(
     months,
   }
 }
+
+export interface SymbolDividendContribution {
+  symbol: string
+  name: string | null
+  eventCount: number
+  grossAmount: number
+  netAmount: number
+  nhiFee: number
+  paidGrossAmount: number
+  paidNetAmount: number
+  pendingGrossAmount: number
+  pendingNetAmount: number
+  hasEstimated: boolean
+  costBasis: number
+  /** 稅前成本殖利率（%）；無成本基礎時 null */
+  grossCostYieldPct: number | null
+  /** 稅後成本殖利率（%）；無成本基礎時 null */
+  netCostYieldPct: number | null
+  shareGrossPct: number
+  shareNetPct: number
+  events: DividendCalendarEvent[]
+}
+
+export interface SymbolDividendAggregate {
+  rows: SymbolDividendContribution[]
+  totalGross: number
+  totalNet: number
+  /** 符合篩選（非美股、達 minShares）但該年度無配息事件的檔數 */
+  noDividendCount: number
+  top3GrossSharePct: number | null
+  top3NetSharePct: number | null
+}
+
+/**
+ * Issue #386：把月曆逐筆事件依標的聚合為年度股利貢獻排行（純函式）。
+ * holdings 供 costBasis 與無配息檔數；排除美股與不足 minShares 者，避免與 excludedHoldings 重複計數。
+ */
+export function aggregateBySymbol(
+  months: readonly DividendCalendarMonth[],
+  holdings: readonly CalendarHoldingInput[],
+  options?: { minShares?: number },
+): SymbolDividendAggregate {
+  const minShares = options?.minShares && options.minShares > 0 ? options.minShares : 0
+  const holdingMap = new Map<string, { shares: number; costBasis: number }>()
+  for (const h of holdings ?? []) {
+    if (h.market === 'us') continue
+    const sym = (h.symbol ?? '').trim().toUpperCase()
+    const shares = Number(h.shares)
+    if (!sym || !Number.isFinite(shares) || shares <= 0) continue
+    const cb = Number(h.costBasis)
+    const prev = holdingMap.get(sym) ?? { shares: 0, costBasis: 0 }
+    prev.shares += shares
+    prev.costBasis += Number.isFinite(cb) && cb > 0 ? cb : 0
+    holdingMap.set(sym, prev)
+  }
+  const eligible = new Map([...holdingMap].filter(([, v]) => minShares === 0 || v.shares >= minShares))
+
+  const bySymbol = new Map<string, SymbolDividendContribution>()
+  let totalGross = 0
+  let totalNet = 0
+  for (const m of months ?? []) {
+    for (const ev of m.events) {
+      totalGross += ev.grossAmount
+      totalNet += ev.netAmount
+      let row = bySymbol.get(ev.symbol)
+      if (!row) {
+        row = {
+          symbol: ev.symbol,
+          name: ev.name,
+          eventCount: 0,
+          grossAmount: 0,
+          netAmount: 0,
+          nhiFee: 0,
+          paidGrossAmount: 0,
+          paidNetAmount: 0,
+          pendingGrossAmount: 0,
+          pendingNetAmount: 0,
+          hasEstimated: false,
+          costBasis: eligible.get(ev.symbol)?.costBasis ?? 0,
+          grossCostYieldPct: null,
+          netCostYieldPct: null,
+          shareGrossPct: 0,
+          shareNetPct: 0,
+          events: [],
+        }
+        bySymbol.set(ev.symbol, row)
+      }
+      row.eventCount++
+      row.grossAmount += ev.grossAmount
+      row.netAmount += ev.netAmount
+      row.nhiFee += ev.nhiFee
+      if (ev.payStatus === 'paid') {
+        row.paidGrossAmount += ev.grossAmount
+        row.paidNetAmount += ev.netAmount
+      } else {
+        row.pendingGrossAmount += ev.grossAmount
+        row.pendingNetAmount += ev.netAmount
+      }
+      if (ev.isEstimated) row.hasEstimated = true
+      if (!row.name && ev.name) row.name = ev.name
+      row.events.push(ev)
+    }
+  }
+
+  const rows = [...bySymbol.values()].sort((a, b) => b.grossAmount - a.grossAmount)
+  for (const row of rows) {
+    row.events.sort((a, b) => (a.exDate < b.exDate ? -1 : a.exDate > b.exDate ? 1 : 0))
+    row.shareGrossPct = totalGross > 0 ? Math.round((row.grossAmount / totalGross) * 1000) / 10 : 0
+    row.shareNetPct = totalNet > 0 ? Math.round((row.netAmount / totalNet) * 1000) / 10 : 0
+    row.grossCostYieldPct =
+      row.costBasis > 0 ? Math.round((row.grossAmount / row.costBasis) * 10000) / 100 : null
+    row.netCostYieldPct =
+      row.costBasis > 0 ? Math.round((row.netAmount / row.costBasis) * 10000) / 100 : null
+  }
+  const top3 = rows.slice(0, 3)
+  const top3Net = [...rows].sort((a, b) => b.netAmount - a.netAmount).slice(0, 3)
+  return {
+    rows,
+    totalGross,
+    totalNet,
+    noDividendCount: [...eligible.keys()].filter((sym) => !bySymbol.has(sym)).length,
+    top3GrossSharePct:
+      rows.length > 3 && totalGross > 0
+        ? Math.round((top3.reduce((s, r) => s + r.grossAmount, 0) / totalGross) * 1000) / 10
+        : null,
+    top3NetSharePct:
+      rows.length > 3 && totalNet > 0
+        ? Math.round((top3Net.reduce((s, r) => s + r.netAmount, 0) / totalNet) * 1000) / 10
+        : null,
+  }
+}
