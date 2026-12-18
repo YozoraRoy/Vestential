@@ -5,6 +5,7 @@ import {
   computeDividendTaxCredit,
   computeNhiSupplementFee,
   shouldWarnNhiForHolding,
+  aggregateBySymbol,
   DIVIDEND_TAX_CREDIT_CAP,
 } from './dividend-calendar'
 
@@ -303,5 +304,50 @@ describe('Issue #120 dividend-calendar engine', () => {
         { exDate: '2026-10-19', cashDiv: 5 },
       ]),
     ).toEqual([])
+  })
+})
+
+describe('Issue #386 aggregateBySymbol 年度股利貢獻排行', () => {
+  const holdings = [
+    { symbol: '00919', name: '群益台灣精選高息', shares: 10000, market: 'tw', costBasis: 200000 },
+    { symbol: '0056', name: '元大高股息', shares: 5000, market: 'tw', costBasis: 0 },
+    { symbol: '2330', name: '台積電', shares: 1000, market: 'tw', costBasis: 500000 },
+    { symbol: 'AAPL', shares: 100, market: 'us', costBasis: 100000 },
+    { symbol: '00878', shares: 500, market: 'tw', costBasis: 10000 },
+  ]
+  const cal = buildDividendCalendar(
+    holdings,
+    [
+      { symbol: '00919', ex_date: '2026-01-15', cash_dividend: 1, pay_date: '2026-02-10' },
+      { symbol: '00919', ex_date: '2026-04-15', cash_dividend: 1, pay_date: '2026-05-10' },
+      { symbol: '0056', ex_date: '2026-01-15', cash_dividend: 1, pay_date: '2026-02-10' },
+    ],
+    { today: '2026-03-01', year: 2026, groupBy: 'pay', minShares: 1000, allowEstimate: false },
+  )
+  const agg = aggregateBySymbol(cal.months, holdings, { minShares: 1000 })
+
+  it('依金額排序、加總與摘要卡同口徑', () => {
+    expect(agg.rows.map((r) => r.symbol)).toEqual(['00919', '0056'])
+    expect(agg.totalGross).toBe(cal.totalGross)
+    expect(agg.totalNet).toBe(cal.totalNet)
+    expect(agg.rows[0]?.grossAmount).toBe(20000)
+    expect(agg.rows[0]?.shareGrossPct).toBe(80)
+  })
+
+  it('已領/待發放拆分與成本殖利率（無成本回 null）', () => {
+    expect(agg.rows[0]?.paidGrossAmount).toBe(10000)
+    expect(agg.rows[0]?.pendingGrossAmount).toBe(10000)
+    expect(agg.rows[0]?.grossCostYieldPct).toBe(10)
+    expect(agg.rows[1]?.grossCostYieldPct).toBeNull()
+    expect(agg.rows[1]?.netCostYieldPct).toBeNull()
+  })
+
+  it('無配息檔數排除美股與不足 minShares 零股', () => {
+    expect(agg.noDividendCount).toBe(1) // 僅 2330
+  })
+
+  it('rows <= 3 不顯示前 3 大佔比', () => {
+    expect(agg.top3GrossSharePct).toBeNull()
+    expect(agg.top3NetSharePct).toBeNull()
   })
 })

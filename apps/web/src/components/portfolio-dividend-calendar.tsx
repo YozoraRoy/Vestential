@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { CalendarDays, Info, ShieldAlert } from 'lucide-react'
+import { CalendarDays, ChevronDown, Info, ShieldAlert } from 'lucide-react'
 import { useI18n } from '@/i18n/LanguageProvider'
 import type { Locale } from '@/i18n/config'
 import {
+  aggregateBySymbol,
   buildDividendCalendar,
   type CalendarDividendInput,
   type CalendarHoldingInput,
@@ -56,6 +57,18 @@ const COPY: Record<
     disclaimer1: string
     disclaimer2: string
     disclaimer3: string
+    rankingTitle: string
+    rankingPaid: string
+    rankingPending: string
+    rankingPayouts: string
+    rankingEstBadge: string
+    rankingTotal: string
+    rankingTop3: string
+    rankingNoDividend: string
+    rankingShowAll: string
+    rankingCollapse: string
+    rankingFootnote: string
+    payDateLabel: string
   }
 > = {
   'zh-TW': {
@@ -87,6 +100,18 @@ const COPY: Record<
     perShare: '每股',
     exDateLabel: '除息日',
     monthSuffix: '月',
+    rankingTitle: '年度股利貢獻排行',
+    rankingPaid: '已領',
+    rankingPending: '待發放／預估',
+    rankingPayouts: '次配息',
+    rankingEstBadge: '估',
+    rankingTotal: '合計',
+    rankingTop3: '前 3 大佔',
+    rankingNoDividend: '檔今年無配息',
+    rankingShowAll: '展開全部',
+    rankingCollapse: '收合',
+    rankingFootnote: '以目前持股股數試算全年，年中增減持股未逐筆還原；實心＝已領息，斜紋＝待發放／推估。',
+    payDateLabel: '發放日',
     disclaimerTitle: '試算口徑與免責聲明',
     disclaimer1: '1. 未來推估配息已還原已知股票分割（如 0050 2025/06 1拆4）；推估發放日遇週六／週日將順延至次一營業日，實際日期與金額以投信及公司公告為準。',
     disclaimer2: '2. 二代健保（2.11%）僅針對國內 54C 股利所得單次達 NT$20,000 計扣；可抵減稅額（8.5%、上限 80,000 元）僅供合併計稅參考（高所得另有 28% 分開計稅可選），不計入債券／海外 ETF（海外所得全戶滿 100 萬計入基本所得額，免稅額依現行 750 萬規範）。',
@@ -121,6 +146,18 @@ const COPY: Record<
     perShare: 'DPS',
     exDateLabel: 'Ex-Date',
     monthSuffix: '',
+    rankingTitle: 'Annual Dividend Contribution Ranking',
+    rankingPaid: 'Paid',
+    rankingPending: 'Pending / est.',
+    rankingPayouts: 'payouts',
+    rankingEstBadge: 'Est.',
+    rankingTotal: 'Total',
+    rankingTop3: 'Top 3 share',
+    rankingNoDividend: 'holdings with no dividends this year',
+    rankingShowAll: 'Show all',
+    rankingCollapse: 'Collapse',
+    rankingFootnote: 'Based on current share counts for the full year; mid-year trades are not reconstructed. Solid = paid, hatched = pending / estimated.',
+    payDateLabel: 'Pay date',
     disclaimerTitle: 'Methodology & Disclaimer',
     disclaimer1: '1. Unannounced payout dates are marked "Pending" and never fabricated; actual payouts follow official company announcements.',
     disclaimer2: '2. NHI premium (2.11% for single payout ≥ NT$20,000) and 8.5% tax credit (cap NT$80,000) are estimates only and not tax or investment advice.',
@@ -155,6 +192,18 @@ const COPY: Record<
     perShare: '1株配当',
     exDateLabel: '権利落日',
     monthSuffix: '月',
+    rankingTitle: '年間配当貢献ランキング',
+    rankingPaid: '受取済',
+    rankingPending: '支払待ち／予想',
+    rankingPayouts: '回配当',
+    rankingEstBadge: '予想',
+    rankingTotal: '合計',
+    rankingTop3: '上位3銘柄',
+    rankingNoDividend: '銘柄は今年配当なし',
+    rankingShowAll: 'すべて表示',
+    rankingCollapse: '閉じる',
+    rankingFootnote: '現在の保有株数で年間を試算しており、年中の売買は反映していません。実線＝受取済、斜線＝支払待ち／予想。',
+    payDateLabel: '支払日',
     disclaimerTitle: '試算基準・免責事項',
     disclaimer1: '1. 未公表の支払日は「未公表」と表示し、推測日付は作成しません。実際の支払日は各社の公式発表に準じます。',
     disclaimer2: '2. 二代健保および税額控除は参考試算であり、税務または投資助言ではありません。',
@@ -182,6 +231,8 @@ export function PortfolioDividendCalendar({
   const [groupBy, setGroupBy] = useState<'pay' | 'ex'>('pay')
   const [excludeOddLots, setExcludeOddLots] = useState<boolean>(true)
   const [estimateYears, setEstimateYears] = useState<EstimateLookbackYears>(3)
+  const [expandedSymbol, setExpandedSymbol] = useState<string | null>(null)
+  const [showAllRanking, setShowAllRanking] = useState(false)
 
   useEffect(() => {
     try {
@@ -212,6 +263,24 @@ export function PortfolioDividendCalendar({
       }),
     [holdings, dividends, today, selectedYear, groupBy, excludeOddLots, estimateYears],
   )
+
+  const ranking = useMemo(
+    () => aggregateBySymbol(calendar.months, holdings, { minShares: excludeOddLots ? 1000 : 0 }),
+    [calendar.months, holdings, excludeOddLots],
+  )
+  const rankingRows = useMemo(
+    () =>
+      [...ranking.rows].sort((a, b) =>
+        taxMode === 'pre' ? b.grossAmount - a.grossAmount : b.netAmount - a.netAmount,
+      ),
+    [ranking.rows, taxMode],
+  )
+  const rankingMax = rankingRows.reduce(
+    (max, r) => Math.max(max, taxMode === 'pre' ? r.grossAmount : r.netAmount),
+    0,
+  )
+  const rankingTotal = taxMode === 'pre' ? ranking.totalGross : ranking.totalNet
+  const rankingTop3 = taxMode === 'pre' ? ranking.top3GrossSharePct : ranking.top3NetSharePct
 
   return (
     <div className="space-y-5">
@@ -425,6 +494,133 @@ export function PortfolioDividendCalendar({
           <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">{t.taxCreditHint}</div>
         </div>
       </div>
+
+      {/* 年度股利貢獻排行（#386）：摘要卡與月曆之間 */}
+      {!loading && calendar.eventCount > 0 && rankingRows.length > 0 ? (
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5">
+          <h3 className="text-sm font-bold text-[var(--text-primary)]">{t.rankingTitle}</h3>
+          <div className="mt-3 space-y-1">
+            {rankingRows.map((row, idx) => {
+              const amount = taxMode === 'pre' ? row.grossAmount : row.netAmount
+              const paid = taxMode === 'pre' ? row.paidGrossAmount : row.paidNetAmount
+              const pending = taxMode === 'pre' ? row.pendingGrossAmount : row.pendingNetAmount
+              const share = taxMode === 'pre' ? row.shareGrossPct : row.shareNetPct
+              const costYield = taxMode === 'pre' ? row.grossCostYieldPct : row.netCostYieldPct
+              const barWidth = rankingMax > 0 ? (amount / rankingMax) * 100 : 0
+              const paidWidth = amount > 0 ? (paid / amount) * 100 : 0
+              const expanded = expandedSymbol === row.symbol
+              return (
+                <div
+                  key={row.symbol}
+                  className={`rounded-xl px-2 py-2 hover:bg-[var(--bg-secondary)]/60 ${
+                    idx >= 8 && !showAllRanking ? 'hidden sm:block' : ''
+                  }`}
+                >
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={expanded}
+                    onClick={() => setExpandedSymbol(expanded ? null : row.symbol)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setExpandedSymbol(expanded ? null : row.symbol)
+                      }
+                    }}
+                    className="block w-full cursor-pointer text-left"
+                  >
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="min-w-0 truncate text-sm font-bold text-[var(--text-primary)]">
+                        <Link
+                          href={`/dividend-refill?symbol=${encodeURIComponent(row.symbol)}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="hover:text-[var(--accent)]"
+                        >
+                          {row.symbol} {row.name ?? ''}
+                        </Link>
+                        {row.hasEstimated ? (
+                          <span className="ml-1.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                            {t.rankingEstBadge}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="shrink-0 text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                        {fmtNtd(amount)}
+                        <span className="ml-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                          {share.toFixed(1)}%
+                        </span>
+                        <ChevronDown
+                          className={`ml-1 inline h-3.5 w-3.5 text-[var(--text-muted)] transition-transform ${expanded ? 'rotate-180' : ''}`}
+                        />
+                      </span>
+                    </span>
+                    <span className="mt-1.5 block h-2.5 overflow-hidden rounded-full bg-[var(--bg-secondary)]">
+                      <span className="flex h-full" style={{ width: `${barWidth}%` }}>
+                        <span className="h-full bg-emerald-500" style={{ width: `${paidWidth}%` }} />
+                        <span
+                          className="h-full flex-1 opacity-70"
+                          style={{
+                            backgroundImage:
+                              'repeating-linear-gradient(45deg, var(--accent) 0 4px, transparent 4px 8px)',
+                          }}
+                        />
+                      </span>
+                    </span>
+                    <span className="mt-1 block text-[11px] tabular-nums text-[var(--text-muted)]">
+                      {t.rankingPaid} {fmtNtd(paid)} · {t.rankingPending} {fmtNtd(pending)} ·{' '}
+                      {row.eventCount} {t.rankingPayouts}
+                      {costYield != null ? ` · ${t.costYield} ${costYield.toFixed(2)}%` : ''}
+                    </span>
+                  </div>
+                  {expanded ? (
+                    <div className="mt-2 space-y-1 border-t border-[var(--border)] pt-2">
+                      {row.events.map((ev) => (
+                        <div
+                          key={`${ev.symbol}:${ev.exDate}`}
+                          className="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums text-[var(--text-secondary)]"
+                        >
+                          <span>
+                            {t.exDateLabel}: {ev.exDate} · {t.payDateLabel}: {ev.payDate ?? '—'} ·{' '}
+                            {t.perShare} {ev.cashDividendPerShare}
+                            {ev.isEstimated ? (
+                              <span className="ml-1.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                                {t.rankingEstBadge}
+                              </span>
+                            ) : null}
+                            <span className="ml-1.5">
+                              {ev.payStatus === 'paid' ? t.rankingPaid : t.rankingPending}
+                            </span>
+                          </span>
+                          <span className="font-semibold text-[var(--text-primary)]">
+                            {fmtNtd(taxMode === 'pre' ? ev.grossAmount : ev.netAmount)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
+          {rankingRows.length > 8 ? (
+            <button
+              type="button"
+              onClick={() => setShowAllRanking(!showAllRanking)}
+              className="mt-2 text-xs font-medium text-[var(--accent)] sm:hidden"
+            >
+              {showAllRanking ? t.rankingCollapse : `${t.rankingShowAll} ${rankingRows.length}`}
+            </button>
+          ) : null}
+          <div className="mt-3 border-t border-[var(--border)] pt-2 text-xs tabular-nums text-[var(--text-secondary)]">
+            {t.rankingTotal} {fmtNtd(rankingTotal)} · {rankingRows.length} {t.symbolsCountLabel}
+            {rankingTop3 != null ? ` · ${t.rankingTop3} ${rankingTop3.toFixed(1)}%` : ''}
+            {ranking.noDividendCount > 0
+              ? ` · ${ranking.noDividendCount} ${t.rankingNoDividend}`
+              : ''}
+          </div>
+          <p className="mt-1 text-[11px] text-[var(--text-muted)]">{t.rankingFootnote}</p>
+        </div>
+      ) : null}
 
       {/* 空狀態 / 讀取骨架 */}
       {loading && dividends.length === 0 ? (
