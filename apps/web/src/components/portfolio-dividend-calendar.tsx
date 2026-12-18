@@ -14,6 +14,7 @@ import {
 } from '@/lib/dividend-calendar'
 
 const ESTIMATE_YEARS_STORAGE_KEY = 'vestential.portfolio.estimateYears'
+const RANKING_OPEN_STORAGE_KEY = 'vestential.portfolio.rankingOpen'
 
 interface PortfolioDividendCalendarProps {
   holdings: CalendarHoldingInput[]
@@ -233,12 +234,16 @@ export function PortfolioDividendCalendar({
   const [estimateYears, setEstimateYears] = useState<EstimateLookbackYears>(3)
   const [expandedSymbol, setExpandedSymbol] = useState<string | null>(null)
   const [showAllRanking, setShowAllRanking] = useState(false)
+  const [rankingOpen, setRankingOpen] = useState(false)
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem(ESTIMATE_YEARS_STORAGE_KEY)
       if (saved === '1' || saved === '2' || saved === '3') {
         setEstimateYears(Number(saved) as EstimateLookbackYears)
+      }
+      if (localStorage.getItem(RANKING_OPEN_STORAGE_KEY) === '1') {
+        setRankingOpen(true)
       }
     } catch {}
   }, [])
@@ -248,6 +253,15 @@ export function PortfolioDividendCalendar({
     try {
       localStorage.setItem(ESTIMATE_YEARS_STORAGE_KEY, String(next))
     } catch {}
+  }
+
+  const handleToggleRanking = () => {
+    setRankingOpen((prev) => {
+      try {
+        localStorage.setItem(RANKING_OPEN_STORAGE_KEY, prev ? '0' : '1')
+      } catch {}
+      return !prev
+    })
   }
 
   const yearOptions = useMemo(() => [currentYear + 1, currentYear, currentYear - 1], [currentYear])
@@ -498,7 +512,22 @@ export function PortfolioDividendCalendar({
       {/* 年度股利貢獻排行（#386）：摘要卡與月曆之間 */}
       {!loading && calendar.eventCount > 0 && rankingRows.length > 0 ? (
         <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5">
-          <h3 className="text-sm font-bold text-[var(--text-primary)]">{t.rankingTitle}</h3>
+          <button
+            type="button"
+            aria-expanded={rankingOpen}
+            onClick={handleToggleRanking}
+            className="flex w-full items-center justify-between gap-2 text-left"
+          >
+            <h3 className="text-sm font-bold text-[var(--text-primary)]">{t.rankingTitle}</h3>
+            <span className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-[var(--text-secondary)]">
+              {t.rankingTotal} {fmtNtd(rankingTotal)}
+              <ChevronDown
+                className={`h-4 w-4 text-[var(--text-muted)] transition-transform ${rankingOpen ? 'rotate-180' : ''}`}
+              />
+            </span>
+          </button>
+          {rankingOpen ? (
+          <>
           <div className="mt-3 space-y-1">
             {rankingRows.map((row, idx) => {
               const amount = taxMode === 'pre' ? row.grossAmount : row.netAmount
@@ -619,6 +648,8 @@ export function PortfolioDividendCalendar({
               : ''}
           </div>
           <p className="mt-1 text-[11px] text-[var(--text-muted)]">{t.rankingFootnote}</p>
+          </>
+          ) : null}
         </div>
       ) : null}
 
