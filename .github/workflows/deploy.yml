@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths-ignore:
       - '**/*.md'
+      - 'docs/**'
       - '.github/**'
       - 'infra/**'
   workflow_dispatch:
