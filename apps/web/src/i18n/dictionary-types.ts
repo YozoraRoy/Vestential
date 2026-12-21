@@ -1745,6 +1745,7 @@ export interface Dict {
     crossLinksTitle: string
     dailyMoversDesc: string
     chipRadarDesc: string
+    swapDesc: string
     loading: string
     loadFail: string
     disclaimer: string

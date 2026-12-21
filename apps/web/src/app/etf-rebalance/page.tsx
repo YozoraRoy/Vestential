@@ -341,6 +341,10 @@ export default function EtfRebalancePage() {
                 </div>
                 <p className="mt-1 text-sm text-[var(--text-secondary)]">{t.chipRadarDesc}</p>
               </Link>
+              <Link href={localizePath(locale, '/etf-swap')} className="rounded-xl border border-white/10 bg-[var(--bg-card)] px-5 py-4 transition hover:border-[var(--accent)] md:col-span-2">
+                <div className="font-semibold text-[var(--text-primary)]">/etf-swap</div>
+                <p className="mt-1 text-sm text-[var(--text-secondary)]">{t.swapDesc}</p>
+              </Link>
             </div>
           </section>
 
