@@ -24,6 +24,15 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: '2026-12-21-etf-swap-calculator',
+    date: '2026-12-21',
+    category: 'feature',
+    title: '009816 換 0056 試算器上線',
+    summary: '輸入持有市值與換股比例，試算證交稅、手續費、配息稅負與二代健保補充保費後的年現金流與損益兩平年數，附指數位階情境表。',
+    href: '/etf-swap',
+    ctaLabel: '開啟換股試算',
+  },
+  {
     id: '2026-12-17-etf-rebalance-00713',
     date: '2026-12-17',
     category: 'improvement',
