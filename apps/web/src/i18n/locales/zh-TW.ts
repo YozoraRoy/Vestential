@@ -1813,6 +1813,7 @@ export const zhTW: Dict = {
     crossLinksTitle: '相關工具',
     dailyMoversDesc: '每日強弱勢股與量能異動榜',
     chipRadarDesc: '法人連買連賣與籌碼異常雷達',
+    swapDesc: '持股換股試算（009816 換 0056）：與上方成分股換股事件不同，這裡算你自己換股的稅費、稅後現金流與損益兩平',
     loading: '載入中…',
     loadFail: '載入失敗，請稍後再試',
     disclaimer: '事件資料依指數公司（FTSE Russell／MSCI／臺灣指數公司）與投信公告人工整理；被動資金流為規模 × 權重之估算值，非實際成交金額；歷史統計不代表未來表現。本頁僅供資訊參考，不構成投資建議。',

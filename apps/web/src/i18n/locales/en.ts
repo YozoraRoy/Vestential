@@ -1813,6 +1813,7 @@ export const en: Dict = {
     crossLinksTitle: 'Related tools',
     dailyMoversDesc: 'Daily movers and volume anomaly rankings',
     chipRadarDesc: 'Institutional streak and chip anomaly radar',
+    swapDesc: 'Holding swap calculator (009816 to 0056): unlike the constituent-change events above, this estimates your own swap taxes, after-tax cashflow and breakeven',
     loading: 'Loading…',
     loadFail: 'Failed to load, please retry later',
     disclaimer: 'Events are compiled manually from index provider (FTSE Russell / MSCI / Taiwan Index Plus) and fund issuer announcements. Passive flows are estimates (AUM × weight), not actual traded amounts. Past statistics do not guarantee future results. For information only, not investment advice.',

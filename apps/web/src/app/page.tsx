@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  ArrowRightLeft,
   ArrowUpRight,
   Bot,
   Camera,
@@ -129,6 +130,8 @@ const HOME_COPY: Record<
     toolExDivSub: string
     toolGift: string
     toolGiftSub: string
+    toolSwap: string
+    toolSwapSub: string
     personaIntro: string
     personaChips: string[]
     stepsTitle: string
@@ -220,6 +223,8 @@ const HOME_COPY: Record<
     toolExDivSub: '未還原價口徑判定填息，不高估填息率',
     toolGift: '🎁 股東會紀念品地圖',
     toolGiftSub: '1 股可領門檻、最後買進日，含代領成本提醒',
+    toolSwap: 'ETF 持股換股試算',
+    toolSwapSub: '009816 換 0056：稅費、稅後現金流與損益兩平',
     personaIntro: '我是：',
     personaChips: ['上班族定期定額', '小資零股', '學生第一次', '存股領息', 'ETF 換股'],
     stepsTitle: '每週 10 分鐘，三步驟就好',
@@ -310,6 +315,8 @@ const HOME_COPY: Record<
     toolExDivSub: 'Fill judged on unadjusted prices, never overstated',
     toolGift: '🎁 Shareholder Gift Map',
     toolGiftSub: '1-share eligibility, last-buy dates, pickup-cost notes',
+    toolSwap: 'ETF Swap Calculator',
+    toolSwapSub: '009816 to 0056: taxes, after-tax cashflow & breakeven',
     personaIntro: 'I am:',
     personaChips: ['Office-worker DCA', 'Small-budget odd lots', 'Student first buy', 'Dividend income', 'ETF rebalancing'],
     stepsTitle: '10 Minutes a Week, Three Steps',
@@ -400,6 +407,8 @@ const HOME_COPY: Record<
     toolExDivSub: '未調整価格基準で配当埋めを判定し過大表示しません',
     toolGift: '🎁 株主優待マップ',
     toolGiftSub: '1株優待条件・最終買付日・受取代行コスト注記',
+    toolSwap: 'ETF乗換試算',
+    toolSwapSub: '009816から0056へ：税金・税引後配当・損益分岐',
     personaIntro: '私は：',
     personaChips: ['会社員の積立', '少額の単元未満株', '学生の初購入', '配当生活', 'ETF銘柄入替'],
     stepsTitle: '週10分、3ステップだけ',
@@ -970,6 +979,19 @@ export default async function Home() {
                     <span className="truncate">{t.toolGift}</span>
                   </div>
                   <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">{t.toolGiftSub}</div>
+                </TrackedLink>
+
+                <TrackedLink
+                  href={localizePath(locale, '/etf-swap')}
+                  event="home_cta_click"
+                  params={{ section: 'bento_toolbox', target: '/etf-swap' }}
+                  className="group col-span-2 rounded-xl border border-white/5 bg-white/[0.03] hover:bg-white/[0.07] hover:border-[var(--accent)]/40 p-2.5 transition"
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)] group-hover:text-[var(--accent)]">
+                    <ArrowRightLeft className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="truncate">{t.toolSwap}</span>
+                  </div>
+                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">{t.toolSwapSub}</div>
                 </TrackedLink>
               </div>
             </div>
