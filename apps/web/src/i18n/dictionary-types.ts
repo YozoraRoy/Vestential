@@ -1487,6 +1487,10 @@ export interface Dict {
       messages: string[]
       dismiss: string
     }
+    christmas: {
+      messages: string[]
+      dismiss: string
+    }
   }
   journal: {
     metaTitle: string

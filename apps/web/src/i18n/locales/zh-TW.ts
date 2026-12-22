@@ -1555,6 +1555,15 @@ export const zhTW: Dict = {
       ],
       dismiss: '關閉節慶橫幅',
     },
+    christmas: {
+      messages: [
+        '聖誕快樂！Vestential 陪你過節，年末記得檢視一下今年的定期定額。',
+        '聖誕週快樂！燈飾亮起來了，Vestential 祝你年末平安。',
+        'Merry Christmas！今年的投資紀律，值得給自己一份禮物。',
+        '聖誕快樂！放假充電，年末再一起盤點資產。',
+      ],
+      dismiss: '關閉節慶橫幅',
+    },
   },
   journal: {
     metaTitle: '交易日誌 | Vestential',
