@@ -24,6 +24,15 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: '2026-12-22-etf-swap-any-two',
+    date: '2026-12-22',
+    category: 'improvement',
+    title: 'ETF 換股試算升級：任意選 2 檔比較',
+    summary: '不再寫死 009816 換 0056：來源與目標可任選常用 ETF 或自訂代號，假設值可編輯；新增持有時間選項（1/3/5/10 年）、完整範例走一遍與稅費口徑說明，三語同步。',
+    href: '/etf-swap',
+    ctaLabel: '開啟換股試算',
+  },
+  {
     id: '2026-12-21-etf-swap-calculator',
     date: '2026-12-21',
     category: 'feature',
