@@ -5,7 +5,7 @@ import { ArrowLeft } from 'lucide-react'
 import { useI18n } from '@/i18n/LanguageProvider'
 import { isNonDistributingEtf } from '@/lib/non-distributing-etfs'
 import {
-  annualAfterTaxCashflow, breakevenYears, ETF_PRESETS, periodResult, scenarioTable, swapCosts,
+  annualAfterTaxCashflow, annualNetAdvantage, breakevenYears, ETF_PRESETS, periodResult, scenarioTable, swapCosts,
   type SwapInput,
 } from '@/lib/swap-calculator'
 
@@ -37,7 +37,7 @@ const T = {
     scenarioTitle: '情境表：指數位階 × 換股比例',
     scenarioNote: '殖利率以指數位階反比縮放（指數越高、殖利率被壓縮），為假設情境非預測。分批換仍優先，提高比例先看殖利率門檻。除息前買入的成本是稅務/現金流成本，建議除息後買入；填息以未還原價判定。',
     colIndex: '指數', colRatio: '比例', colNet: (y: number) => `${y}年淨差`, colCash: (y: number) => `${y}年現金流`, colBe: '兩平',
-    exampleTitle: '最佳範例：009816 換 0056，換一半',
+    chartTitle: '大盤位階折線圖：指數越高，換股越不利？', chartNote: '橫軸為大盤指數位階、縱軸為年淨優勢（稅後現金流＋價格成長−放棄的來源報酬）。殖利率以指數反比縮放為假設：指數越高、目標殖利率被壓縮，年淨優勢下降；線在 0 以上代表假設下換股有利，以下代表不換較好。三條線為換股比例 25%／50%／100%。', exampleTitle: '最佳範例：009816 換 0056，換一半',
     exampleIntro: '用一組具體數字走一遍。範例假設：持有 009816 市值 NT$ 1,000,000，換 50%（NT$ 500,000）到 0056；樂觀高息情境殖利率 9%、價格成長 2%、來源預期報酬 7%。',
     exampleSteps: [
       '換股成本：證交稅 0.1% = NT$ 500，手續費（買賣各 0.1425%×6 折）= NT$ 855，合計 NT$ 1,355，一次付清。',
@@ -72,7 +72,7 @@ const T = {
     scenarioTitle: 'Scenarios: index level × swap ratio',
     scenarioNote: 'Yield is scaled inversely with index level (higher index, compressed yield) as a hypothetical scenario, not a forecast. Prefer swapping in tranches; raise the ratio only past a yield threshold. Buying before ex-dividend carries tax/cash-flow cost; buying after is usually cleaner. Fill is judged on unadjusted prices.',
     colIndex: 'Index', colRatio: 'Ratio', colNet: (y: number) => `${y}yr net`, colCash: (y: number) => `${y}yr cash`, colBe: 'Breakeven',
-    exampleTitle: 'Worked example: swap half of 009816 into 0056',
+    chartTitle: 'Index-level chart: does a higher market make swapping worse?', chartNote: 'X-axis: index level. Y-axis: annual net advantage (after-tax cash flow + price growth − source return given up). Yield is scaled inversely with the index as an assumption: the higher the index, the more target yield is compressed and the lower the advantage. Above zero, swapping wins under the assumptions; below zero, staying wins. Lines show 25% / 50% / 100% swap ratios.', exampleTitle: 'Worked example: swap half of 009816 into 0056',
     exampleIntro: 'Assumptions: NT$ 1,000,000 in 009816, swap 50% (NT$ 500,000) into 0056; optimistic high-yield scenario of 9% yield, 2% price growth, 7% source expected return.',
     exampleSteps: [
       'Swap cost: 0.1% securities tax = NT$ 500; fees (0.1425% × 60% discount, both sides) = NT$ 855; total NT$ 1,355 one-off.',
@@ -107,7 +107,7 @@ const T = {
     scenarioTitle: 'シナリオ：指数水準 × 乗換比率',
     scenarioNote: '利回りは指数水準に反比例して調整（指数が高いほど利回り圧縮）する仮定シナリオで、予測ではありません。分割乗換を優先し、比率を上げるのは利回り基準を超えたとき。権利落ち前の買付は税務・キャッシュフローコストを伴うため、権利落ち後が通常きれいです。填息は未調整価格で判定します。',
     colIndex: '指数', colRatio: '比率', colNet: (y: number) => `${y}年純差`, colCash: (y: number) => `${y}年現金`, colBe: '分岐',
-    exampleTitle: '計算例：009816の半分を0056へ',
+    chartTitle: '指数水準チャート：指数が高いほど乗換は不利？', chartNote: '横軸は指数水準、縦軸は年間純優位（税引後キャッシュフロー＋価格成長−手放すリターン）。利回りは指数に反比例する仮定で、指数が高いほど利回りが圧縮され純優位は低下します。0より上なら仮定上乗換が有利、下なら継続が有利。3本の線は乗換比率25%／50%／100%です。', exampleTitle: '計算例：009816の半分を0056へ',
     exampleIntro: '仮定：009816保有額 NT$ 1,000,000、50%（NT$ 500,000）を0056へ乗換。楽観的な高利回りシナリオ（利回り9%、価格成長2%、保有ETF期待リターン7%）。',
     exampleSteps: [
       '乗換コスト：証券取引税0.1% = NT$ 500、手数料（0.1425%×6割、売買両方）= NT$ 855、合計 NT$ 1,355。',
@@ -252,6 +252,60 @@ export default function EtfSwapPage() {
             <td>{money(sel.cashflow)}</td>
             <td>{g[0]!.breakeven === null ? '—' : `${g[0]!.breakeven.toFixed(1)}${t.yearUnit}`}</td></tr>)
         }))}</tbody></table></div>
+
+
+      <h2 className="mt-8 text-lg font-bold">{t.chartTitle}</h2>
+      <p className="mt-1 text-sm leading-6 text-[var(--text-secondary)]">{t.chartNote}</p>
+      {(() => {
+        const levels = Array.from({ length: 18 }, (_, i) => 30000 + i * 1000)
+        const series = [0.25, 0.5, 1].map((r) => ({
+          ratio: r,
+          color: r === 0.25 ? '#38bdf8' : r === 0.5 ? '#10b981' : '#f59e0b',
+          pts: levels.map((lv) => ({ lv, v: annualNetAdvantage({ ...input, swapRatio: r }, lv) })),
+        }))
+        const vals = series.flatMap((x) => x.pts.map((p) => p.v)).concat([0])
+        const min = Math.min(...vals), max = Math.max(...vals)
+        const pad = (max - min) * 0.12 || 1000
+        const lo = min - pad, hi = max + pad
+        const W = 720, H = 300, L = 78, R = 16, Tp = 14, B = 34
+        const x = (lv: number) => L + ((lv - 30000) / 17000) * (W - L - R)
+        const y = (v: number) => Tp + (1 - (v - lo) / (hi - lo)) * (H - Tp - B)
+        return (
+          <div className="mt-4 rounded-xl border border-[var(--border)] p-3">
+            <div className="flex flex-wrap gap-4 px-1 text-sm">
+              {series.map((sr) => (
+                <span key={sr.ratio} className="inline-flex items-center gap-1.5">
+                  <span className="inline-block h-1 w-5 rounded" style={{ background: sr.color }} />{sr.ratio * 100}%
+                </span>
+              ))}
+            </div>
+            <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full" role="img" aria-label={t.chartTitle}>
+              {[lo + (hi - lo) * 0.25, lo + (hi - lo) * 0.5, lo + (hi - lo) * 0.75].map((v) => (
+                <g key={v}>
+                  <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="currentColor" strokeOpacity="0.12" />
+                  <text x={L - 6} y={y(v) + 4} textAnchor="end" fontSize="11" fill="currentColor" opacity="0.6">{Math.round(v / 1000)}k</text>
+                </g>
+              ))}
+              <line x1={L} x2={W - R} y1={y(0)} y2={y(0)} stroke="currentColor" strokeOpacity="0.45" strokeDasharray="5 4" />
+              <text x={L - 6} y={y(0) + 4} textAnchor="end" fontSize="11" fill="currentColor" opacity="0.7">0</text>
+              {[30000, 35000, 40000, 45000, 47000].map((lv) => (
+                <text key={lv} x={x(lv)} y={H - 10} textAnchor="middle" fontSize="11" fill="currentColor" opacity="0.6">{(lv / 1000).toFixed(0)}k</text>
+              ))}
+              {series.map((sr) => (
+                <g key={sr.ratio}>
+                  <polyline fill="none" stroke={sr.color} strokeWidth="2.5"
+                    points={sr.pts.map((p) => `${x(p.lv)},${y(p.v)}`).join(' ')} />
+                  {sr.pts.filter((p) => [30000, 40000, 47000].includes(p.lv)).map((p) => (
+                    <circle key={p.lv} cx={x(p.lv)} cy={y(p.v)} r="3.5" fill={sr.color}>
+                      <title>{`${p.lv.toLocaleString()} · ${sr.ratio * 100}% · ${signed(p.v)}`}</title>
+                    </circle>
+                  ))}
+                </g>
+              ))}
+            </svg>
+          </div>
+        )
+      })()}
 
       <section className="mt-8 rounded-xl border border-[var(--border)] p-4">
         <h2 className="text-lg font-bold">{t.exampleTitle}</h2>
