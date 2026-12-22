@@ -32,7 +32,7 @@ export default function EtfSwapPage() {
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {field('持有市值（元）', amount, setAmount)}
         {field('換股比例 %', ratio, setRatio)}
-        {field('0056 殖利率假設 %（指數4萬時）', yieldPct, setYieldPct)}
+        {field('0056 殖利率 %（4萬點）', yieldPct, setYieldPct)}
         {field('0056 年價格成長 %', growth, setGrowth)}
         {field('009816 年預期報酬 %', expected, setExpected)}
       </div>
