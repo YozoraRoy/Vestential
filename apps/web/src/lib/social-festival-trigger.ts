@@ -3,7 +3,7 @@ import type { SocialPostPlatform } from '@stock/database'
 import { sendMarketFocusAlert } from '@/lib/email'
 import { buildFestivalPartialFailMessage } from '@/lib/social-alert'
 import { getTaiwanDateStr } from '@/lib/auth'
-import { getTodayFestival, type FestivalId } from '@/lib/festival-calendar'
+import { getTodayFestival, isSocialPublishFestival, type FestivalId } from '@/lib/festival-calendar'
 import { generateFestivalCaptions, type SocialCaptions } from '@/lib/social-festival'
 import { renderSocialCard } from '@/lib/social-canvas'
 import { generateFestivalArtworkImage } from '@/lib/social-ai-image'
@@ -55,6 +55,10 @@ export async function triggerFestivalPublish(
   const festival = getTodayFestival(todayStr)
   if (!festival) {
     return { triggered: false, skipped: true, festival: null, message: `非節慶日（${todayStr}），skip` }
+  }
+  // 聖誕主題僅網站裝飾（#401），不觸發社群自動發布；社群發布維持中秋限定。
+  if (!isSocialPublishFestival(festival.id)) {
+    return { triggered: false, skipped: true, festival: festival.id, message: `節慶 ${festival.id} 僅網站裝飾，不自動發布社群（${todayStr}），skip` }
   }
 
   const editionKey = buildFestivalEditionKey(todayStr, festival.id)

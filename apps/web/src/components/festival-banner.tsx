@@ -18,6 +18,8 @@ interface FestivalBannerProps {
   dismissLabel: string
   /** Asia/Taipei 的 YYYY-MM-DD（cookie 當日關閉 key 用）。 */
   dateStr: string
+  /** christmas：無橫圖、矮版綠紅漸層（design token accent-green/red）。 */
+  variant?: 'mid-autumn' | 'christmas'
 }
 
 function dismissKey(dateStr: string): string {
@@ -37,7 +39,7 @@ function hasDismissCookie(key: string): boolean {
   }
 }
 
-export function FestivalBanner({ message, dismissLabel, dateStr }: FestivalBannerProps) {
+export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-autumn' }: FestivalBannerProps) {
   const [dismissed, setDismissed] = useState(false)
 
   useEffect(() => {
@@ -68,18 +70,20 @@ export function FestivalBanner({ message, dismissLabel, dateStr }: FestivalBanne
     <div
       role="status"
       aria-live="polite"
-      className="festival-banner relative flex h-[220px] w-full max-w-full box-border items-end gap-2 overflow-hidden backdrop-blur-md md:h-[260px]"
+      className={`festival-banner relative flex w-full max-w-full box-border items-end gap-2 overflow-hidden backdrop-blur-md ${variant === 'christmas' ? 'festival-banner-christmas h-auto' : 'h-[220px] md:h-[260px]'}`}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      {variant === 'mid-autumn' && (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
         src="/festival-mid-autumn.jpg"
         alt=""
         aria-hidden="true"
         onError={(e) => {
           e.currentTarget.style.display = 'none'
         }}
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
-      />
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+        />
+      )}
       <div aria-hidden="true" className="festival-banner-scrim pointer-events-none absolute inset-0" />
       <div className="relative flex w-full max-w-full box-border items-center gap-2 px-3 py-2.5">
         <p className="m-0 min-w-0 flex-1 text-sm leading-relaxed break-words text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.85)]">
@@ -109,6 +113,12 @@ export function FestivalBanner({ message, dismissLabel, dateStr }: FestivalBanne
         @keyframes festival-glow {
           0%, 100% { box-shadow: 0 0 24px rgba(34, 197, 94, 0.18), 0 0 32px rgba(250, 204, 21, 0.1); }
           50% { box-shadow: 0 0 32px rgba(34, 197, 94, 0.3), 0 0 44px rgba(250, 204, 21, 0.18); }
+        }
+        .festival-banner-christmas {
+          background:
+            linear-gradient(100deg, rgba(52, 211, 153, 0.22), rgba(248, 113, 113, 0.18)),
+            var(--bg-secondary);
+          border-bottom: 1px solid rgba(52, 211, 153, 0.4);
         }
         @media (prefers-reduced-motion: reduce) {
           .festival-banner { animation: none; }

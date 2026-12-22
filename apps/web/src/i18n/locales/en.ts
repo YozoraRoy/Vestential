@@ -1555,6 +1555,15 @@ export const en: Dict = {
       ],
       dismiss: 'Dismiss festival banner',
     },
+    christmas: {
+      messages: [
+        'Merry Christmas! Vestential celebrates with you — a good moment to review this year of regular investing.',
+        'Happy Christmas week! The lights are on, and Vestential wishes you a peaceful year-end.',
+        'Merry Christmas! Your investing discipline this year deserves a gift.',
+        'Merry Christmas! Recharge over the holidays, then review your portfolio at year-end.',
+      ],
+      dismiss: 'Dismiss festival banner',
+    },
   },
   journal: {
     metaTitle: 'Trade Journal | Vestential',

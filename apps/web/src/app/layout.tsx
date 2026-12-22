@@ -5,6 +5,7 @@ import './globals.css'
 import { Header } from '@/components/header'
 import { Footer } from '@/components/footer'
 import { FestivalBanner } from '@/components/festival-banner'
+import { ChristmasDecor } from '@/components/christmas-decor'
 import { getCurrentFestival, pickFestivalMessage } from '@/lib/festival-calendar'
 import { dictionaries } from '@/i18n/dictionaries'
 import { getCurrentUserFromCookies, isAdminUser } from '@/lib/auth'
@@ -50,7 +51,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     : null
   const locale = await getLocale()
   const festival = getCurrentFestival()
-  const festivalText = dictionaries[locale].festival.midAutumn
+  const festivalText =
+    festival?.id === 'christmas'
+      ? dictionaries[locale].festival.christmas
+      : dictionaries[locale].festival.midAutumn
   // 橫幅關閉閘門：當日 cookie（festival-banner-dismissed:YYYY-MM-DD=1）命中即
   // server 直出不渲染，關閉後重整零閃爍。註：本 layout 已 force-dynamic，
   // 直接 await cookies() 即可，無需額外改動（無靜態快取殘留疑慮）。
@@ -76,11 +80,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         )}
         <LanguageProvider initialLocale={locale}>
           <Header initialUser={initialUser} />
-          {festival?.id === 'mid-autumn' && !(await isFestivalBannerDismissed(festival.dateStr)) && (
+          {festival?.id === 'christmas' && <ChristmasDecor />}
+          {festival && !(await isFestivalBannerDismissed(festival.dateStr)) && (
             <FestivalBanner
               message={pickFestivalMessage(festivalText.messages, festival.dateStr)}
               dismissLabel={festivalText.dismiss}
               dateStr={festival.dateStr}
+              variant={festival.id}
             />
           )}
           <main className="flex-1">{children}</main>
