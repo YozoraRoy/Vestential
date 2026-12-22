@@ -67,3 +67,24 @@ body {
 .prose-invert th {
   font-weight: 600;
 }
+
+/* 下拉選單：全站深色主題，宣告 color-scheme 讓原生彈出選單/捲軸/日期選擇器
+   以深色渲染；option 明確給前景/背景，避免白底淺字看不清 [實查] */
+:root {
+  color-scheme: dark;
+}
+
+select option,
+select optgroup {
+  background-color: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+select option:checked {
+  background-color: var(--accent);
+  color: #ffffff;
+}
+
+select option:disabled {
+  color: var(--text-secondary);
+}
