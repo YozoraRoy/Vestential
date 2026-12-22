@@ -60,7 +60,7 @@ const T = {
     ],
     source: 'Source ETF (currently held)', target: 'Target ETF (swap into)', custom: 'Custom ticker…', customCode: 'Custom ticker',
     amount: 'Holding value (NT$)', ratio: 'Swap ratio %',
-    targetYield: 'Target yield assumption %', targetGrowth: 'Target price growth assumption %/yr', sourceReturn: 'Source expected return assumption %/yr (after tax)',
+    targetYield: 'Target yield %', targetGrowth: 'Target growth %/yr', sourceReturn: 'Source return %/yr (after tax)',
     assumptionNote: 'Assumptions are editable and are not live or official data. Dividends are paid out of NAV, so high yield and price growth usually trade off. Enter the source return as expected after-tax total return; the tool breaks down dividend tax and NHI premium only on the target side.',
     sameWarning: 'Source and target are the same ETF; swapping only creates transaction costs.',
     nonDist: 'The target is a non-distributing (accumulating) ETF: income stays in NAV, there are no ex-dividend/fill events, fill strength does not apply, and cash flow is zero.',
@@ -170,7 +170,7 @@ export default function EtfSwapPage() {
 
   const selectCls = 'mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2'
   const etfSelect = (label: string, value: string, onPick: (c: string) => void, custom: string, setCustom: (s: string) => void) => (
-    <label className="block text-sm">{label}
+    <label className="block text-sm"><span className="block min-h-10 leading-5">{label}</span>
       <select value={value} onChange={(e) => onPick(e.target.value)} className={selectCls}>
         {ETF_PRESETS.map((p) => <option key={p.code} value={p.code}>{p.code} {p.name[locale]}</option>)}
         <option value="custom">{t.custom}</option>
@@ -181,7 +181,7 @@ export default function EtfSwapPage() {
       )}
     </label>)
   const field = (label: string, v: string, set: (s: string) => void) => (
-    <label className="block text-sm">{label}
+    <label className="block text-sm"><span className="block min-h-10 leading-5">{label}</span>
       <input value={v} onChange={(e) => set(e.target.value)} inputMode="decimal"
         className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2" />
     </label>)
