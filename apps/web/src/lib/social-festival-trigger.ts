@@ -57,17 +57,18 @@ export async function triggerFestivalPublish(
     return { triggered: false, skipped: true, festival: null, message: `非節慶日（${todayStr}），skip` }
   }
   // 聖誕主題僅網站裝飾（#401），不觸發社群自動發布；社群發布維持中秋限定。
-  if (!isSocialPublishFestival(festival.id)) {
-    return { triggered: false, skipped: true, festival: festival.id, message: `節慶 ${festival.id} 僅網站裝飾，不自動發布社群（${todayStr}），skip` }
+  const festivalId = festival.id
+  if (!isSocialPublishFestival(festivalId)) {
+    return { triggered: false, skipped: true, festival: festivalId, message: `節慶 ${festivalId} 僅網站裝飾，不自動發布社群（${todayStr}），skip` }
   }
 
-  const editionKey = buildFestivalEditionKey(todayStr, festival.id)
+  const editionKey = buildFestivalEditionKey(todayStr, festivalId)
 
   // ── 乾跑：只生成文案＋賀圖預覽，不讀去重、不寫 DB、不打 Meta API ──
   if (dryRun) {
     const [captions, art] = await Promise.all([
-      generateFestivalCaptions(festival.id, todayStr, FESTIVAL_PLATFORMS),
-      generateFestivalArtworkImage(festival.id).catch(() => null),
+      generateFestivalCaptions(festivalId, todayStr, FESTIVAL_PLATFORMS),
+      generateFestivalArtworkImage(festivalId).catch(() => null),
     ])
     // FLUX 失敗兜底：backgroundImage=null → canvas 金綠漸層仍可產圖
     const buf = await renderSocialCard(
@@ -76,7 +77,7 @@ export async function triggerFestivalPublish(
     )
     return {
       triggered: true,
-      festival: festival.id,
+      festival: festivalId,
       editionKey,
       dryRun: true,
       card: `data:image/jpeg;base64,${buf.toString('base64')}`,
@@ -93,7 +94,7 @@ export async function triggerFestivalPublish(
     return {
       triggered: false,
       skipped: true,
-      festival: festival.id,
+      festival: festivalId,
       editionKey,
       message: 'Threads 自動發送總開關已關閉，略過節慶發布',
     }
@@ -107,13 +108,13 @@ export async function triggerFestivalPublish(
       ).filter((x) => !x.posted)
 
   if (unresolved.length === 0) {
-    return { triggered: false, skipped: true, festival: festival.id, editionKey, message: 'edition 已發布，skip' }
+    return { triggered: false, skipped: true, festival: festivalId, editionKey, message: 'edition 已發布，skip' }
   }
 
-  const captions = await generateFestivalCaptions(festival.id, todayStr, FESTIVAL_PLATFORMS)
+  const captions = await generateFestivalCaptions(festivalId, todayStr, FESTIVAL_PLATFORMS)
 
   // 賀圖：FLUX 失敗回 null → canvas 金綠漸層兜底，仍可發出
-  const art = await generateFestivalArtworkImage(festival.id).catch(() => null)
+  const art = await generateFestivalArtworkImage(festivalId).catch(() => null)
   const buf = await renderSocialCard(
     { meta: { summary: null, generated_at: todayStr }, items: [] },
     { style: 'festival', backgroundImage: art },
@@ -142,7 +143,7 @@ export async function triggerFestivalPublish(
   if (failed.length > 0) {
     // Issue #57：節慶版告警內文同改（含節慶名＋日期／成功／失敗＋錯誤原文／重試／edition）。
     // 事件紀錄沿用既有 logMarketFocusEvent；另經既有 sendMarketFocusAlert 信件管線通知（不新增渠道）。
-    const alertBody = buildFestivalPartialFailMessage(festival.id, todayStr, editionKey, results)
+    const alertBody = buildFestivalPartialFailMessage(festivalId, todayStr, editionKey, results)
     await logMarketFocusEvent({
       source: 'festival',
       level: 'warn',
@@ -153,5 +154,5 @@ export async function triggerFestivalPublish(
     await sendMarketFocusAlert('節慶發布部分失敗', alertBody).catch(() => null)
   }
 
-  return { triggered: true, festival: festival.id, editionKey, dryRun: false, results }
+  return { triggered: true, festival: festivalId, editionKey, dryRun: false, results }
 }

@@ -27,7 +27,7 @@ export const MID_AUTUMN_DAYS: Record<string, { confirmed: boolean }> = {
  * 社群自動發布僅限中秋；聖誕僅網站裝飾（#401），不得觸發社群排程。
  * social-festival-trigger 以此閘門過濾，避免 12/24–12/30 連續自動發文。
  */
-export function isSocialPublishFestival(id: FestivalId): boolean {
+export function isSocialPublishFestival(id: FestivalId): id is 'mid-autumn' {
   return id === 'mid-autumn'
 }
 
