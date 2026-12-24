@@ -196,16 +196,17 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
         <p className={`m-0 min-w-0 flex-1 leading-relaxed break-words text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.85)] ${variant === 'christmas' ? 'festival-banner-message text-base font-semibold md:text-lg' : 'text-sm'}`}>
           {message}
         </p>
-        <button
-          type="button"
-          onClick={dismiss}
-          aria-label={dismissLabel}
-          className="festival-close-pill inline-flex min-h-11 flex-none cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2"
-        >
-          <span>{dismissLabel}</span>
-          <span aria-hidden="true">✕</span>
-        </button>
       </div>
+      {/* 關閉鈕：右下角小圓鈕（36px 觸控），只留 ✕，三語說明走 aria-label/title。 */}
+      <button
+        type="button"
+        onClick={dismiss}
+        aria-label={dismissLabel}
+        title={dismissLabel}
+        className="festival-close-pill absolute right-2 bottom-2 z-10 inline-flex h-9 w-9 min-h-9 min-w-9 flex-none cursor-pointer items-center justify-center rounded-full p-0 text-base leading-none font-bold focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2"
+      >
+        <span aria-hidden="true">✕</span>
+      </button>
       <style>{`
         .festival-banner {
           background:
@@ -225,6 +226,8 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
         .festival-banner-content {
           gap: var(--festival-banner-gap);
           padding: var(--festival-banner-padding-y) var(--festival-banner-padding-x);
+          /* 右側預留關閉圓鈕寬度，文字不被右下角按鈕遮住（手機亦然）。 */
+          padding-right: calc(var(--festival-banner-padding-x) + 2.75rem);
         }
         .festival-banner-christmas {
           background: var(--festival-banner-bg);
@@ -281,7 +284,7 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
         .festival-banner-message { max-width: 62%; }
         .festival-close-pill {
           background: var(--festival-close-bg); color: var(--festival-close-text);
-          border: 2px solid var(--festival-close-bg); box-shadow: var(--festival-close-shadow);
+          border: 1px solid var(--festival-close-bg); box-shadow: var(--festival-close-shadow);
         }
         .festival-close-pill:hover { background: var(--festival-frost); }
         @media (max-width: 640px) {
