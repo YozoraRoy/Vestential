@@ -47,6 +47,63 @@ jobs:
       - name: Test packages/cycle-entry
         if: always()
         run: npm run test --workspace=packages/cycle-entry
-      - name: Test packages/ai-engine
+      - name: Test ai-engine arena-dividends
         if: always()
-        run: npm run test --workspace=packages/ai-engine
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/arena-dividends.test.ts
+      - name: Test ai-engine arena-ledger-guard
+        if: always()
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/arena-ledger-guard.test.ts
+      - name: Test ai-engine arena-returns
+        if: always()
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/arena-returns.test.ts
+      - name: Test ai-engine arena-slot-parallel
+        if: always()
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/arena-slot-parallel.test.ts
+      - name: Test ai-engine bear-risk-flow
+        if: always()
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/bear-risk-flow.test.ts
+      - name: Test ai-engine budget
+        if: always()
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/budget.test.ts
+      - name: Test ai-engine fallback-pool
+        if: always()
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/fallback-pool.test.ts
+      - name: Test ai-engine google-client-baseurl
+        if: always()
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/google-client-baseurl.test.ts
+      - name: Test ai-engine identity
+        if: always()
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/identity.test.ts
+      - name: Test ai-engine llm-usage-tracker
+        if: always()
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/llm-usage-tracker.test.ts
+      - name: Test ai-engine profile-context
+        if: always()
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/profile-context.test.ts
+      - name: Test ai-engine prompt-utils
+        if: always()
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/prompt-utils.test.ts
+      - name: Test ai-engine recognize-image
+        if: always()
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/recognize-image.test.ts
+      - name: Test ai-engine resume
+        if: always()
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/resume.test.ts
+      - name: Test ai-engine trader-schema
+        if: always()
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/trader-schema.test.ts
