@@ -18,7 +18,7 @@ interface FestivalBannerProps {
   dismissLabel: string
   /** Asia/Taipei 的 YYYY-MM-DD（cookie 當日關閉 key 用）。 */
   dateStr: string
-  /** christmas：無橫圖、矮版綠紅漸層（design token accent-green/red）。 */
+  /** christmas：無橫圖，頂部內建垂弧燈串＋松枝帶（--festival-* token，#412）。 */
   variant?: 'mid-autumn' | 'christmas'
 }
 
@@ -37,6 +37,75 @@ function hasDismissCookie(key: string): boolean {
     /* cookie 不可用時忽略，橫幅照常顯示 */
     return false
   }
+}
+
+// ─── 聖誕垂弧燈串（#412）───────────────────────────────────────────
+// 3 段垂弧燈線（SVG parabola）＋燈泡沿線分布＋弧心吊飾，全收在橫幅
+// 頂部 --festival-garland-height 高度內（overflow-hidden），不溢出
+// 橫幅、不蓋 header/文字/關閉鈕。位置 deterministic（SSR 一致），
+// 燈泡負 delay 錯開閃爍；手機減量；reduced-motion 停動畫留靜態。
+const BULB_COLORS = [
+  'var(--festival-bulb-red)',
+  'var(--festival-bulb-amber)',
+  'var(--festival-bulb-green)',
+  'var(--festival-bulb-cyan)',
+  'var(--festival-bulb-violet)',
+] as const
+const ARCS = 3
+const BULBS_PER_ARC = 9
+const BULBS = Array.from({ length: ARCS * BULBS_PER_ARC }, (_, i) => {
+  const arc = Math.floor(i / BULBS_PER_ARC)
+  const t = ((i % BULBS_PER_ARC) + 0.5) / BULBS_PER_ARC
+  return {
+    left: ((arc + t) / ARCS) * 100,
+    // 拋物線垂弧：弧端貼頂、弧心下垂至 garland 高度約 62%
+    top: 6 + 216 * t * (1 - t),
+    color: BULB_COLORS[i % BULB_COLORS.length],
+    delay: -((i % 8) * 0.35),
+  }
+})
+const ORNAMENTS = Array.from({ length: ARCS }, (_, arc) => ({
+  left: ((arc + 0.5) / ARCS) * 100,
+  color: arc === 1 ? 'var(--festival-gold)' : 'var(--festival-holly)',
+  delay: -(arc * 1.4),
+}))
+
+function ChristmasGarland() {
+  return (
+    <div aria-hidden="true" className="festival-garland pointer-events-none relative w-full overflow-hidden">
+      <svg
+        className="absolute inset-0 h-full w-full"
+        viewBox="0 0 1200 100"
+        preserveAspectRatio="none"
+        focusable="false"
+      >
+        {[0, 1, 2].map((arc) => (
+          <path
+            key={arc}
+            d={`M ${arc * 400} 6 Q ${arc * 400 + 200} 96 ${arc * 400 + 400} 6`}
+            fill="none"
+            stroke="var(--festival-wire)"
+            strokeWidth="2.5"
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+      </svg>
+      {BULBS.map((b, i) => (
+        <span
+          key={i}
+          className="festival-bulb"
+          style={{ left: `${b.left}%`, top: `${b.top}%`, color: b.color, animationDelay: `${b.delay}s` }}
+        />
+      ))}
+      {ORNAMENTS.map((o, i) => (
+        <span
+          key={i}
+          className="festival-ornament"
+          style={{ left: `${o.left}%`, color: o.color, animationDelay: `${o.delay}s` }}
+        />
+      ))}
+    </div>
+  )
 }
 
 export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-autumn' }: FestivalBannerProps) {
@@ -70,7 +139,7 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
     <div
       role="status"
       aria-live="polite"
-      className={`festival-banner relative flex w-full max-w-full box-border items-end gap-2 overflow-hidden backdrop-blur-md ${variant === 'christmas' ? 'festival-banner-christmas h-auto' : 'h-[220px] md:h-[260px]'}`}
+      className={`festival-banner relative flex w-full max-w-full box-border overflow-hidden backdrop-blur-md ${variant === 'christmas' ? 'festival-banner-christmas h-auto flex-col items-stretch' : 'h-[220px] items-end gap-2 md:h-[260px]'}`}
     >
       {variant === 'mid-autumn' && (
         /* eslint-disable-next-line @next/next/no-img-element */
@@ -84,8 +153,11 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
           className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
         />
       )}
-      <div aria-hidden="true" className="festival-banner-scrim pointer-events-none absolute inset-0" />
-      <div className="relative flex w-full max-w-full box-border items-center gap-2 px-3 py-2.5">
+      {variant !== 'christmas' && (
+        <div aria-hidden="true" className="festival-banner-scrim pointer-events-none absolute inset-0" />
+      )}
+      {variant === 'christmas' && <ChristmasGarland />}
+      <div className="festival-banner-content relative flex w-full max-w-full box-border items-center">
         <p className="m-0 min-w-0 flex-1 text-sm leading-relaxed break-words text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.85)]">
           {message}
         </p>
@@ -114,14 +186,68 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
           0%, 100% { box-shadow: 0 0 24px rgba(34, 197, 94, 0.18), 0 0 32px rgba(250, 204, 21, 0.1); }
           50% { box-shadow: 0 0 32px rgba(34, 197, 94, 0.3), 0 0 44px rgba(250, 204, 21, 0.18); }
         }
+        .festival-banner-content {
+          gap: var(--festival-banner-gap);
+          padding: var(--festival-banner-padding-y) var(--festival-banner-padding-x);
+        }
         .festival-banner-christmas {
+          background: var(--festival-banner-bg);
+          border-bottom: 1px solid var(--festival-banner-border);
+        }
+        .festival-garland {
+          height: var(--festival-garland-height);
+          flex: none;
           background:
-            linear-gradient(100deg, rgba(52, 211, 153, 0.22), rgba(248, 113, 113, 0.18)),
-            var(--bg-secondary);
-          border-bottom: 1px solid rgba(52, 211, 153, 0.4);
+            linear-gradient(180deg, transparent 42%, var(--festival-pine-950) 96%),
+            radial-gradient(ellipse 90px 22px at 8% -6px, var(--festival-frost-soft), transparent 70%),
+            radial-gradient(ellipse 120px 24px at 50% -8px, var(--festival-frost-soft), transparent 70%),
+            radial-gradient(ellipse 90px 22px at 92% -6px, var(--festival-frost-soft), transparent 70%),
+            repeating-linear-gradient(115deg, var(--festival-pine-700) 0 6px, var(--festival-pine-900) 6px 12px, var(--festival-pine-500) 12px 15px, var(--festival-pine-900) 15px 22px);
+          background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 20px;
+          background-repeat: no-repeat;
+        }
+        .festival-bulb {
+          position: absolute;
+          width: var(--festival-bulb-size); height: calc(var(--festival-bulb-size) * 1.25);
+          border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%;
+          background: radial-gradient(circle at 35% 30%, var(--festival-frost) 0 18%, currentColor 55%);
+          box-shadow: var(--festival-bulb-glow) currentColor;
+          transform: translate(-50%, 2px);
+          animation: festival-twinkle var(--festival-twinkle-duration) var(--festival-ease) infinite alternate;
+        }
+        .festival-bulb::before {
+          content: ''; position: absolute; left: 50%; top: calc(-1 * var(--festival-socket-height));
+          width: var(--festival-socket-width); height: var(--festival-socket-height);
+          transform: translateX(-50%);
+          background: var(--festival-wire); border-radius: 1px;
+        }
+        .festival-ornament {
+          position: absolute; top: 58%;
+          width: var(--festival-ornament-size); height: var(--festival-ornament-size);
+          border-radius: var(--festival-radius);
+          background: radial-gradient(circle at 32% 28%, var(--festival-frost) 0 14%, currentColor 52%, var(--festival-pine-950) 130%);
+          box-shadow: var(--festival-bulb-glow-dim) currentColor;
+          transform: translate(-50%, 0);
+          transform-origin: 50% -14px;
+          animation: festival-sway var(--festival-sway-duration) var(--festival-ease) infinite alternate;
+        }
+        .festival-ornament::before {
+          content: ''; position: absolute; left: 50%; top: -12px;
+          width: 1px; height: 12px; background: var(--festival-gold-soft);
+        }
+        @keyframes festival-twinkle {
+          from { opacity: 0.55; box-shadow: var(--festival-bulb-glow-dim) currentColor; }
+          to { opacity: 1; box-shadow: var(--festival-bulb-glow) currentColor; }
+        }
+        @keyframes festival-sway {
+          from { transform: translate(-50%, 0) rotate(-4deg); }
+          to { transform: translate(-50%, 0) rotate(4deg); }
+        }
+        @media (max-width: 640px) {
+          .festival-bulb:nth-child(odd) { display: none; }
         }
         @media (prefers-reduced-motion: reduce) {
-          .festival-banner { animation: none; }
+          .festival-banner, .festival-bulb, .festival-ornament { animation: none; }
         }
       `}</style>
     </div>

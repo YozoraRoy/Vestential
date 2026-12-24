@@ -1,0 +1,48 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+// #412 守衛：燈飾收進橫幅、token 化、雪花層級。讀原始碼斷言，避免
+// 日後有人把 fixed 全寬燈列加回來溢出到 header 之上。
+const read = (rel: string) => readFileSync(join(process.cwd(), rel), 'utf8')
+
+describe('festival decor tokens and containment (#412)', () => {
+  const globals = read('src/app/globals.css')
+  const decor = read('src/components/christmas-decor.tsx')
+  const banner = read('src/components/festival-banner.tsx')
+
+  it('defines --festival-* tokens for color, size, spacing, motion and z-index', () => {
+    for (const token of [
+      '--festival-pine-900',
+      '--festival-holly',
+      '--festival-gold',
+      '--festival-frost',
+      '--festival-wire',
+      '--festival-bulb-red',
+      '--festival-garland-height',
+      '--festival-bulb-size',
+      '--festival-banner-padding-x',
+      '--festival-twinkle-duration',
+      '--festival-ease',
+      '--festival-bulb-glow',
+      '--festival-z-snow: 20',
+    ]) {
+      expect(globals).toContain(token)
+    }
+  })
+
+  it('snow layer is the only fixed decor and sits below header/tooltip layers', () => {
+    expect(decor).toContain('var(--festival-z-snow)')
+    expect(decor).not.toContain('christmas-lights')
+    expect(decor).not.toContain('z-50')
+    expect(decor).toContain('prefers-reduced-motion')
+  })
+
+  it('garland lives inside the banner, contained by overflow-hidden', () => {
+    expect(banner).toContain('ChristmasGarland')
+    expect(banner).toContain('festival-garland')
+    expect(banner).toContain('overflow-hidden')
+    expect(banner).not.toContain('rgba(52, 211, 153')
+    expect(banner).not.toContain('rgba(248, 113, 113')
+  })
+})

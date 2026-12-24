@@ -28,6 +28,30 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: '2026-12-24-christmas-garland-redesign',
+    date: '2026-12-24',
+    category: 'improvement',
+    title: '聖誕燈飾重設計：垂弧燈串收進節慶橫幅',
+    summary:
+      '燈飾不再疊在導覽列上：改為節慶橫幅頂部的垂弧燈串，配松枝、吊飾與雪頂，全部收在橫幅內不溢出、不遮擋文字；雪花調低密度與層級。12 月 24 日至 30 日自動啟用，關閉橫幅即可一併收起燈飾。',
+    href: '/',
+    ctaLabel: '看看首頁',
+    localized: {
+      en: {
+        title: 'Christmas lights redesigned: garland tucked into the festive banner',
+        summary:
+          'The lights no longer sit over the navigation bar. They now hang as a draped garland inside the top of the festive banner, with pine, ornaments and a dusting of snow, contained so nothing overflows or covers the text. Snowfall is lighter, and dismissing the banner puts the lights away too. Active December 24 to 30.',
+        ctaLabel: 'View homepage',
+      },
+      ja: {
+        title: 'クリスマスイルミネーション再設計：バナー内に収まるガーランド',
+        summary:
+          'イルミネーションがナビゲーションバーに重ならなくなりました。お祝いバナーの上部に、松の枝・オーナメント・雪を添えた垂れ下がるガーランドとして収まり、はみ出しや文字の遮蔽がありません。雪も控えめになり、バナーを閉じるとイルミネーションも一緒に消えます。12月24日から30日まで表示されます。',
+        ctaLabel: 'トップページを見る',
+      },
+    },
+  },
+  {
     id: '2026-12-24-christmas-theme',
     date: '2026-12-24',
     category: 'feature',
