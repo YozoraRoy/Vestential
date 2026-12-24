@@ -54,4 +54,12 @@ describe('festival decor tokens and containment (#412)', () => {
     expect(banner).toContain('festival-close-pill')
     expect(banner).toContain('{dismissLabel}')
   })
+
+  it('close button is a small corner button, label only for a11y', () => {
+    expect(banner).toContain('absolute right-2 bottom-2')
+    expect(banner).toContain('h-9 w-9')
+    expect(banner).toContain('aria-label={dismissLabel}')
+    expect(banner).not.toContain('<span>{dismissLabel}</span>')
+    expect(banner).not.toContain('min-h-11')
+  })
 })
