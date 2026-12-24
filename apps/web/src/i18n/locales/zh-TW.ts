@@ -1564,6 +1564,14 @@ export const zhTW: Dict = {
       ],
       dismiss: '關閉節慶橫幅',
     },
+    newYear: {
+      messages: [
+        '新年快樂！煙火看完，找十分鐘盤點今年的持股和配息，明年計畫照常跑。',
+        '跨年快樂！定期定額不用跨年加碼，紀律照常就是最好的開始。',
+        'Happy New Year！新的一年，Vestential 陪你每週十分鐘看好資產。',
+      ],
+      dismiss: '關閉節慶橫幅',
+    },
   },
   journal: {
     metaTitle: '交易日誌 | Vestential',

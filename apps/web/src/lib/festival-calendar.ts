@@ -7,7 +7,7 @@ import { getTaiwanDateStr } from '@/lib/auth'
 // 獨立於 TAIWAN_MARKET_HOLIDAYS（休市日表），日期一律吃 Asia/Taipei 的
 // YYYY-MM-DD 字串判斷（仿 lib/auth.ts getTaiwanDateStr）。
 
-export type FestivalId = 'mid-autumn' | 'christmas'
+export type FestivalId = 'mid-autumn' | 'christmas' | 'new-year'
 
 /** 中秋節（Asia/Taipei 日期）：2024–2025 確定值（單日）；2026 為 09/25～09/29 區間；2027–2028 推估值待確認。 */
 export const MID_AUTUMN_DAYS: Record<string, { confirmed: boolean }> = {
@@ -24,8 +24,8 @@ export const MID_AUTUMN_DAYS: Record<string, { confirmed: boolean }> = {
 }
 
 /**
- * 社群自動發布僅限中秋；聖誕僅網站裝飾（#401），不得觸發社群排程。
- * social-festival-trigger 以此閘門過濾，避免 12/24–12/30 連續自動發文。
+ * 社群自動發布僅限中秋；聖誕／新年僅網站裝飾，不得觸發社群排程。
+ * social-festival-trigger 以此閘門過濾，避免節慶期間連續自動發文。
  */
 export function isSocialPublishFestival(id: FestivalId): id is 'mid-autumn' {
   return id === 'mid-autumn'
@@ -49,11 +49,20 @@ export function isChristmasDay(dateStr: string): boolean {
   return md >= '12-24' && md <= '12-30'
 }
 
+/** 新年主題區間（每年 12/31–1/2，含首尾，Asia/Taipei 日期字串判斷）。 */
+export function isNewYearDay(dateStr: string): boolean {
+  const md = dateStr.slice(5)
+  return md === '12-31' || md === '01-01' || md === '01-02'
+}
+
 /**
- * 判斷給定 Taipei 日期字串命中的節慶（中秋＋聖誕 12/24–12/30）。
+ * 判斷給定 Taipei 日期字串命中的節慶（中秋＋聖誕 12/24–12/30＋新年 12/31–1/2）。
  * 非節日回傳 null。
  */
 export function getTodayFestival(todayTaipeiStr: string): FestivalDay | null {
+  if (isNewYearDay(todayTaipeiStr)) {
+    return { id: 'new-year', dateStr: todayTaipeiStr, confirmed: true }
+  }
   if (isChristmasDay(todayTaipeiStr)) {
     return { id: 'christmas', dateStr: todayTaipeiStr, confirmed: true }
   }
