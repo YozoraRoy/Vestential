@@ -28,6 +28,30 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: '2026-12-24-christmas-night-scene',
+    date: '2026-12-24',
+    category: 'improvement',
+    title: '聖誕橫幅換上深夜雪原，關閉按鈕更明顯',
+    summary:
+      '節慶橫幅改為深藍夜空、月亮與松樹剪影的雪原場景，配頂部彩色燈串；關閉改為白底藥丸按鈕，一眼看得到。12 月 24 日至 30 日自動啟用。',
+    href: '/',
+    ctaLabel: '看看首頁',
+    localized: {
+      en: {
+        title: 'Christmas banner becomes a snowy night scene, with a clearer close button',
+        summary:
+          'The festive banner now shows a deep-blue night sky with a moon, pine silhouettes and snow, topped with coloured lights. The close control is a white pill button that is easy to spot. Active December 24 to 30.',
+        ctaLabel: 'View homepage',
+      },
+      ja: {
+        title: 'クリスマスバナーが雪の夜景に、閉じるボタンも見やすく',
+        summary:
+          'お祝いバナーは深い青の夜空に月と松のシルエット、雪原の景色になりました。上部にはカラフルなイルミネーション。閉じるボタンは白いピル型で見つけやすくなっています。12月24日から30日まで表示されます。',
+        ctaLabel: 'トップページを見る',
+      },
+    },
+  },
+  {
     id: '2026-12-24-christmas-garland-redesign',
     date: '2026-12-24',
     category: 'improvement',

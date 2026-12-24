@@ -108,6 +108,40 @@ function ChristmasGarland() {
   )
 }
 
+
+// ─── A 深夜雪原場景（Roy 2026-12-24 選定示意圖 A）──────────────────
+// 深藍夜空底（--festival-banner-bg）＋右側月亮/松樹剪影/雪原＋星雪點，
+// 全收在橫幅 overflow-hidden 內；手機剪影縮小淡化不搶文字。
+const STARS = Array.from({ length: 42 }, (_, i) => ({
+  left: (i * 29 + 7) % 100,
+  top: (i * 17 + 5) % 88,
+  size: 1.5 + ((i * 7) % 3),
+  opacity: 0.25 + ((i * 11) % 55) / 100,
+}))
+
+function ChristmasNightScene() {
+  return (
+    <div aria-hidden="true" className="festival-night-scene pointer-events-none absolute inset-0 overflow-hidden">
+      {STARS.map((st, i) => (
+        <span key={i} className="festival-star" style={{ left: `${st.left}%`, top: `${st.top}%`, width: st.size, height: st.size, opacity: st.opacity }} />
+      ))}
+      <svg className="festival-pines" viewBox="0 0 360 150" preserveAspectRatio="xMaxYMax meet" focusable="false">
+        <path d="M292 18a26 26 0 1 0 18 44 32 32 0 1 1-18-44Z" fill="var(--festival-moon)" opacity="0.95" />
+        <ellipse cx="210" cy="150" rx="230" ry="26" fill="var(--festival-snowfield)" />
+        {[150, 215, 285].map((x, i) => {
+          const h = [92, 128, 104][i]; const w = h * 0.62
+          return (
+            <g key={x} fill="var(--festival-pine-silhouette)">
+              <path d={`M${x} ${150 - h} L${x + w / 2} ${150 - h * 0.38} L${x + w * 0.3} ${150 - h * 0.38} L${x + w * 0.62} 150 L${x - w * 0.62} 150 L${x - w * 0.3} ${150 - h * 0.38} L${x - w / 2} ${150 - h * 0.38} Z`} />
+              <rect x={x - 3} y="140" width="6" height="10" />
+            </g>
+          )
+        })}
+      </svg>
+    </div>
+  )
+}
+
 export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-autumn' }: FestivalBannerProps) {
   const [dismissed, setDismissed] = useState(false)
 
@@ -156,18 +190,20 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
       {variant !== 'christmas' && (
         <div aria-hidden="true" className="festival-banner-scrim pointer-events-none absolute inset-0" />
       )}
+      {variant === 'christmas' && <ChristmasNightScene />}
       {variant === 'christmas' && <ChristmasGarland />}
       <div className="festival-banner-content relative flex w-full max-w-full box-border items-center">
-        <p className="m-0 min-w-0 flex-1 text-sm leading-relaxed break-words text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.85)]">
+        <p className={`m-0 min-w-0 flex-1 leading-relaxed break-words text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.85)] ${variant === 'christmas' ? 'festival-banner-message text-base font-semibold md:text-lg' : 'text-sm'}`}>
           {message}
         </p>
         <button
           type="button"
           onClick={dismiss}
           aria-label={dismissLabel}
-          className="inline-flex min-h-8 min-w-8 flex-none cursor-pointer items-center justify-center rounded-lg border border-white/20 bg-transparent px-2 py-1 text-sm text-white/80 hover:text-white hover:border-white/40 focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2"
+          className="festival-close-pill inline-flex min-h-11 flex-none cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2"
         >
-          ✕
+          <span>{dismissLabel}</span>
+          <span aria-hidden="true">✕</span>
         </button>
       </div>
       <style>{`
@@ -197,14 +233,7 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
         .festival-garland {
           height: var(--festival-garland-height);
           flex: none;
-          background:
-            linear-gradient(180deg, transparent 42%, var(--festival-pine-950) 96%),
-            radial-gradient(ellipse 90px 22px at 8% -6px, var(--festival-frost-soft), transparent 70%),
-            radial-gradient(ellipse 120px 24px at 50% -8px, var(--festival-frost-soft), transparent 70%),
-            radial-gradient(ellipse 90px 22px at 92% -6px, var(--festival-frost-soft), transparent 70%),
-            repeating-linear-gradient(115deg, var(--festival-pine-700) 0 6px, var(--festival-pine-900) 6px 12px, var(--festival-pine-500) 12px 15px, var(--festival-pine-900) 15px 22px);
-          background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 20px;
-          background-repeat: no-repeat;
+          background: transparent;
         }
         .festival-bulb {
           position: absolute;
@@ -245,6 +274,19 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
         }
         @media (max-width: 640px) {
           .festival-bulb:nth-child(odd) { display: none; }
+        }
+        .festival-star { position: absolute; border-radius: var(--festival-radius); background: var(--festival-frost); }
+        .festival-pines { position: absolute; right: 0; bottom: 0; height: 100%; max-width: 46%; }
+        .festival-banner-christmas .festival-banner-content { padding-bottom: calc(var(--festival-banner-padding-y) + 0.375rem); }
+        .festival-banner-message { max-width: 62%; }
+        .festival-close-pill {
+          background: var(--festival-close-bg); color: var(--festival-close-text);
+          border: 2px solid var(--festival-close-bg); box-shadow: var(--festival-close-shadow);
+        }
+        .festival-close-pill:hover { background: var(--festival-frost); }
+        @media (max-width: 640px) {
+          .festival-pines { max-width: 58%; opacity: 0.55; }
+          .festival-banner-message { max-width: 100%; }
         }
         @media (prefers-reduced-motion: reduce) {
           .festival-banner, .festival-bulb, .festival-ornament { animation: none; }
