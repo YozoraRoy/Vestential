@@ -50,11 +50,17 @@ jobs:
       - name: Test ai-engine arena-slot-parallel
         if: always()
         working-directory: packages/ai-engine
-        run: npx tsx --test test/arena-slot-parallel.test.ts > /tmp/out.txt 2>&1; code=$?; tail -40 /tmp/out.txt | while IFS= read -r l; do echo "::error::arena-slot-parallel: $l"; done; exit $code
+        run: |
+          npx tsx --test test/arena-slot-parallel.test.ts > /tmp/out.txt 2>&1; code=$?
+          tail -40 /tmp/out.txt | while IFS= read -r l; do echo "::error::arena-slot-parallel $l"; done
+          exit $code
       - name: Test ai-engine google-client-baseurl
         if: always()
         working-directory: packages/ai-engine
-        run: npx tsx --test test/google-client-baseurl.test.ts > /tmp/out.txt 2>&1; code=$?; tail -40 /tmp/out.txt | while IFS= read -r l; do echo "::error::google-client-baseurl: $l"; done; exit $code
+        run: |
+          npx tsx --test test/google-client-baseurl.test.ts > /tmp/out.txt 2>&1; code=$?
+          tail -40 /tmp/out.txt | while IFS= read -r l; do echo "::error::google-client-baseurl $l"; done
+          exit $code
       - name: Test packages/ai-engine rest
         if: always()
         working-directory: packages/ai-engine
