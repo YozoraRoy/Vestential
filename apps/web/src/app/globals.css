@@ -49,10 +49,20 @@
   --festival-bulb-green: var(--accent-green);
   --festival-bulb-cyan: var(--accent-cyan);
   --festival-bulb-violet: var(--accent-violet);
+  /* A 深夜雪原：深藍夜空＋月亮＋松樹剪影＋雪原 */
+  --festival-night-950: #060f24;
+  --festival-night-900: #0a1a38;
+  --festival-night-700: #16305e;
+  --festival-moon: #f7e8b8;
+  --festival-pine-silhouette: #04101f;
+  --festival-snowfield: rgba(238, 246, 255, 0.16);
+  --festival-close-bg: #ffffff;
+  --festival-close-text: #7f1d1d;
+  --festival-close-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
   --festival-banner-bg:
-    radial-gradient(ellipse 60% 120% at 12% 0%, rgba(31, 122, 77, 0.45), transparent 60%),
-    radial-gradient(ellipse 50% 120% at 88% 0%, var(--festival-holly-soft), transparent 60%),
-    linear-gradient(100deg, var(--festival-pine-900), var(--festival-pine-950) 55%, #1c1020);
+    radial-gradient(ellipse 55% 130% at 86% -10%, rgba(247, 232, 184, 0.22), transparent 55%),
+    radial-gradient(ellipse 60% 120% at 8% 0%, rgba(34, 211, 238, 0.14), transparent 60%),
+    linear-gradient(180deg, var(--festival-night-700), var(--festival-night-900) 58%, var(--festival-night-950));
   --festival-banner-border: var(--festival-gold-soft);
   --festival-garland-height: 46px;
   --festival-bulb-size: 9px;

@@ -45,4 +45,13 @@ describe('festival decor tokens and containment (#412)', () => {
     expect(banner).not.toContain('rgba(52, 211, 153')
     expect(banner).not.toContain('rgba(248, 113, 113')
   })
+
+  it('christmas night scene and obvious close pill (mockup A+B)', () => {
+    for (const token of ['--festival-night-900', '--festival-moon', '--festival-pine-silhouette', '--festival-close-bg']) {
+      expect(globals).toContain(token)
+    }
+    expect(banner).toContain('ChristmasNightScene')
+    expect(banner).toContain('festival-close-pill')
+    expect(banner).toContain('{dismissLabel}')
+  })
 })
