@@ -25,7 +25,7 @@ const SEARCH_COPY: Record<
   }
 > = {
   'zh-TW': {
-    placeholder: '輸入台股代號或名稱（如 2330、0050），啟動 12 個 AI 智能體分析…',
+    placeholder: '輸入台股代號或名稱（如 2330、0050）…',
     submitBtn: '立即分析',
     submitBtnLocked: '🔒 登入分析',
     loginHint: '🔒 啟動 12 AI 即時個股分析需登入會員（支援免費每日額度）',
@@ -38,7 +38,7 @@ const SEARCH_COPY: Record<
     chipOcr: '📸 匯入券商截圖算損益',
   },
   en: {
-    placeholder: 'Enter TWSE ticker or name (e.g. 2330, 0050) to launch 12-Agent AI Analysis…',
+    placeholder: 'Enter TWSE ticker or name (e.g. 2330, 0050)…',
     submitBtn: 'Analyze',
     submitBtnLocked: '🔒 Sign In',
     loginHint: '🔒 Sign in required to run live 12-AI analysis (daily free quota)',
@@ -51,7 +51,7 @@ const SEARCH_COPY: Record<
     chipOcr: '📸 Import Broker Screenshot P&L',
   },
   ja: {
-    placeholder: '台湾株コードまたは銘柄名（例：2330、0050）を入力して 12 AI エージェント分析を起動…',
+    placeholder: '台湾株コードまたは銘柄名（例：2330、0050）…',
     submitBtn: 'AI 分析',
     submitBtnLocked: '🔒 ログイン分析',
     loginHint: '🔒 12 AI リアルタイム分析の起動にはログインが必要です',
@@ -168,7 +168,7 @@ export function HomeHeroSearch({ locale, isLoggedIn = false }: { locale: Locale;
             onKeyDown={handleKeyDown}
             placeholder={t.placeholder}
             aria-label={t.placeholder}
-            className="w-full bg-transparent text-sm md:text-base text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/75 focus:outline-none py-2 pr-2"
+            className="min-w-0 flex-1 bg-transparent text-sm md:text-base text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/75 focus:outline-none py-2 pr-2"
           />
           <button
             type="submit"
