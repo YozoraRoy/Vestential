@@ -1564,6 +1564,14 @@ export const en: Dict = {
       ],
       dismiss: 'Dismiss festival banner',
     },
+    newYear: {
+      messages: [
+        'Happy New Year! After the fireworks, take ten minutes to review your holdings and dividends.',
+        'Happy New Year! No need to double down for the countdown — steady discipline is the best start.',
+        'Happy New Year! Vestential keeps your weekly ten-minute check-in going all year.',
+      ],
+      dismiss: 'Dismiss festival banner',
+    },
   },
   journal: {
     metaTitle: 'Trade Journal | Vestential',

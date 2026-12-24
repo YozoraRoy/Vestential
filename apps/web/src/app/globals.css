@@ -82,6 +82,18 @@
   --festival-bulb-glow-dim: 0 0 3px 0;
   --festival-snow-opacity: 0.5;
   --festival-z-snow: 20;
+  /* 新年 A 跨年煙火 × 台北天際線（Roy 2026-12-24 選定） */
+  --festival-skyline-silhouette: #030b1a;
+  --festival-skyline-window: rgba(245, 196, 81, 0.85);
+  --festival-firework-gold: var(--festival-gold);
+  --festival-firework-pink: #f472b6;
+  --festival-firework-cyan: var(--accent-cyan);
+  --festival-firework-violet: var(--accent-violet);
+  --festival-firework-duration: 3.6s;
+  --festival-newyear-bg:
+    radial-gradient(ellipse 50% 120% at 82% -10%, rgba(244, 114, 182, 0.18), transparent 55%),
+    radial-gradient(ellipse 55% 120% at 12% 0%, rgba(245, 196, 81, 0.14), transparent 60%),
+    linear-gradient(180deg, var(--festival-night-700), var(--festival-night-900) 58%, var(--festival-night-950));
 }
 @media (max-width: 640px) {
   :root {

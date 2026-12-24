@@ -1564,6 +1564,14 @@ export const ja: Dict = {
       ],
       dismiss: 'お知らせを閉じる',
     },
+    newYear: {
+      messages: [
+        'あけましておめでとう！花火のあとは10分だけ、保有株と配当を振り返りましょう。',
+        '年越しおめでとう！積立は増額しなくて大丈夫、いつもの規律が一番のスタートです。',
+        'Happy New Year！新しい一年も、Vestentialと週10分のチェックを続けましょう。',
+      ],
+      dismiss: 'お知らせを閉じる',
+    },
   },
   journal: {
     metaTitle: '取引日誌 | Vestential',

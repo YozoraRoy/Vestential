@@ -19,7 +19,7 @@ interface FestivalBannerProps {
   /** Asia/Taipei 的 YYYY-MM-DD（cookie 當日關閉 key 用）。 */
   dateStr: string
   /** christmas：無橫圖，頂部內建垂弧燈串＋松枝帶（--festival-* token，#412）。 */
-  variant?: 'mid-autumn' | 'christmas'
+  variant?: 'mid-autumn' | 'christmas' | 'new-year'
 }
 
 function dismissKey(dateStr: string): string {
@@ -142,6 +142,64 @@ function ChristmasNightScene() {
   )
 }
 
+// ─── 新年 A 跨年煙火 × 台北天際線（Roy 2026-12-24 選定示意圖 A）────
+// 深藍夜空＋彩色煙火放射線＋底部城市大樓燈火剪影＋右側節節高升塔樓
+// （101 意象）塔頂煙火，全收在橫幅 overflow-hidden 內；手機剪影縮小
+// 淡化不搶文字；reduced-motion 停煙火閃爍留靜態。
+const FIREWORKS = [
+  { cx: 720, cy: 34, r: 26, color: 'var(--festival-firework-gold)', delay: 0 },
+  { cx: 860, cy: 24, r: 20, color: 'var(--festival-firework-pink)', delay: -1.2 },
+  { cx: 980, cy: 44, r: 30, color: 'var(--festival-firework-cyan)', delay: -2.1 },
+  { cx: 1090, cy: 26, r: 18, color: 'var(--festival-firework-violet)', delay: -0.6 },
+  { cx: 560, cy: 22, r: 16, color: 'var(--festival-firework-cyan)', delay: -2.8 },
+] as const
+const BUILDINGS = [
+  [0, 52, 46], [52, 38, 34], [92, 64, 52], [150, 44, 40], [196, 72, 56],
+  [258, 40, 36], [300, 58, 48], [354, 46, 42], [402, 68, 54], [462, 42, 38],
+  [506, 60, 50], [562, 48, 44], [612, 74, 58], [676, 44, 40], [722, 62, 52],
+  [780, 50, 46], [832, 70, 56], [894, 46, 42], [942, 60, 50], [998, 44, 40],
+] as const
+
+function NewYearScene() {
+  return (
+    <div aria-hidden="true" className="festival-newyear-scene pointer-events-none absolute inset-0 overflow-hidden">
+      {STARS.map((st, i) => (
+        <span key={i} className="festival-star" style={{ left: `${st.left}%`, top: `${st.top}%`, width: st.size, height: st.size, opacity: st.opacity }} />
+      ))}
+      <svg className="festival-skyline" viewBox="0 0 1200 150" preserveAspectRatio="xMidYMax slice" focusable="false">
+        {FIREWORKS.map((f, i) => (
+          <g key={i} className="festival-firework" style={{ animationDelay: `${f.delay}s` }} stroke={f.color} strokeWidth="2.4" strokeLinecap="round">
+            {Array.from({ length: 12 }, (_, k) => {
+              const a = (k / 12) * Math.PI * 2
+              return <line key={k} x1={f.cx + Math.cos(a) * f.r * 0.35} y1={f.cy + Math.sin(a) * f.r * 0.35} x2={f.cx + Math.cos(a) * f.r} y2={f.cy + Math.sin(a) * f.r} />
+            })}
+            <circle cx={f.cx} cy={f.cy} r="3" fill={f.color} stroke="none" />
+          </g>
+        ))}
+        <g fill="var(--festival-skyline-silhouette)">
+          {BUILDINGS.map(([x, h, w], i) => (
+            <rect key={i} x={x} y={150 - h} width={w} height={h} />
+          ))}
+          {/* 節節高升塔樓（101 意象）：八段收分＋尖塔 */}
+          <path d="M1046 150 L1052 108 L1048 108 L1054 84 L1050 84 L1056 62 L1052 62 L1058 42 L1061 22 L1064 42 L1070 62 L1066 62 L1072 84 L1068 84 L1074 108 L1070 108 L1076 150 Z" />
+          <rect x="1060" y="10" width="2.5" height="14" />
+        </g>
+        <g fill="var(--festival-skyline-window)">
+          {BUILDINGS.flatMap(([x, h, w], bi) =>
+            Array.from({ length: 6 }, (_, k) => (
+              <rect key={`${bi}-${k}`} x={x + 6 + ((k * 13 + bi * 7) % Math.max(8, w - 14))} y={150 - h + 8 + ((k * 17 + bi * 5) % Math.max(10, h - 18))} width="4" height="5" opacity={0.45 + ((k + bi) % 3) * 0.25} />
+            )),
+          )}
+          {[52, 72, 92, 112, 132].map((y) => (
+            <rect key={y} x="1057" y={y} width="8" height="4" />
+          ))}
+        </g>
+        <circle cx="1061" cy="8" r="4" fill="var(--festival-firework-gold)" className="festival-firework" />
+      </svg>
+    </div>
+  )
+}
+
 export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-autumn' }: FestivalBannerProps) {
   const [dismissed, setDismissed] = useState(false)
 
@@ -173,7 +231,7 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
     <div
       role="status"
       aria-live="polite"
-      className={`festival-banner relative flex w-full max-w-full box-border overflow-hidden backdrop-blur-md ${variant === 'christmas' ? 'festival-banner-christmas h-auto flex-col items-stretch' : 'h-[220px] items-end gap-2 md:h-[260px]'}`}
+      className={`festival-banner relative flex w-full max-w-full box-border overflow-hidden backdrop-blur-md ${variant === 'christmas' ? 'festival-banner-christmas h-auto flex-col items-stretch' : variant === 'new-year' ? 'festival-banner-newyear h-auto flex-col items-stretch' : 'h-[220px] items-end gap-2 md:h-[260px]'}`}
     >
       {variant === 'mid-autumn' && (
         /* eslint-disable-next-line @next/next/no-img-element */
@@ -187,13 +245,14 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
           className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
         />
       )}
-      {variant !== 'christmas' && (
+      {variant === 'mid-autumn' && (
         <div aria-hidden="true" className="festival-banner-scrim pointer-events-none absolute inset-0" />
       )}
       {variant === 'christmas' && <ChristmasNightScene />}
+      {variant === 'new-year' && <NewYearScene />}
       {variant === 'christmas' && <ChristmasGarland />}
       <div className="festival-banner-content relative flex w-full max-w-full box-border items-center">
-        <p className={`m-0 min-w-0 flex-1 leading-relaxed break-words text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.85)] ${variant === 'christmas' ? 'festival-banner-message text-base font-semibold md:text-lg' : 'text-sm'}`}>
+        <p className={`m-0 min-w-0 flex-1 leading-relaxed break-words text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.85)] ${variant !== 'mid-autumn' ? 'festival-banner-message text-base font-semibold md:text-lg' : 'text-sm'}`}>
           {message}
         </p>
       </div>
@@ -232,6 +291,22 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
         .festival-banner-christmas {
           background: var(--festival-banner-bg);
           border-bottom: 1px solid var(--festival-banner-border);
+        }
+        .festival-banner-newyear {
+          background: var(--festival-newyear-bg);
+          border-bottom: 1px solid var(--festival-banner-border);
+          min-height: 104px;
+        }
+        .festival-skyline { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .festival-firework { animation: festival-firework-pulse var(--festival-firework-duration) var(--festival-ease) infinite alternate; }
+        @keyframes festival-firework-pulse {
+          from { opacity: 0.45; }
+          to { opacity: 1; }
+        }
+        .festival-banner-newyear .festival-banner-content { padding-top: calc(var(--festival-banner-padding-y) + 1.5rem); padding-bottom: calc(var(--festival-banner-padding-y) + 1.25rem); }
+        @media (max-width: 640px) {
+          .festival-skyline { opacity: 0.6; }
+          .festival-banner-newyear { min-height: 92px; }
         }
         .festival-garland {
           height: var(--festival-garland-height);
@@ -292,7 +367,7 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
           .festival-banner-message { max-width: 100%; }
         }
         @media (prefers-reduced-motion: reduce) {
-          .festival-banner, .festival-bulb, .festival-ornament { animation: none; }
+          .festival-banner, .festival-bulb, .festival-ornament, .festival-firework { animation: none; }
         }
       `}</style>
     </div>

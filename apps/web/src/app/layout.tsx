@@ -54,7 +54,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const festivalText =
     festival?.id === 'christmas'
       ? dictionaries[locale].festival.christmas
-      : dictionaries[locale].festival.midAutumn
+      : festival?.id === 'new-year'
+        ? dictionaries[locale].festival.newYear
+        : dictionaries[locale].festival.midAutumn
   // 橫幅關閉閘門：當日 cookie（festival-banner-dismissed:YYYY-MM-DD=1）命中即
   // server 直出不渲染，關閉後重整零閃爍。註：本 layout 已 force-dynamic，
   // 直接 await cookies() 即可，無需額外改動（無靜態快取殘留疑慮）。
