@@ -47,6 +47,15 @@ jobs:
       - name: Test packages/cycle-entry
         if: always()
         run: npm run test --workspace=packages/cycle-entry
-      - name: Test packages/ai-engine
+      - name: Test ai-engine arena-slot-parallel
         if: always()
-        run: npm run test --workspace=packages/ai-engine
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/arena-slot-parallel.test.ts
+      - name: Test ai-engine google-client-baseurl
+        if: always()
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/google-client-baseurl.test.ts
+      - name: Test packages/ai-engine rest
+        if: always()
+        working-directory: packages/ai-engine
+        run: npx tsx --test test/arena-dividends.test.ts test/arena-ledger-guard.test.ts test/arena-returns.test.ts test/bear-risk-flow.test.ts test/budget.test.ts test/fallback-pool.test.ts test/identity.test.ts test/llm-usage-tracker.test.ts test/profile-context.test.ts test/prompt-utils.test.ts test/recognize-image.test.ts test/resume.test.ts test/trader-schema.test.ts
