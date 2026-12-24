@@ -25,80 +25,10 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  * Vestential 公開更新日誌（靜態版控資料源，依日期由新到舊排序）。
  * 每次有面向投資人的新功能或重大體驗優化上線時，於陣列最頂端新增一筆，
  * Header 的未讀紅點會自動比對第一筆 id 並提醒訪客。
+ * 節慶類（聖誕／新年／農曆新年／中秋等主題、燈飾、橫幅）不算功能，
+ * 一律不進更新日誌（2026-12-24 Roy 指示）。
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
-  {
-    id: '2026-12-24-christmas-night-scene',
-    date: '2026-12-24',
-    category: 'improvement',
-    title: '聖誕橫幅換上深夜雪原，關閉按鈕更明顯',
-    summary:
-      '節慶橫幅改為深藍夜空、月亮與松樹剪影的雪原場景，配頂部彩色燈串；關閉改為白底藥丸按鈕，一眼看得到。12 月 24 日至 30 日自動啟用。',
-    href: '/',
-    ctaLabel: '看看首頁',
-    localized: {
-      en: {
-        title: 'Christmas banner becomes a snowy night scene, with a clearer close button',
-        summary:
-          'The festive banner now shows a deep-blue night sky with a moon, pine silhouettes and snow, topped with coloured lights. The close control is a white pill button that is easy to spot. Active December 24 to 30.',
-        ctaLabel: 'View homepage',
-      },
-      ja: {
-        title: 'クリスマスバナーが雪の夜景に、閉じるボタンも見やすく',
-        summary:
-          'お祝いバナーは深い青の夜空に月と松のシルエット、雪原の景色になりました。上部にはカラフルなイルミネーション。閉じるボタンは白いピル型で見つけやすくなっています。12月24日から30日まで表示されます。',
-        ctaLabel: 'トップページを見る',
-      },
-    },
-  },
-  {
-    id: '2026-12-24-christmas-garland-redesign',
-    date: '2026-12-24',
-    category: 'improvement',
-    title: '聖誕燈飾重設計：垂弧燈串收進節慶橫幅',
-    summary:
-      '燈飾不再疊在導覽列上：改為節慶橫幅頂部的垂弧燈串，配松枝、吊飾與雪頂，全部收在橫幅內不溢出、不遮擋文字；雪花調低密度與層級。12 月 24 日至 30 日自動啟用，關閉橫幅即可一併收起燈飾。',
-    href: '/',
-    ctaLabel: '看看首頁',
-    localized: {
-      en: {
-        title: 'Christmas lights redesigned: garland tucked into the festive banner',
-        summary:
-          'The lights no longer sit over the navigation bar. They now hang as a draped garland inside the top of the festive banner, with pine, ornaments and a dusting of snow, contained so nothing overflows or covers the text. Snowfall is lighter, and dismissing the banner puts the lights away too. Active December 24 to 30.',
-        ctaLabel: 'View homepage',
-      },
-      ja: {
-        title: 'クリスマスイルミネーション再設計：バナー内に収まるガーランド',
-        summary:
-          'イルミネーションがナビゲーションバーに重ならなくなりました。お祝いバナーの上部に、松の枝・オーナメント・雪を添えた垂れ下がるガーランドとして収まり、はみ出しや文字の遮蔽がありません。雪も控えめになり、バナーを閉じるとイルミネーションも一緒に消えます。12月24日から30日まで表示されます。',
-        ctaLabel: 'トップページを見る',
-      },
-    },
-  },
-  {
-    id: '2026-12-24-christmas-theme',
-    date: '2026-12-24',
-    category: 'feature',
-    title: '聖誕主題上線：12/24–12/30 燈飾、雪花與節慶橫幅',
-    summary:
-      '每年 12 月 24 日至 30 日（台北時間）全站自動換上聖誕裝飾：頂部彩色燈飾、低密度雪花與可關閉的三語節慶橫幅；12 月 31 日起自動恢復平日版面，不影響任何工具與資料。',
-    href: '/',
-    ctaLabel: '看看首頁',
-    localized: {
-      en: {
-        title: 'Christmas theme is live: lights, snow and a festive banner, Dec 24–30',
-        summary:
-          'From December 24 to 30 each year (Taipei time), the site gets a Christmas look: coloured lights along the top, gentle snowfall and a dismissible banner in three languages. It switches off automatically on December 31 and does not affect any tools or data.',
-        ctaLabel: 'View homepage',
-      },
-      ja: {
-        title: 'クリスマステーマ公開：12月24日〜30日、イルミネーション・雪・バナー',
-        summary:
-          '毎年12月24日から30日（台北時間）まで、サイト全体がクリスマス仕様になります。上部のカラフルなイルミネーション、控えめな雪、閉じられる三言語バナーを表示し、12月31日に自動で通常表示に戻ります。ツールやデータへの影響はありません。',
-        ctaLabel: 'トップページを見る',
-      },
-    },
-  },
   {
     id: '2026-12-22-etf-swap-any-two',
     date: '2026-12-22',
