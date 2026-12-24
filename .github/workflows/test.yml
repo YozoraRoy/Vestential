@@ -32,5 +32,21 @@ jobs:
         # 注意：此清單需與根 package.json 的 pretypecheck 保持同步
         run: npm run build --workspace=packages/core && npm run build --workspace=packages/market-data && npm run build --workspace=packages/database && npm run build --workspace=packages/backtest && npm run build --workspace=packages/cycle-entry && npm run build --workspace=packages/ai-engine
 
-      - name: Run tests (all workspaces)
-        run: npm test
+      - name: Test apps/web
+        if: always()
+        run: npm run test --workspace=apps/web
+      - name: Test packages/market-data
+        if: always()
+        run: npm run test --workspace=packages/market-data
+      - name: Test packages/database
+        if: always()
+        run: npm run test --workspace=packages/database
+      - name: Test packages/backtest
+        if: always()
+        run: npm run test --workspace=packages/backtest
+      - name: Test packages/cycle-entry
+        if: always()
+        run: npm run test --workspace=packages/cycle-entry
+      - name: Test packages/ai-engine
+        if: always()
+        run: npm run test --workspace=packages/ai-engine
