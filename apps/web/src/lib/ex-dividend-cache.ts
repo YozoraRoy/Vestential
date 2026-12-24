@@ -255,7 +255,8 @@ async function computeExDividendSnapshot(today: string): Promise<CachedExDividen
   const picked = symbols.slice(0, MAX_SYMBOLS)
 
   // TWT48U 降級判定：以最近已完成交易日為基準（交易日 16:00 前以昨交易日為準，16:00 後才要求今日快取）。
-  const expectedTradingDay = getLastCompletedTradingDay()
+  // 同步排程 16:17 才跑（＋平台延遲），17:00 前以昨交易日為準，避免未跑完誤報降級（2026-12-24 16:15 誤報實查）。
+  const expectedTradingDay = getLastCompletedTradingDay(new Date(), 17)
   const degraded = !cacheAsOf || cacheAsOf < expectedTradingDay
   const degradedReason = degraded ? 'stale-cache' : null
   if (degraded) {

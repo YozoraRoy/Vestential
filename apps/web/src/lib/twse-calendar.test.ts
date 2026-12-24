@@ -25,6 +25,11 @@ describe('getLastCompletedTradingDay｜Issue #117 / #119 盤前降級時鐘', ()
     expect(getLastCompletedTradingDay(mondayMorning)).toBe('2026-10-30')
   })
 
+  it('cutoffHour=17 時 16:15 仍以昨交易日為準（TWT48U 同步排程未跑完不誤報）', () => {
+    expect(getLastCompletedTradingDay(new Date('2026-12-24T16:15:00+08:00'), 17)).toBe('2026-12-23')
+    expect(getLastCompletedTradingDay(new Date('2026-12-24T17:05:00+08:00'), 17)).toBe('2026-12-24')
+  })
+
   it('週一 11-02 盤後 16:30（超過 16:00）以今日為基準', () => {
     const mondayAfternoon = new Date('2026-11-02T16:30:00+08:00')
     expect(getLastCompletedTradingDay(mondayAfternoon)).toBe('2026-11-02')
