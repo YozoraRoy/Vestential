@@ -24,8 +24,9 @@ const SNOW = Array.from({ length: 36 }, (_, i) => ({
 
 export function ChristmasDecor() {
   return (
-    <div aria-hidden="true" className="christmas-decor pointer-events-none fixed inset-0 z-40 overflow-hidden">
-      <div className="christmas-lights">
+    <>
+      {/* 燈飾須與 header 同 z-50 且 DOM 在其後，否則被 sticky header（z-50、半透明底）蓋住 [實查 2026-12-24] */}
+      <div aria-hidden="true" className="christmas-lights pointer-events-none fixed inset-x-0 top-0 z-50 overflow-hidden">
         {Array.from({ length: 48 }, (_, i) => (
           <span
             key={i}
@@ -38,6 +39,7 @@ export function ChristmasDecor() {
           />
         ))}
       </div>
+      <div aria-hidden="true" className="christmas-decor pointer-events-none fixed inset-0 z-40 overflow-hidden">
       {SNOW.map((f, i) => (
         <span
           key={i}
@@ -57,12 +59,11 @@ export function ChristmasDecor() {
       ))}
       <style>{`
         .christmas-lights {
-          position: absolute; top: 0; left: 0; right: 0;
           display: flex; justify-content: space-between;
-          padding: 0 6px;
+          padding: 0 6px; height: 18px;
         }
         .christmas-bulb {
-          width: 6px; height: 6px; border-radius: 9999px; flex: none;
+          width: 7px; height: 7px; border-radius: 9999px; flex: none;
           margin-top: 3px;
           animation: christmas-twinkle 2.8s ease-in-out infinite alternate;
         }
@@ -90,6 +91,7 @@ export function ChristmasDecor() {
           .christmas-snow { display: none; }
         }
       `}</style>
-    </div>
+      </div>
+    </>
   )
 }
