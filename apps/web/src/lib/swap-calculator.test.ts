@@ -11,7 +11,7 @@ describe('swap calculator #393/#400', () => {
     expect(perPayoutNhi(40000, 0.6)).toBeCloseTo(24000 * 0.0211)
   })
   it('semiannual payouts trigger NHI sooner than quarterly', () => {
-    const big = { ...base, amount: 4000000, swapRatio: 1 }
+    const big = { ...base, amount: 1000000, swapRatio: 1 } // 半年配單次 54C 27,000 觸發 NHI；季配單次 13,500 未觸發
     expect(annualAfterTaxCashflow({ ...big, payoutsPerYear: 2 }))
       .toBeLessThan(annualAfterTaxCashflow({ ...big, payoutsPerYear: 4 }))
     expect(annualAfterTaxCashflow({ ...base, payoutsPerYear: 0, targetYield: 0 })).toBe(0)
