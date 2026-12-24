@@ -54,17 +54,19 @@ export function roundFreshness(roundDate: string, todayStr: string): RoundFreshn
 
 /**
  * 取得最近一個已完成收盤同步的交易日（YYYY-MM-DD）。
- * 台北時區交易日 16:00 前（包含 00:00~16:00 盤前）不預期今日資料已同步，以「前一個交易日」為基準；
- * 16:00 後（若今日為交易日）才以今日為基準；休市日往前回溯最近一個交易日。
+ * 台北時區交易日 cutoffHour 前不預期今日資料已同步，以「前一個交易日」為基準；
+ * cutoffHour 後（若今日為交易日）才以今日為基準；休市日往前回溯最近一個交易日。
+ * cutoffHour 預設 16；同步排程較晚的資料源（如 TWT48U 16:17 排程）應傳較晚值，
+ * 避免排程未跑完就誤判降級告警（2026-12-24 16:15 誤報實查）。
  */
-export function getLastCompletedTradingDay(now: Date = new Date()): string {
+export function getLastCompletedTradingDay(now: Date = new Date(), cutoffHour = 16): string {
   const taipeiHour = Number(
     new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', hour12: false }).format(now),
   )
   const today = taipeiTodayStr(now)
   const isTodayTrading = isTwseTradingDay(today)
 
-  if (isTodayTrading && taipeiHour >= 16) {
+  if (isTodayTrading && taipeiHour >= cutoffHour) {
     return today
   }
 
