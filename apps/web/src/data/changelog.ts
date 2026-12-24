@@ -12,6 +12,10 @@ export interface ChangelogEntry {
   href?: string
   /** 可選：CTA 按鈕文案（未填時預設「立即使用」） */
   ctaLabel?: string
+  /** 可選：三語標題／摘要／CTA（未填的語言沿用 title/summary/ctaLabel） */
+  localized?: Partial<
+    Record<'zh-TW' | 'en' | 'ja', { title: string; summary: string; ctaLabel?: string }>
+  >
 }
 
 export const CHANGELOG_STORAGE_KEY = 'vestential:changelog:lastReadId'
@@ -23,6 +27,30 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  * Header 的未讀紅點會自動比對第一筆 id 並提醒訪客。
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    id: '2026-12-24-christmas-theme',
+    date: '2026-12-24',
+    category: 'feature',
+    title: '聖誕主題上線：12/24–12/30 燈飾、雪花與節慶橫幅',
+    summary:
+      '每年 12 月 24 日至 30 日（台北時間）全站自動換上聖誕裝飾：頂部彩色燈飾、低密度雪花與可關閉的三語節慶橫幅；12 月 31 日起自動恢復平日版面，不影響任何工具與資料。',
+    href: '/',
+    ctaLabel: '看看首頁',
+    localized: {
+      en: {
+        title: 'Christmas theme is live: lights, snow and a festive banner, Dec 24–30',
+        summary:
+          'From December 24 to 30 each year (Taipei time), the site gets a Christmas look: coloured lights along the top, gentle snowfall and a dismissible banner in three languages. It switches off automatically on December 31 and does not affect any tools or data.',
+        ctaLabel: 'View homepage',
+      },
+      ja: {
+        title: 'クリスマステーマ公開：12月24日〜30日、イルミネーション・雪・バナー',
+        summary:
+          '毎年12月24日から30日（台北時間）まで、サイト全体がクリスマス仕様になります。上部のカラフルなイルミネーション、控えめな雪、閉じられる三言語バナーを表示し、12月31日に自動で通常表示に戻ります。ツールやデータへの影響はありません。',
+        ctaLabel: 'トップページを見る',
+      },
+    },
+  },
   {
     id: '2026-12-22-etf-swap-any-two',
     date: '2026-12-22',

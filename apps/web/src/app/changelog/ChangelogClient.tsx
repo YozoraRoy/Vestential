@@ -155,6 +155,10 @@ export function ChangelogClient() {
             const Icon = meta.icon
             const isLatest = entry.id === LATEST_CHANGELOG_ID && idx === 0
             const isCopied = copiedId === entry.id
+            const localized = entry.localized?.[locale]
+            const title = localized?.title ?? entry.title
+            const summary = localized?.summary ?? entry.summary
+            const ctaLabel = localized?.ctaLabel ?? entry.ctaLabel
 
             return (
               <li
@@ -193,7 +197,7 @@ export function ChangelogClient() {
                       type="button"
                       onClick={() => handleCopyAnchor(entry.id)}
                       className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
-                      aria-label={`複製「${entry.title}」的連結`}
+                      aria-label={`複製「${title}」的連結`}
                       title="複製此筆更新連結"
                     >
                       {isCopied ? (
@@ -211,10 +215,10 @@ export function ChangelogClient() {
                   </div>
 
                   <h2 className="text-lg font-semibold text-[var(--text-primary)] mb-2">
-                    {entry.title}
+                    {title}
                   </h2>
                   <p className="text-sm md:text-base text-[var(--text-secondary)] leading-relaxed">
-                    {entry.summary}
+                    {summary}
                   </p>
 
                   {entry.href && (
@@ -223,7 +227,7 @@ export function ChangelogClient() {
                         href={localizePath(locale, entry.href)}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)]/15 hover:bg-[var(--accent)]/25 border border-[var(--accent)]/30 text-[var(--accent)] text-sm font-medium px-3.5 py-2 transition"
                       >
-                        <span>{entry.ctaLabel ?? '立即使用'}</span>
+                        <span>{ctaLabel ?? '立即使用'}</span>
                         <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       </Link>
                     </div>
