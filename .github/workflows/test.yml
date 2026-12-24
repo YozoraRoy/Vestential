@@ -1,0 +1,52 @@
+name: Test
+
+# Roy 2026-12-24 指示：改程式先跑 test、驗收過了再 PR。
+# PR 與 push main 自動跑全量 npm test（各 workspace 單測），
+# 失敗即紅燈擋合併（需在 branch protection 將 test 設為 required check）。
+# 與 typecheck.yml 同策略：先建依賴 workspaces，避免 stale dist 誤判。
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build workspace dependencies (avoid stale dist)
+        # 注意：此清單需與根 package.json 的 pretypecheck 保持同步
+        run: npm run build --workspace=packages/core && npm run build --workspace=packages/market-data && npm run build --workspace=packages/database && npm run build --workspace=packages/backtest && npm run build --workspace=packages/cycle-entry && npm run build --workspace=packages/ai-engine
+
+      - name: Test apps/web
+        if: always()
+        run: npm run test --workspace=apps/web
+      - name: Test packages/market-data
+        if: always()
+        run: npm run test --workspace=packages/market-data
+      - name: Test packages/database
+        if: always()
+        run: npm run test --workspace=packages/database
+      - name: Test packages/backtest
+        if: always()
+        run: npm run test --workspace=packages/backtest
+      - name: Test packages/cycle-entry
+        if: always()
+        run: npm run test --workspace=packages/cycle-entry
+      - name: Test packages/ai-engine
+        if: always()
+        run: npm run test --workspace=packages/ai-engine

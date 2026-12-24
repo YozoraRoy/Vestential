@@ -111,7 +111,7 @@ function withAgentTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`agent decide timed out after ${Math.round(ms / 1000)}s`)), ms)
-    timer.unref?.()
+    // 不可 unref：decide 永遠卡住時 event loop 會空轉退出，超時永不觸發（CI 實查）
   })
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
 }
