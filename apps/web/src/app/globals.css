@@ -27,6 +27,60 @@
   --accent-cyan: #22d3ee;
 }
 
+
+/* ─── 節慶 design token（#412 聖誕重設計）────────────────────────────
+   燈飾/雪花/橫幅共用同一套 --festival-*：色彩、尺寸、間距、圓角、
+   動畫、z-index、透明度。元件只引用 token，不散寫魔法數字；
+   紅綠僅作裝飾、以金/霜白分隔，不作文字對比色。 */
+:root {
+  --festival-pine-950: #071a12;
+  --festival-pine-900: #0b2a1c;
+  --festival-pine-700: #14532d;
+  --festival-pine-500: #1f7a4d;
+  --festival-holly: #b91c1c;
+  --festival-holly-soft: rgba(185, 28, 28, 0.28);
+  --festival-gold: #f5c451;
+  --festival-gold-soft: rgba(245, 196, 81, 0.35);
+  --festival-frost: #eef6ff;
+  --festival-frost-soft: rgba(238, 246, 255, 0.55);
+  --festival-wire: rgba(10, 26, 18, 0.85);
+  --festival-bulb-red: var(--accent-red);
+  --festival-bulb-amber: var(--accent-amber);
+  --festival-bulb-green: var(--accent-green);
+  --festival-bulb-cyan: var(--accent-cyan);
+  --festival-bulb-violet: var(--accent-violet);
+  --festival-banner-bg:
+    radial-gradient(ellipse 60% 120% at 12% 0%, rgba(31, 122, 77, 0.45), transparent 60%),
+    radial-gradient(ellipse 50% 120% at 88% 0%, var(--festival-holly-soft), transparent 60%),
+    linear-gradient(100deg, var(--festival-pine-900), var(--festival-pine-950) 55%, #1c1020);
+  --festival-banner-border: var(--festival-gold-soft);
+  --festival-garland-height: 46px;
+  --festival-bulb-size: 9px;
+  --festival-ornament-size: 15px;
+  --festival-socket-width: 4px;
+  --festival-socket-height: 5px;
+  --festival-snow-size-min: 2px;
+  --festival-banner-padding-x: 0.875rem;
+  --festival-banner-padding-y: 0.625rem;
+  --festival-banner-gap: 0.5rem;
+  --festival-radius: 9999px;
+  --festival-twinkle-duration: 2.8s;
+  --festival-sway-duration: 4.5s;
+  --festival-glow-duration: 5s;
+  --festival-ease: ease-in-out;
+  --festival-bulb-glow: 0 0 10px 2px;
+  --festival-bulb-glow-dim: 0 0 3px 0;
+  --festival-snow-opacity: 0.5;
+  --festival-z-snow: 20;
+}
+@media (max-width: 640px) {
+  :root {
+    --festival-garland-height: 36px;
+    --festival-bulb-size: 8px;
+    --festival-ornament-size: 12px;
+  }
+}
+
 body {
   background: var(--bg-primary);
   color: var(--text-primary);
