@@ -58,14 +58,14 @@ jobs:
         working-directory: packages/ai-engine
         run: |
           npx tsx --test test/arena-slot-parallel.test.ts > /tmp/out.txt 2>&1; code=$?
-          if [ $code -ne 0 ]; then { echo "DIAG arena-slot-parallel"; tail -60 /tmp/out.txt; } > /tmp/diag.txt; gh pr comment 417 --body-file /tmp/diag.txt || true; fi
+          tail -60 /tmp/out.txt >> "$GITHUB_STEP_SUMMARY"
           exit $code
       - name: Test ai-engine google-client-baseurl
         if: always()
         working-directory: packages/ai-engine
         run: |
           npx tsx --test test/google-client-baseurl.test.ts > /tmp/out.txt 2>&1; code=$?
-          if [ $code -ne 0 ]; then { echo "DIAG google-client-baseurl"; tail -60 /tmp/out.txt; } > /tmp/diag.txt; gh pr comment 417 --body-file /tmp/diag.txt || true; fi
+          tail -60 /tmp/out.txt >> "$GITHUB_STEP_SUMMARY"
           exit $code
       - name: Test packages/ai-engine rest
         if: always()
