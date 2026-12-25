@@ -19,14 +19,29 @@ const BUILTIN_PROMPTS: Record<string, string | undefined> = {
   'social.meme_prompt': DEFAULT_MEME_PROMPT,
 }
 
-// 2026-11 起社群只留 Threads：IG／FB 的文案 prompt 與字數設定暫時從後台隱藏
-// （程式與 DB 舊值保留；恢復 IG／FB 時把這裡的 key 移除即可）。
+// 2026-11 起社群只留 Threads；2026-12 起生圖 Prompt 統一移轉至 https://ai.vestential.com/social。
+// 已停用／移轉之設定鍵從後台隱藏（DB 紀錄由 migration 048 標記為 category='deprecated' 留存稽核）。
 const HIDDEN_SETTING_KEYS = new Set([
   'social.ig_prompt',
   'social.ig_max_chars',
   'social.fb_prompt',
   'social.fb_max_chars',
+  'social.image_background_prompt',
+  'social.image_mascot_meme_prompt',
+  'social.image_festival_prompt',
+  'social.image_ig_carousel_prompt',
+  'social.prompt_history.image-background',
+  'social.prompt_history.image-mascot-meme',
+  'social.prompt_history.image-festival',
+  'social.prompt_history.image-ig-carousel',
 ])
+
+function isHiddenOrDeprecatedSetting(row: { key: string; category?: string | null }): boolean {
+  if (HIDDEN_SETTING_KEYS.has(row.key)) return true
+  if (row.category === 'deprecated') return true
+  if (row.key.startsWith('social.image_') || row.key.startsWith('social.prompt_history.image-')) return true
+  return false
+}
 
 export async function GET(req: NextRequest) {
   await migrate()
@@ -53,9 +68,9 @@ export async function GET(req: NextRequest) {
         builtinPrompt: BUILTIN_PROMPTS[key] ?? null,
       }
     })
-  // 加上 DB 中使用者自行新增、不在預設清單內的設定
+  // 加上 DB 中使用者自行新增、不在預設清單內的設定（排除已標記 deprecated 或隱藏鍵）
   for (const row of rows) {
-    if (!DEFAULT_AGENT_SETTINGS[row.key] && !HIDDEN_SETTING_KEYS.has(row.key)) {
+    if (!DEFAULT_AGENT_SETTINGS[row.key] && !isHiddenOrDeprecatedSetting(row)) {
       merged.push({
         key: row.key,
         category: row.category ?? 'custom',

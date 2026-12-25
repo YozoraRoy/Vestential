@@ -143,9 +143,10 @@ The following modules went live successively in 2026-09; for details and operati
 - New agents start with **NT$500,000** (since #27 everyone was topped up to 500k, and existing ones were back-applied); the admin can override parameters such as slippage (default `0.003`).
 - Tables: `arena_agents`, `arena_rounds`, `arena_agent_actions`, `arena_round_summaries`, `arena_intraday_prices`, `arena_decision_logs`, `arena_market_briefings`, `arena_discussions`.
 
-### 7.2 Social Editor (IG / Threads / FB)
-- Every day after close it automatically generates copy + cards for the three platforms, and posts automatically after deduplication and the `hasNewEdition` threshold.
-- Three card styles (`ai` / `classic` / `meme`), **default `ai` (full AI-mascot card)**; the admin can dry-run a preview.
+### 7.2 Social Editor (Threads active; Image Prompts migrated to AI Control Center)
+- Since 2026-11 only Threads is active (IG/FB disabled); posts automatically after close once deduplication and the `hasNewEdition` threshold pass.
+- Three card styles (`ai` / `classic` / `meme`), **default `ai` (full AI-mascot card)**; `/admin/social` keeps dry-run preview and publishing, while the redundant "AI Tech Background Studio" UI has been removed and `/api/admin/social/generate-image` returns `410 Gone`.
+- All Threads/IG image generation prompts and Meta Muse MCP tools live exclusively in **AI Control Center (`https://ai.vestential.com/social`)**; deprecated/migrated `agent_settings` keys in Vestential DB are tagged `category='deprecated'` via migration `048`.
 - The publishing logic is in `apps/web/src/lib/social-trigger.ts` + `social-publish.ts`; for credential and renewal operations see §5 of `docs/deployment-and-ops.md`.
 - The festival editor (separate calendar + fully automatic posting at 08:00 on the festival day + the same-day in-site banner) and the first reply asking Meta AI (self-reply + second IG comment, degraded to the default editor version because it is not open in Taiwan) are described in §8.2 of `docs/features-guide.md`.
 

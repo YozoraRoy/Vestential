@@ -143,9 +143,10 @@ flowchart TB
 - 新 agent 起始資金 **NT$500,000**（#27 起全體補足 50 萬，既有已追溯）；後台可覆寫滑價等參數（預設 `0.003`）。
 - 資料表：`arena_agents`、`arena_rounds`、`arena_agent_actions`、`arena_round_summaries`、`arena_intraday_prices`、`arena_decision_logs`、`arena_market_briefings`、`arena_discussions`。
 
-### 7.2 社群小編（IG / Threads / FB）
-- 每日盤後自動生成三平台文案＋圖卡，經去重與 `hasNewEdition` 門檻後自動發文。
-- 圖卡三種風格（`ai` / `classic` / `meme`），**預設 `ai`（AI 吉祥物全圖卡）**；後台可乾跑預覽。
+### 7.2 社群小編（Threads 為主；生圖 Prompt 已移轉至 AI Control Center）
+- 自 2026-11 起僅啟用 Threads（IG／FB 停用）；每日盤後經去重與 `hasNewEdition` 門檻自動發文。
+- 圖卡三種風格（`ai` / `classic` / `meme`），**預設 `ai`（AI 吉祥物全圖卡）**；後台 `/admin/social` 保留乾跑預覽與發布，但已移除重複的「AI 科技底圖工作室」並停用 `/api/admin/social/generate-image`（`410 Gone`）。
+- 社群生圖提示詞管理與 Meta Muse MCP 呼叫統一集中於 **AI Control Center（`https://ai.vestential.com/social`）** 獨立資料庫；Vestential DB 內停用／移轉之舊社群設定鍵由 migration `048` 標記為 `category='deprecated'`。
 - 發布邏輯在 `apps/web/src/lib/social-trigger.ts`＋`social-publish.ts`；憑證與換發維運見 `docs/deployment-and-ops.md` §5。
 - 節慶小編（獨立日期表＋節日 08:00 全自動＋站內當日橫幅）與首回覆問 Meta AI（自回覆＋IG 第二則留言，台灣未開放故預設 editor 降級版）見 `docs/features-guide.md` §8.2。
 

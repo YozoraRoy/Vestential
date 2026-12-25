@@ -196,6 +196,7 @@
 - **啟用平台**：只留 Threads（2026-11 起，開關 `lib/social-platforms.ts` 的 `ACTIVE_SOCIAL_PLATFORMS`）。Instagram／Facebook 的發布與 token 偵測已停用，程式與 DB 型別保留；後台也只顯示 Threads。
 - **平台**：Instagram（IGAA 長效 token）、Threads（THAA）、Facebook 粉專（system user token）——IG／FB 為保留程式、目前不執行。
 - **圖卡風格**：`ai`（AI 吉祥物全圖卡，**預設**）、`classic`（資訊卡）、`meme`（梗圖）；由 `social.card_style` 全域設定，亦可在乾跑時按平台指定。
+- **生圖提示詞集中管理（2026-12 移轉）**：Threads / IG 生圖提示詞（FLUX 底圖、Vesty 吉祥物全圖卡、節慶賀圖、IG 1080×1350 輪播圖卡規範）已統一移轉至 **AI Control Center（`https://ai.vestential.com/social`）** 獨立資料庫（`social_prompt_overrides`）託管，並由 Remote MCP Bridge（`get_social_prompts`／`build_social_image_prompt`）提供 Meta Muse 呼叫使用；本專案 `/admin/social` 的舊版「AI 科技底圖工作室」與 `/api/admin/social/generate-image` 已移除／回傳 `410 Gone`，DB 內停用與移轉之設定鍵由 migration `048` 標記為 `category='deprecated'` 並在 `/admin/settings` 隱藏。
 - **乾跑 (dry-run)**：後台觸發即產生啟用平台（目前僅 Threads）文案＋圖卡（base64）預覽，不實際發布。
 - **自動發文規則**：每日以 6 小時為頻率檢查（`social-trigger.ts`），有 `hasNewEdition`（新一期市場焦點）且未重複發過才發布，並寫入 `social_posts` 去重。
 - **節慶小編**：獨立節慶日期表（`lib/festival-calendar.ts`，中秋 2024–2026 確定值、2027–2028 推估待確認；時區一律 Asia/Taipei）；節日當天 08:00（台北）由 `social-festival.yml`（每日 00:00 UTC）觸發全自動發賀圖＋貼文，去重 key `festival:{id}:{YYYY-MM-DD}`；站內全域頂部橫幅僅當天顯示、隔日自動恢復。

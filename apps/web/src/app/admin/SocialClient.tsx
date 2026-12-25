@@ -34,16 +34,7 @@ interface DryRunResult {
 type SocialPlatform = 'instagram' | 'threads' | 'facebook'
 
 const TH_LIMIT = 500
-
-const BG_PRESET_OPTIONS = [
-  { id: 'auto', label: '🤖 AI 智能匹配新聞' },
-  { id: 'chip', label: '🔬 晶片半導體' },
-  { id: 'ai', label: '🧠 AI 算力中心' },
-  { id: 'finance', label: '📈 金融趨勢線' },
-  { id: 'energy', label: '⚡ 綠能智慧電網' },
-  { id: 'shipping', label: '🚢 航運貨櫃巨輪' },
-  { id: 'none', label: '⬛ 純色漸層 (無底圖)' },
-]
+const AI_CONTROL_SOCIAL_URL = 'https://ai.vestential.com/social'
 
 export function SocialClient() {
   const [result, setResult] = useState<Result>(null)
@@ -55,9 +46,7 @@ export function SocialClient() {
   const [threadsCardStyle, setThreadsCardStyle] = useState<SocialCardStyle>('ai')
   const [draftThreads, setDraftThreads] = useState('')
   const [draftThreadsTopic, setDraftThreadsTopic] = useState('台股')
-  const [bgPreset, setBgPreset] = useState('auto')
-  const [bgCustomPrompt, setBgCustomPrompt] = useState('')
-  const [generatingBg, setGeneratingBg] = useState(false)
+  // AI 科技底圖工作室與生圖提示詞已於 2026-12 統一移轉至 https://ai.vestential.com/social（並供 Meta Muse MCP 呼叫）
 
   // #31 首回覆開關（讀寫 social.reply_tag_metaai；off＝不發首回覆）
   const [firstReplyMode, setFirstReplyMode] = useState('editor')
@@ -136,33 +125,8 @@ export function SocialClient() {
     }
   }
 
-  const handleRegenerateBg = async (presetChoice = bgPreset) => {
-    if (!preview?.editionKey) return
-    setGeneratingBg(true)
-    const r = await post(
-      '/api/admin/social/generate-image',
-      {
-        preset: presetChoice,
-        prompt: bgCustomPrompt.trim() || undefined,
-        editionKey: preview.editionKey,
-        meme: preview.meme,
-      },
-      60000,
-    )
-    setGeneratingBg(false)
-    if (r.ok && r.body?.success && r.body?.cards) {
-      setPreview((prev) => (prev ? { ...prev, cards: r.body.cards } : prev))
-      setResult({
-        ok: true,
-        message: presetChoice === 'none' ? '已切換為純色深色漸層' : '科技底圖已成功重新生成並套用至所有圖卡！',
-      })
-    } else {
-      setResult({
-        ok: false,
-        message: r.body?.error ? `底圖生成失敗：${r.body.error}` : '底圖生成連線逾時或網路錯誤',
-      })
-    }
-  }
+  // handleRegenerateBg 與 /api/admin/social/generate-image 已停用，
+  // 社群生圖提示詞統一於 https://ai.vestential.com/social 管理並透過 MCP 供 Meta Muse 呼叫。
 
   const runFestivalDryRun = async () => {
     setFestivalBusy(true)
@@ -272,6 +236,22 @@ export function SocialClient() {
   return (
     <SectionPageWrapper title="社群小編" subtitle="Threads (AI 吉祥物全圖卡) 文案＋圖卡預覽與發布">
       <ResultBanner result={result} onDismiss={() => setResult(null)} />
+      <Card title="🎨 社群生圖提示詞已統一移轉至 AI Control Center">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <p className="text-[var(--text-secondary)]">
+            Threads / IG 生圖提示詞（FLUX 底圖、Vesty 吉祥物全圖卡、節慶賀圖、IG 輪播圖卡規範）與 Meta Muse MCP 呼叫已統一收斂至{' '}
+            <strong className="text-[var(--text-primary)]">AI Control Center (/social)</strong>，本頁舊版「AI 科技底圖工作室」已移除。
+          </p>
+          <a
+            href={AI_CONTROL_SOCIAL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={btnGhost + ' shrink-0'}
+          >
+            前往 ai.vestential.com/social ↗
+          </a>
+        </div>
+      </Card>
       <Card title="操作">
         <div className="mb-4 flex flex-wrap items-center gap-3 pb-3 border-b border-[var(--border)]">
           <span className="text-sm font-semibold text-[var(--text-secondary)]">發布目標平台：</span>
@@ -348,57 +328,7 @@ export function SocialClient() {
 
       {preview?.cards && !busy && (
         <>
-          {/* AI 科技底圖工作室 */}
-          <Card title="🎨 AI 科技底圖工作室 (Cloudflare FLUX.1-schnell)">
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-semibold text-[var(--text-secondary)]">底圖風格預設：</span>
-                {BG_PRESET_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    disabled={generatingBg || busy}
-                    onClick={() => {
-                      setBgPreset(opt.id)
-                      handleRegenerateBg(opt.id)
-                    }}
-                    className={`text-xs px-3 py-1.5 rounded-lg border transition-colors cursor-pointer ${
-                      bgPreset === opt.id
-                        ? 'bg-[var(--accent)] text-black font-semibold border-[var(--accent)]'
-                        : 'border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--text-secondary)]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="flex-1 min-w-[280px]">
-                  <input
-                    type="text"
-                    className={input}
-                    placeholder="自訂 Prompt (選填，如: cyberpunk futuristic data center in taipei)"
-                    value={bgCustomPrompt}
-                    onChange={(e) => setBgCustomPrompt(e.target.value)}
-                    disabled={generatingBg || busy}
-                  />
-                </div>
-                <button
-                  className={btn}
-                  type="button"
-                  onClick={() => handleRegenerateBg()}
-                  disabled={generatingBg || busy}
-                >
-                  {generatingBg ? '🎨 科技底圖生成中…' : '🔄 重新生成底圖'}
-                </button>
-              </div>
-              <p className="text-xs text-[var(--text-secondary)]">
-                💡 採用 Cloudflare Workers AI 免費額度生成，每次約耗時 2~3 秒。點擊上方風格標籤即可一鍵替換底圖；若需極簡版面可點「純色深色漸層」。
-              </p>
-            </div>
-          </Card>
-
+          {/* 舊版「AI 科技底圖工作室 (Cloudflare FLUX.1-schnell)」已移除，生圖提示詞統一移轉至 https://ai.vestential.com/social */}
           <div className="grid gap-6 max-w-2xl mx-auto">
             {/* Threads 設定與預覽 */}
             {isThSelected && (

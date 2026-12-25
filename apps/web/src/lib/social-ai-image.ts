@@ -1,6 +1,13 @@
 // ─── Cloudflare Workers AI 資訊圖卡背景生成模組 ─────────────────────
 // 使用 FLUX.1-schnell 模型免費額度（每日 10,000 Neurons，約可免費生成 50~60 張）。
 // 根據當日市場焦點與新聞行業關鍵字，動態產生符合 Vestential 科技綠色調的高清暗色底圖。
+//
+// [2026-12 架構分工說明]
+// 社群生圖提示詞（FLUX 底圖、Vesty 吉祥物、節慶賀圖、IG 輪播圖卡規範）的線上管理、
+// 版本歷史與 Meta Muse MCP 呼叫已統一移轉至 AI Control Center（https://ai.vestential.com/social，
+// 由 ai-control-center 主庫 social_prompt_overrides 獨立託管）。
+// 本檔僅保留供既有背景自動排程（social-trigger / social-festival-trigger）兜底生圖使用；
+// Vestential 後台 /admin/social 的「AI 科技底圖工作室」與 /api/admin/social/generate-image 已停用移除。
 
 const CF_ACCOUNT_ID = process.env.CF_ACCOUNT_ID || ''
 const CF_AI_TOKEN = process.env.CF_AI_TOKEN || ''
