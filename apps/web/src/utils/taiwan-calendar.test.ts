@@ -77,6 +77,57 @@ describe('getLastMarketTradingDay｜Issue #66 日曆修正後', () => {
   })
 })
 
+// TWSE 官方「116 年市場開休市日期」holidaySchedule（2027）：平日休市共 19 天。
+describe('TAIWAN_MARKET_HOLIDAYS｜2027 休市表與官方一致', () => {
+  const holidays2027 = [
+    '2027-01-01',
+    '2027-02-02', '2027-02-03', '2027-02-04', '2027-02-05',
+    '2027-02-08', '2027-02-09', '2027-02-10',
+    '2027-03-01',
+    '2027-04-05', '2027-04-06', '2027-04-30',
+    '2027-06-09',
+    '2027-09-15', '2027-09-28',
+    '2027-10-11', '2027-10-25',
+    '2027-12-24', '2027-12-31',
+  ]
+
+  it('2027 平日休市 19 天全數在清單內，且皆非交易日', () => {
+    expect(holidays2027).toHaveLength(19)
+    for (const iso of holidays2027) {
+      expect(TAIWAN_MARKET_HOLIDAYS.has(iso), iso).toBe(true)
+      const [y, m, d] = iso.split('-').map(Number)
+      expect(isTaiwanMarketTradingDay(localDate(y, m, d)), iso).toBe(false)
+    }
+  })
+
+  it('邊界交易日：2027-01-04（開市）、2027-02-01（春節前最後交易日）、2027-02-11（春節後開市）', () => {
+    expect(isTaiwanMarketTradingDay(localDate(2027, 1, 4))).toBe(true)
+    expect(isTaiwanMarketTradingDay(localDate(2027, 2, 1))).toBe(true)
+    expect(isTaiwanMarketTradingDay(localDate(2027, 2, 11))).toBe(true)
+  })
+
+  it('2027-01-01（週五元旦）往回取最後交易日為 2026-12-31', () => {
+    expect(formatDateIso(getLastMarketTradingDay(localDate(2027, 1, 1)))).toBe('2026-12-31')
+  })
+
+  it('春節連假往回取：2027-02-10 往回為 2027-02-01', () => {
+    expect(formatDateIso(getLastMarketTradingDay(localDate(2027, 2, 10)))).toBe('2027-02-01')
+  })
+})
+
+describe('TAIWAN_MARKET_HOLIDAYS｜覆蓋範圍防呆', () => {
+  it('休市表必須涵蓋今年與明年（台北時區），年底未補次年時 CI 紅燈', () => {
+    const taipeiYear = Number(
+      new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Taipei', year: 'numeric' }).format(new Date()),
+    )
+    for (const year of [taipeiYear, taipeiYear + 1]) {
+      const count = [...TAIWAN_MARKET_HOLIDAYS].filter((iso) => iso.startsWith(`${year}-`)).length
+      // 全年平日休市約 19 天；門檻 15 可擋下「只補元旦」這類半套清單。
+      expect(count, `${year} 年休市日僅 ${count} 天，請對照 TWSE holidaySchedule 補齊`).toBeGreaterThanOrEqual(15)
+    }
+  })
+})
+
 describe('formatLastBuyDateWithYear｜最後買進日與電投會後領取日錯位識別', () => {
   it('正常最後買進日（早於股東會開會日）不被標記為錯位', () => {
     // 聯詠 3034：最後買進日 03/26，股東會 05/29
