@@ -4,21 +4,28 @@ import { getCurrentUserFromCookies } from '../../../../../lib/auth'
 import {
   consumeSiteAnalysisQuota, refundSiteAnalysisQuota, ANALYSIS_QUOTA_EXHAUSTED_MESSAGE,
 } from '../../../../../lib/analysis-quota'
-import { buildSingleSignal } from '../../../../../lib/portfolio-signals-server'
-import { runSignalAi, type SignalAiResult } from '../../../../../lib/portfolio-signal-ai'
+import { buildPortfolioSignals, buildSingleSignal } from '../../../../../lib/portfolio-signals-server'
+import {
+  runBatchSignalAi, runSignalAi,
+  type BatchSignalAiResult, type SignalAiResult,
+} from '../../../../../lib/portfolio-signal-ai'
 import { reportServerError } from '../../../../../lib/server-alert'
 
 export const runtime = 'nodejs'
 export const maxDuration = 120
 
-// 快取以 user_id＋symbol 隔離（記憶體；7 天或價格變動 >10% 標過期，仍可重看不扣額度）
+// 快取以 user_id＋標的/範圍 隔離（記憶體；7 天或持股組合/價格變動標過期，仍可重看不扣額度）
 const cache = new Map<string, SignalAiResult>()
+const batchCache = new Map<string, { result: BatchSignalAiResult; fingerprint: string }>()
 const inFlight = new Set<number>()
 
 /**
- * POST /api/portfolio/signals/analyze — 單檔 AI 解讀。
+ * POST /api/portfolio/signals/analyze — AI 解讀。
  * 需登入；一般帳號全站共用每日 1 次、管理者無限（#436）。
- * body: { market: 'tw'|'us', symbol: string, force?: boolean }
+ * 單檔：{ market: 'tw'|'us', symbol: string, force?: boolean }，計 1 次。
+ * 一鍵全分析：{ mode: 'all', scope?: 'all'|'tw'|'us', force?: boolean }。
+ *   全分析是一次合併 LLM 呼叫解讀該範圍全部持股（上限 20 檔、依權重取前段），
+ *   因此固定計 1 次額度、不按檔數計；快取重看免費，AI 失敗降級並返還。
  */
 export async function POST(req: Request) {
   return withApiAudit(req, '/api/portfolio/signals/analyze', () => handlePost(req))
@@ -28,12 +35,18 @@ async function handlePost(req: Request) {
   const user = await getCurrentUserFromCookies()
   if (!user) return NextResponse.json({ error: 'login required' }, { status: 401 })
   const body = await req.json().catch(() => null)
-  const market = body?.market === 'us' ? 'us' : body?.market === 'tw' ? 'tw' : null
-  const symbol = typeof body?.symbol === 'string' ? body.symbol.trim().toUpperCase() : ''
-  if (!market || !symbol) return NextResponse.json({ error: 'market 與 symbol 為必填' }, { status: 400 })
   if (inFlight.has(user.id)) {
     return NextResponse.json({ error: '已有 AI 分析進行中，請稍候' }, { status: 429 })
   }
+  return body?.mode === 'all' ? handleBatch(user, body) : handleSingle(user, body)
+}
+
+type AuthedUser = NonNullable<Awaited<ReturnType<typeof getCurrentUserFromCookies>>>
+
+async function handleSingle(user: AuthedUser, body: Record<string, unknown> | null) {
+  const market = body?.market === 'us' ? 'us' : body?.market === 'tw' ? 'tw' : null
+  const symbol = typeof body?.symbol === 'string' ? body.symbol.trim().toUpperCase() : ''
+  if (!market || !symbol) return NextResponse.json({ error: 'market 與 symbol 為必填' }, { status: 400 })
 
   const signal = await buildSingleSignal(market, symbol).catch(() => null)
   if (!signal) return NextResponse.json({ error: '找不到該持股，請先於持股總覽新增' }, { status: 404 })
@@ -68,6 +81,51 @@ async function handlePost(req: Request) {
     await refundSiteAnalysisQuota(user.id).catch(() => {})
     void reportServerError({
       route: 'POST /api/portfolio/signals/analyze', status: 500,
+      error: e instanceof Error ? e.message : e,
+    })
+    return NextResponse.json({ error: 'AI 分析失敗，額度已返還' }, { status: 500 })
+  } finally {
+    inFlight.delete(user.id)
+  }
+}
+
+async function handleBatch(user: AuthedUser, body: Record<string, unknown>) {
+  const scope = body.scope === 'tw' || body.scope === 'us' ? body.scope : 'all'
+  const { signals } = await buildPortfolioSignals().catch(() => ({ signals: [] }))
+  const scoped = scope === 'all' ? signals : signals.filter((s) => s.market === scope)
+  if (scoped.length === 0) {
+    // 無持股在呼叫 LLM 前擋下，不扣額度
+    return NextResponse.json({ error: '此範圍尚無持股，無法全分析' }, { status: 400 })
+  }
+  const fingerprint = scoped.map((s) => `${s.market}:${s.symbol}`).sort().join(',')
+  const cacheKey = `${user.id}:batch:${scope}`
+  const cached = batchCache.get(cacheKey)
+  if (cached && body.force !== true) {
+    const ageDays = (Date.now() - new Date(cached.result.generatedAt).getTime()) / 86_400_000
+    return NextResponse.json({
+      success: true, result: cached.result, cached: true,
+      stale: ageDays > 7 || cached.fingerprint !== fingerprint,
+    })
+  }
+
+  // 一次合併呼叫固定計 1 次（BATCH_QUOTA_COST），不按檔數計
+  const quota = await consumeSiteAnalysisQuota(user)
+  if (!quota.allowed) {
+    return NextResponse.json({ error: ANALYSIS_QUOTA_EXHAUSTED_MESSAGE, quota }, { status: 429 })
+  }
+
+  inFlight.add(user.id)
+  try {
+    const result = await runBatchSignalAi(scoped)
+    if (result.source === 'deterministic') {
+      await refundSiteAnalysisQuota(user.id).catch(() => {})
+    }
+    batchCache.set(cacheKey, { result, fingerprint })
+    return NextResponse.json({ success: true, result, cached: false, stale: false, quota })
+  } catch (e) {
+    await refundSiteAnalysisQuota(user.id).catch(() => {})
+    void reportServerError({
+      route: 'POST /api/portfolio/signals/analyze (batch)', status: 500,
       error: e instanceof Error ? e.message : e,
     })
     return NextResponse.json({ error: 'AI 分析失敗，額度已返還' }, { status: 500 })

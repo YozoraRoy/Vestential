@@ -115,3 +115,168 @@ export async function runSignalAi(signal: HoldingSignal): Promise<SignalAiResult
   }
   return deterministicSummary(signal)
 }
+
+/**
+ * #436 後續：一鍵全分析。
+ * 額度設計：全分析是「一次合併 LLM 呼叫」解讀整個範圍（目前頁籤）的持股，
+ * 因此計 1 次額度（與單檔解讀、全持股摘要同單位），不按檔數計——
+ * 一般帳號每日 1 次也用得起；成本以持股上限與精簡數據包封頂，
+ * 不會因持股多而線性放大。逐檔深入解讀仍是單檔按鈕、每檔 1 次。
+ * 快取重看不扣額度；AI 失敗降級確定性摘要並由呼叫端返還；管理者無限但照常記錄用量。
+ */
+export const BATCH_MAX_HOLDINGS = 20
+/** 一鍵全分析固定計 1 次額度（一次合併呼叫），與檔數無關。 */
+export const BATCH_QUOTA_COST = 1
+
+export interface BatchHoldingNote {
+  market: string
+  symbol: string
+  score: number | null
+  label: string
+  note: string
+}
+
+export interface BatchSignalAiResult {
+  summary: string
+  bullishPoints: string[]
+  bearishPoints: string[]
+  risks: string[]
+  watchPoints: string[]
+  perHolding: BatchHoldingNote[]
+  source: 'ai' | 'deterministic'
+  generatedAt: string
+  /** 本次實際納入分析的檔數（上限 BATCH_MAX_HOLDINGS，依權重取前段） */
+  includedCount: number
+  /** 範圍內持股總檔數（> includedCount 表示有截斷，UI 須明示） */
+  totalCount: number
+}
+
+/** 依權重（同市場內占比）由高到低取前 BATCH_MAX_HOLDINGS 檔，權重缺值排最後。 */
+export function selectBatchSignals(signals: HoldingSignal[]): HoldingSignal[] {
+  return [...signals]
+    .sort((a, b) => (b.weightPct ?? -1) - (a.weightPct ?? -1))
+    .slice(0, BATCH_MAX_HOLDINGS)
+}
+
+function compactPacket(s: HoldingSignal) {
+  return {
+    market: s.market, symbol: s.symbol, symbolName: s.symbolName,
+    assetCategory: s.assetCategory, score: s.score, label: s.label,
+    coveragePct: s.coveragePct, weightPct: s.weightPct,
+    unrealizedPnlPct: s.unrealizedPnlPct, concentrationWarning: s.concentrationWarning,
+    dimensions: s.dimensions.map((d) => ({ key: d.key, score: d.score })),
+    pe: s.metrics.pe, forwardPe: s.metrics.forwardPe, peg: s.metrics.peg,
+    pb: s.metrics.pb, dividendYieldPct: s.metrics.dividendYieldPct,
+    return6mPct: s.metrics.return6mPct, positionIn52wPct: s.metrics.positionIn52wPct,
+    valuationRange: s.valuationRange
+      ? { low: s.valuationRange.low, mid: s.valuationRange.mid, high: s.valuationRange.high }
+      : null,
+    etfCards: s.etfCards,
+  }
+}
+
+export function deterministicBatchSummary(
+  included: HoldingSignal[], totalCount: number,
+): BatchSignalAiResult {
+  const scored = included.filter((s) => s.score != null)
+  const avg = scored.length
+    ? Math.round(scored.reduce((a, s) => a + (s.score as number), 0) / scored.length)
+    : null
+  return {
+    summary: `共 ${totalCount} 檔持股${included.length < totalCount ? `（本次納入權重前 ${included.length} 檔）` : ''}，` +
+      (avg != null ? `可評分 ${scored.length} 檔平均分數 ${avg}。` : '多數標的資料不足，未給總分。') +
+      '此為確定性訊號摘要，非投資建議。',
+    bullishPoints: included.filter((s) => (s.score ?? 0) >= 20)
+      .map((s) => `${s.symbol} 分數 ${s.score}（${SIGNAL_LABEL_ZH[s.label]}）`),
+    bearishPoints: included.filter((s) => (s.score ?? 0) <= -20)
+      .map((s) => `${s.symbol} 分數 ${s.score}（${SIGNAL_LABEL_ZH[s.label]}）`),
+    risks: included.filter((s) => s.concentrationWarning)
+      .map((s) => `${s.symbol} 權重 ${s.weightPct}% 偏高，集中風險需留意`),
+    watchPoints: included.filter((s) => s.valuationRange)
+      .slice(0, 5)
+      .map((s) => `${s.symbol} 歷史估值參考區間中位 ${s.valuationRange!.mid}`),
+    perHolding: included.map((s) => ({
+      market: s.market, symbol: s.symbol, score: s.score, label: s.label,
+      note: s.score != null
+        ? `${SIGNAL_LABEL_ZH[s.label]}（分數 ${s.score}，覆蓋 ${s.coveragePct}%）`
+        : `${SIGNAL_LABEL_ZH[s.label]}（覆蓋 ${s.coveragePct}%）`,
+    })),
+    source: 'deterministic',
+    generatedAt: new Date().toISOString(),
+    includedCount: included.length,
+    totalCount,
+  }
+}
+
+function parseBatchAiJson(
+  text: string, included: HoldingSignal[],
+): Omit<BatchSignalAiResult, 'source' | 'generatedAt' | 'includedCount' | 'totalCount'> | null {
+  try {
+    const start = text.indexOf('{')
+    const end = text.lastIndexOf('}')
+    if (start < 0 || end <= start) return null
+    const obj = JSON.parse(text.slice(start, end + 1))
+    const arr = (v: unknown): string[] | null =>
+      Array.isArray(v) && v.every((x) => typeof x === 'string') ? v.slice(0, 6) : null
+    const summary = typeof obj.summary === 'string' ? obj.summary.slice(0, 800) : null
+    const bullishPoints = arr(obj.bullishPoints)
+    const bearishPoints = arr(obj.bearishPoints)
+    const risks = arr(obj.risks)
+    const watchPoints = arr(obj.watchPoints)
+    if (!summary || !bullishPoints || !bearishPoints || !risks || !watchPoints) return null
+    // perHolding 只接受數據包內標的，分數/標籤以確定性引擎為準，不採 AI 自報
+    const notes = new Map<string, string>()
+    if (Array.isArray(obj.perHolding)) {
+      for (const item of obj.perHolding) {
+        if (item && typeof item.symbol === 'string' && typeof item.note === 'string') {
+          notes.set(item.symbol.trim().toUpperCase(), item.note.slice(0, 160))
+        }
+      }
+    }
+    const perHolding = included.map((s) => ({
+      market: s.market, symbol: s.symbol, score: s.score, label: s.label,
+      note: notes.get(s.symbol.trim().toUpperCase())
+        ?? (s.score != null ? `${SIGNAL_LABEL_ZH[s.label]}（分數 ${s.score}）` : SIGNAL_LABEL_ZH[s.label]),
+    }))
+    return { summary, bullishPoints, bearishPoints, risks, watchPoints, perHolding }
+  } catch {
+    return null
+  }
+}
+
+export async function runBatchSignalAi(signals: HoldingSignal[]): Promise<BatchSignalAiResult> {
+  const included = selectBatchSignals(signals)
+  const totalCount = signals.length
+  const packet = included.map(compactPacket)
+  const allowed = included.flatMap((s) => collectPacketNumbers(s))
+  allowed.push(totalCount, included.length)
+  const config = loadConfig()
+  const { llm } = createQuickLLM(config, { maxTokens: FALLBACK_SAFE_MAX_TOKENS })
+  attachLlmUsageRecorder(llm, 'portfolio.signal-ai-batch')
+  const system = [
+    '你是 Vestential 的持股訊號解讀員。只解讀使用者提供的確定性數據包（多檔持股），不得引入數據包外的新數字、新聞或目標價。',
+    '用詞客觀，不下買入/賣出/加碼/減碼/出場指令；歷史估值參考區間不是分析師目標價。',
+    '先給整體組合狀態摘要，再逐檔一句話；指出偏多/偏空集中在哪幾檔、集中風險與觀察點。',
+    '只輸出 JSON：{"summary":string,"bullishPoints":string[],"bearishPoints":string[],"risks":string[],"watchPoints":string[],"perHolding":[{"symbol":string,"note":string}]}，繁體中文。',
+  ].join('\n')
+  const user = `數據包 JSON（共 ${totalCount} 檔，納入 ${included.length} 檔）：\n${JSON.stringify(packet)}`
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const text = await llm.generate(system, user)
+      const parsed = parseBatchAiJson(text, included)
+      if (!parsed) continue
+      const allText = [
+        parsed.summary, ...parsed.bullishPoints, ...parsed.bearishPoints,
+        ...parsed.risks, ...parsed.watchPoints, ...parsed.perHolding.map((p) => p.note),
+      ].join(' ')
+      if (!numbersWithinWhitelist(allText, allowed)) continue
+      return {
+        ...parsed, source: 'ai', generatedAt: new Date().toISOString(),
+        includedCount: included.length, totalCount,
+      }
+    } catch {
+      // 重試一次後降級
+    }
+  }
+  return deterministicBatchSummary(included, totalCount)
+}

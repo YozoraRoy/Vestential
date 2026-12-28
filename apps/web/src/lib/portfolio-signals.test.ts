@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { evaluateHoldingSignal, historicalValuationRange, movingAverage, signalLabel, type SignalInput } from './portfolio-signals'
+import { BATCH_MAX_HOLDINGS, BATCH_QUOTA_COST, deterministicBatchSummary, selectBatchSignals } from './portfolio-signal-ai'
 
 const closes = (n: number, start = 100, step = 0.1) =>
   Array.from({ length: n }, (_, i) => ({ date: `2026-01-${String((i % 28) + 1).padStart(2, '0')}`, close: start + i * step }))
@@ -66,6 +67,24 @@ describe('portfolio-signals #436', () => {
     const s = evaluateHoldingSignal({ ...base, weightPct: 45 })
     expect(s.concentrationWarning).toBe(true)
     expect(s.score).toBe(evaluateHoldingSignal(base).score)
+  })
+
+  it('一鍵全分析：固定計 1 次額度、依權重取前 20 檔、截斷明示', () => {
+    expect(BATCH_QUOTA_COST).toBe(1)
+    const many = Array.from({ length: 25 }, (_, i) =>
+      evaluateHoldingSignal({ ...base, symbol: `S${i}`, weightPct: i }))
+    const picked = selectBatchSignals(many)
+    expect(picked).toHaveLength(BATCH_MAX_HOLDINGS)
+    expect(picked[0]?.symbol).toBe('S24')
+    expect(picked[picked.length - 1]?.symbol).toBe('S5')
+    const summary = deterministicBatchSummary(picked, many.length)
+    expect(summary.includedCount).toBe(20)
+    expect(summary.totalCount).toBe(25)
+    expect(summary.perHolding).toHaveLength(20)
+    expect(summary.summary).toContain('納入權重前 20 檔')
+    // 權重缺值排最後、不被誤選
+    const noWeight = evaluateHoldingSignal({ ...base, symbol: 'NW', weightPct: null })
+    expect(selectBatchSignals([noWeight, ...many.slice(0, 3)])[3]?.symbol).toBe('NW')
   })
 
   it('movingAverage 與 label 邊界', () => {
