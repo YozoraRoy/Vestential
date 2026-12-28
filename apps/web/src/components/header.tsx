@@ -200,7 +200,7 @@ export function Header({ initialUser }: { initialUser: HeaderUser | null }) {
   const router = useRouter()
   const { dict, locale } = useI18n()
   const [user, setUser] = useState<HeaderUser | null>(initialUser)
-  const [remaining, setRemaining] = useState<number | null>(null)
+  const [remaining, setRemaining] = useState<number | 'unlimited' | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null)
@@ -253,7 +253,8 @@ export function Header({ initialUser }: { initialUser: HeaderUser | null }) {
         .then((data) => {
           if (cancelled || !data?.success) return
           if (data.user) setUser(data.user)
-          if (typeof data.quota?.remaining === 'number') setRemaining(data.quota.remaining)
+          if (data.quota?.unlimited) setRemaining('unlimited')
+          else if (typeof data.quota?.remaining === 'number') setRemaining(data.quota.remaining)
         })
         .catch(() => {})
     }
@@ -443,11 +444,11 @@ export function Header({ initialUser }: { initialUser: HeaderUser | null }) {
                         <div className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
                           {user.email || (locale === 'en' ? 'No Email Linked' : locale === 'ja' ? 'メール未連携' : '未綁定 Email')}
                         </div>
-                        {typeof remaining === 'number' && (
+                        {remaining !== null && (
                           <div className="flex items-center gap-1 mt-2 text-xs text-[var(--accent)]">
                             <Zap className="w-3.5 h-3.5" />
                             {dict.common.quotaRemaining}
-                            {remaining}
+                            {remaining === 'unlimited' ? (locale === 'en' ? 'Unlimited' : locale === 'ja' ? '無制限' : '無限') : remaining}
                           </div>
                         )}
                       </div>
@@ -606,11 +607,11 @@ export function Header({ initialUser }: { initialUser: HeaderUser | null }) {
                       </div>
                     </div>
                   </div>
-                  {typeof remaining === 'number' && (
+                  {remaining !== null && (
                     <div className="flex items-center gap-1 px-1 text-xs text-[var(--accent)]">
                       <Zap className="w-3.5 h-3.5" />
                       {dict.common.quotaRemaining}
-                      {remaining}
+                      {remaining === 'unlimited' ? (locale === 'en' ? 'Unlimited' : locale === 'ja' ? '無制限' : '無限') : remaining}
                     </div>
                   )}
                   <Link

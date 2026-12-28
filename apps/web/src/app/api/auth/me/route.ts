@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { getUsageCount } from '@stock/database'
-import { getDailyAnalysisLimit, getCurrentUserFromCookies, getTaiwanDateStr, isAdminUser } from '../../../../lib/auth'
+import { getCurrentUserFromCookies, isAdminUser } from '../../../../lib/auth'
+import { getSiteAnalysisQuota } from '../../../../lib/analysis-quota'
 
 export async function GET() {
   try {
@@ -8,10 +8,9 @@ export async function GET() {
     if (!user) {
       return NextResponse.json({ success: false, error: 'not authenticated' }, { status: 401 })
     }
-    const used = await getUsageCount(user.id, getTaiwanDateStr())
     const isAdmin = await isAdminUser(user)
-    // #44：剩餘額度分級（一般 1／管理員 3；快取 key 維度不變，僅 max 分級）。
-    const max = getDailyAnalysisLimit(isAdmin)
+    // #436：一般每日 1 次／管理者無限（remaining/max=null、unlimited=true）。
+    const quota = await getSiteAnalysisQuota(user)
     return NextResponse.json({
       success: true,
       user: {
@@ -22,11 +21,7 @@ export async function GET() {
         createdAt: user.created_at,
         isAdmin,
       },
-      quota: {
-        max,
-        used,
-        remaining: Math.max(0, max - used),
-      },
+      quota,
     })
   } catch (error) {
     console.error('[API/Auth/Me] Failed:', error)

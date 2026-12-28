@@ -1,6 +1,7 @@
 import { runPortfolioAnalysis, INVESTMENT_FRAMEWORKS, getFramework } from '@stock/ai-engine'
-import { savePortfolioRecord, consumeAnalysisQuota } from '@stock/database'
-import { getDailyAnalysisLimit, getCurrentUserFromCookies, getTaiwanDateStr, isAdminUser } from '../../../../lib/auth'
+import { savePortfolioRecord } from '@stock/database'
+import { getCurrentUserFromCookies } from '../../../../lib/auth'
+import { consumeSiteAnalysisQuota, ANALYSIS_QUOTA_EXHAUSTED_MESSAGE } from '../../../../lib/analysis-quota'
 import { buildMarketContext, computePnL, validatePortfolioInput } from '../../../../lib/portfolio'
 import { reportServerError } from '../../../../lib/server-alert'
 import { withApiAudit } from '@/lib/api-audit'
@@ -32,12 +33,12 @@ async function handlePost(req: Request) {
       return new Response(JSON.stringify({ error: '請選擇有效的投資法則' }), { status: 400, headers: { 'Content-Type': 'application/json' } })
     }
 
-    // #44：分級額度（一般每日 1 次／管理員每日 3 次；客訴文案寫清分級）。
-    const quota = await consumeAnalysisQuota(user.id, getTaiwanDateStr(), getDailyAnalysisLimit(await isAdminUser(user)))
+    // #44：分級額度（一般每日 1 次／管理者無限；客訴文案寫清分級）。
+    const quota = await consumeSiteAnalysisQuota(user)
     if (!quota.allowed) {
       return new Response(
         JSON.stringify({
-          error: `今日 AI 分析額度已用完（一般用戶每日 1 次／管理員每日 3 次；已用 ${quota.used}/${quota.max}），請明天再試`,
+          error: ANALYSIS_QUOTA_EXHAUSTED_MESSAGE,
           quota,
         }),
         { status: 429, headers: { 'Content-Type': 'application/json' } },

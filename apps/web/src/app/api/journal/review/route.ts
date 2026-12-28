@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { createQuickLLM } from '@stock/ai-engine'
 import { loadConfig } from '@stock/core'
 import { consumeAnalysisQuota, listTradeJournalEntries } from '@stock/database'
-import { getDailyAnalysisLimit, getCurrentUserFromCookies, getTaiwanDateStr, isAdminUser } from '../../../../lib/auth'
+import { getCurrentUserFromCookies } from '../../../../lib/auth'
+import { consumeSiteAnalysisQuota, ANALYSIS_QUOTA_EXHAUSTED_MESSAGE } from '../../../../lib/analysis-quota'
 import {
   JOURNAL_MIN_REVIEW_COUNT,
   JOURNAL_REVIEW_SYSTEM_PROMPT,
@@ -13,7 +14,7 @@ import { withApiAudit } from '@/lib/api-audit'
 
 /**
  * POST /api/journal/review — AI 交易覆盤（紀律/勝率歸因）。
- * - 需登入；與既有 analyze 共用分級 quota（#44：一般每日 1 次／管理員每日 3 次，
+ * - 需登入；與既有 analyze 共用分級 quota（#44：一般每日 1 次／管理者無限，
  *   consumeAnalysisQuota，不另開額度）。
  * - <5 筆擋下，提示先記帳（不扣 quota）。
  * - prompt 硬性約束：只准引用日誌原文筆次、禁推論未寫資訊、不輸出未來買賣點。
@@ -49,12 +50,12 @@ async function handlePost(req: Request) {
       )
     }
 
-    // #44：分級額度（一般每日 1 次／管理員每日 3 次；客訴文案寫清分級）。
-    const quota = await consumeAnalysisQuota(user.id, getTaiwanDateStr(), getDailyAnalysisLimit(await isAdminUser(user)))
+    // #44：分級額度（一般每日 1 次／管理者無限；客訴文案寫清分級）。
+    const quota = await consumeSiteAnalysisQuota(user)
     if (!quota.allowed) {
       return NextResponse.json(
         {
-          error: `今日 AI 分析額度已用完（一般用戶每日 1 次／管理員每日 3 次；已用 ${quota.used}/${quota.max}），請明天再試`,
+          error: ANALYSIS_QUOTA_EXHAUSTED_MESSAGE,
           quota,
         },
         { status: 429 },
