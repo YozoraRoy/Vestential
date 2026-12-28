@@ -1001,13 +1001,6 @@ export default function DividendRefillPage() {
             </section>
           )}
 
-          <EtfAnnualScorecard />
-
-          <NextSteps steps={[
-            { href: '/etf-swap', label: 'ETF 換股試算', desc: '把配息、稅費與機會成本放在同一張表比較兩檔 ETF。' },
-            { href: '/ex-dividend', label: '除息行事曆', desc: '看接下來的除息日、最後買進日與預定入帳日。' },
-          ]} />
-
           {/* 免責四件套 */}
           <footer className="rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)]/50 p-4 text-xs leading-relaxed text-[var(--text-muted)]">
             <p>{t.d1}</p>
@@ -1023,6 +1016,14 @@ export default function DividendRefillPage() {
           </footer>
         </div>
       )}
+
+      {/* 年度成績單與下一步：著陸頁（未查詢）也要看得到，不綁 data 條件（#431 P2 修復） */}
+      <EtfAnnualScorecard />
+
+      <NextSteps steps={[
+        { href: '/etf-swap', label: 'ETF 換股試算', desc: '把配息、稅費與機會成本放在同一張表比較兩檔 ETF。' },
+        { href: '/ex-dividend', label: '除息行事曆', desc: '看接下來的除息日、最後買進日與預定入帳日。' },
+      ]} />
     </main>
   )
 }
