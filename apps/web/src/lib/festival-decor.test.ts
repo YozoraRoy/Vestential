@@ -83,4 +83,15 @@ describe('new year fireworks skyline (mockup B taller)', () => {
     expect(banner).toContain('festival-firework-burst')
     expect(banner).toContain('festival-newyear-title')
   })
+  it('tower101 is 8 bamboo segments, not a tapering christmas tree (mockup B bold)', () => {
+    for (const token of ['--festival-tower-glass', '--festival-tower-edge', '--festival-tower-podium']) {
+      expect(globals).toContain(token)
+    }
+    expect(banner).toContain('TOWER101_SEGMENTS')
+    // 8 節塔身路徑（每節一筆 seam 記錄）
+    expect(banner.match(/seam: \[/g)).toHaveLength(8)
+    // 舊版連續收尖三角形與置中金槓不得回歸
+    expect(banner).not.toContain('M22 170 L30 124')
+    expect(banner).not.toContain('width="20" height="5"')
+  })
 })
