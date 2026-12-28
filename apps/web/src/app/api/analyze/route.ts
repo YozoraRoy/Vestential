@@ -1,5 +1,5 @@
 import { TradingEngine } from '@stock/ai-engine'
-import { saveAnalysisJob, consumeAnalysisQuota, refundAnalysisQuota } from '@stock/database'
+import { saveAnalysisJob, refundAnalysisQuota } from '@stock/database'
 import { yahooFinanceProvider } from '@stock/market-data'
 import {
   DEFAULT_ANALYSIS_LANGUAGE,
@@ -7,7 +7,8 @@ import {
   AGENT_KEY_SET,
   type AnalysisLanguage,
 } from '@stock/core'
-import { getDailyAnalysisLimit, getCurrentUserFromCookies, getTaiwanDateStr, isAdminUser } from '../../../lib/auth'
+import { getCurrentUserFromCookies, getTaiwanDateStr } from '../../../lib/auth'
+import { consumeSiteAnalysisQuota, ANALYSIS_QUOTA_EXHAUSTED_MESSAGE } from '../../../lib/analysis-quota'
 import { isTaiwanSymbol, normalizeTaiwanSymbol } from '../../../lib/taiwan-symbol'
 import { runAnalysisStream } from './run-analysis'
 import { withApiAudit } from '@/lib/api-audit'
@@ -115,7 +116,7 @@ async function handlePost(req: Request) {
     }
 
     // Quota 扣除時機：僅首次執行扣額度（續跑走 /api/analyze/resume，不重扣）。
-    // #44：分級額度（一般每日 1 次／管理員每日 3 次；客訴文案寫清分級）。
+    // #44：分級額度（一般每日 1 次／管理者無限；客訴文案寫清分級）。
     // B2：退款一律用同一組 (userId, quotaDate)；refundOnce 單次守衛防重複退。
     const quotaUserId = user.id
     const quotaDate = getTaiwanDateStr()
@@ -137,11 +138,11 @@ async function handlePost(req: Request) {
     req.signal.addEventListener('abort', () => {
       void refundOnce()
     }, { once: true })
-    const quota = await consumeAnalysisQuota(quotaUserId, quotaDate, getDailyAnalysisLimit(await isAdminUser(user)))
+    const quota = await consumeSiteAnalysisQuota(user)
     if (!quota.allowed) {
       return new Response(
         JSON.stringify({
-          error: `今日 AI 分析額度已用完（一般用戶每日 1 次／管理員每日 3 次；已用 ${quota.used}/${quota.max}），請明天再試`,
+          error: ANALYSIS_QUOTA_EXHAUSTED_MESSAGE,
           quota,
         }),
         { status: 429, headers: { 'Content-Type': 'application/json' } },

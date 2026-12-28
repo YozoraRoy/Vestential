@@ -701,10 +701,10 @@ function AnalyzeContent() {
 
           <p className="mt-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
             {language === 'en'
-              ? 'Free quota: guests can preview the latest analysis summary for free (no quota used, served from cache). Signed-in users get 1 free full analysis per day (admins: 3). Summaries come from the most recent completed analysis and are not generated on demand.'
+              ? 'Free quota: guests can preview the latest analysis summary for free (no quota used, served from cache). Signed-in users get 1 free full analysis per day (admins: unlimited). Summaries come from the most recent completed analysis and are not generated on demand.'
               : language === 'ja'
-                ? '無料枠について：ゲストは最新の分析サマリーを無料でプレビューできます（枠の消費なし・キャッシュ表示）。ログインすると毎日1回まで全文分析が無料です（管理者は3回）。サマリーは直近の完了済み分析から作成され、その場では生成されません。'
-                : '免費額度規則：未登入可免費預覽最新分析摘要（不耗額度、由快取提供）；登入後每日免費 1 次完整分析（管理員 3 次）。摘要取自最近一次已完成的分析，不即時生成。'}
+                ? '無料枠について：ゲストは最新の分析サマリーを無料でプレビューできます（枠の消費なし・キャッシュ表示）。ログインすると毎日1回まで全文分析が無料です（管理者は無制限）。サマリーは直近の完了済み分析から作成され、その場では生成されません。'
+                : '免費額度規則：未登入可免費預覽最新分析摘要（不耗額度、由快取提供）；登入後每日免費 1 次完整分析（管理者無限）。摘要取自最近一次已完成的分析，不即時生成。'}
           </p>
 
           {symbolParam && recentCachedRecord && !loading && (

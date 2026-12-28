@@ -30,6 +30,15 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: '2026-12-28-portfolio-ai-signals',
+    date: '2026-12-28',
+    category: 'feature',
+    title: '持股總覽新增「AI 持股訊號」頁籤',
+    summary: '台美股持股一頁看偏多偏空分數、歷史估值參考區間（非分析師目標價）、本益比與 1/3/5 年價格圖對照成本線；單檔可送 AI 解讀（一般每日 1 次／管理者無限）。ETF 改以趨勢、配息與回撤三卡檢視，不硬套本益比。',
+    href: '/portfolio',
+    ctaLabel: '查看持股訊號',
+  },
+  {
     id: '2026-12-28-weekly-431',
     date: '2026-12-28',
     category: 'improvement',

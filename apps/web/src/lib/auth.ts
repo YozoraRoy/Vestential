@@ -6,27 +6,20 @@ import { getUserById, getUserIdentities, type UserRow } from '@stock/database'
 
 export const COOKIE_NAME = 'stock_session'
 /**
- * #44：每日 AI 分析額度改為分級制（一般 1 次／管理員 3 次）。
- * DAILY_ANALYSIS_LIMIT 保留為管理員上限（舊引用相容；新程式一律走 getDailyAnalysisLimit）。
+ * #436（Roy 2026-12-28 拍板）：一般帳號全站共用每日 1 次，管理者無限。
+ * null 代表無限；不得把 Infinity 傳入 SQL 或 JSON。
  */
-export const DAILY_ANALYSIS_LIMIT = 3
-/** 一般使用者每日 AI 分析額度（#44 分級；客訴文案須寫清「一般 1／管理員 3」）。 */
 export const DAILY_ANALYSIS_LIMIT_REGULAR = 1
 
-/**
- * #44：依身分回傳每日 AI 分析額度（isAdminUser → 3／一般 → 1）。
- * 5 支分析 route（analyze、portfolio/analyze、risk/summary、portfolio/review、
- * journal/review）＋ auth/me 皆走此函式，不再直接寫死 DAILY_ANALYSIS_LIMIT。
- */
-export function getDailyAnalysisLimit(isAdmin: boolean): number {
-  return isAdmin ? DAILY_ANALYSIS_LIMIT : DAILY_ANALYSIS_LIMIT_REGULAR
+export function getDailyAnalysisLimit(isAdmin: boolean): number | null {
+  return isAdmin ? null : DAILY_ANALYSIS_LIMIT_REGULAR
 }
 export const DAILY_RECOGNITION_LIMIT = 10
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30 // 30 days
 
 /**
  * 管理者判定（任一成立即為 admin）：
- * 1. LINE：ADMIN_LINE_USER_IDS（或 fallback display_name === 'roy'）
+ * 1. LINE：ADMIN_LINE_USER_IDS（display_name fallback 僅限非 production 本地開發）
  * 2. Email：ADMIN_EMAILS（比對 user_identities.provider_email，大小寫不敏感）
  */
 export async function isAdminUser(user: UserRow): Promise<boolean> {
@@ -41,7 +34,8 @@ export async function isAdminUser(user: UserRow): Promise<boolean> {
   const isLineAdmin = lineIdentities.some(i =>
     configuredLineIds.length > 0
       ? configuredLineIds.includes(i.provider_user_id)
-      : (user.display_name || '').trim().toLowerCase() === 'roy',
+      : process.env.NODE_ENV !== 'production' &&
+        (user.display_name || '').trim().toLowerCase() === 'roy',
   )
   if (isLineAdmin) return true
 

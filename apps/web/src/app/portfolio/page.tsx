@@ -39,6 +39,7 @@ import {
 import { PortfolioYieldModal } from '@/components/portfolio-yield-modal'
 import { PortfolioDividendCalendar } from '@/components/portfolio-dividend-calendar'
 import { PortfolioRadarPanel } from '@/components/portfolio-radar-panel'
+import { PortfolioSignalsPanel } from '@/components/portfolio-signals-panel'
 import { shouldWarnNhiForHolding } from '@/lib/dividend-calendar'
 import { WorkspaceBackLink } from '@/components/workspace-back-link'
 import { buildHoldingsHash, findRiskSummariesByDate, getTaiwanDateStrClient, pruneOldRiskSummaries, saveRiskSummary } from '@/lib/risk-summary-cache'
@@ -233,7 +234,7 @@ export default function PortfolioPage() {
   const router = useRouter()
   const { dict, locale } = useI18n()
   const ui = dict.portfolio
-  const [portfolioTab, setPortfolioTab] = useState<'overview' | 'dividend-calendar' | 'radar' | 'transactions'>('overview')
+  const [portfolioTab, setPortfolioTab] = useState<'overview' | 'dividend-calendar' | 'radar' | 'transactions' | 'signals'>('overview')
   const [tradeModalOpen, setTradeModalOpen] = useState(false)
   const [tradePreset, setTradePreset] = useState<TradeModalInitialPreset | null>(null)
   const [transactions, setTransactions] = useState<PortfolioTransactionItem[]>([])
@@ -1240,7 +1241,7 @@ export default function PortfolioPage() {
           return
         }
         if (res.status === 429) {
-          // #44：分級文案（一般每日 1 次／管理員每日 3 次；{used}/{max} 由後端 quota 回填）。
+          // #44：分級文案（一般每日 1 次／管理者無限；{used}/{max} 由後端 quota 回填）。
           setError(body.error || ui.rateLimitError.replace('{used}', String(body.quota?.used ?? 1)).replace('{max}', String(body.quota?.max ?? 1)))
           return
         }
@@ -1553,9 +1554,22 @@ export default function PortfolioPage() {
         >
           {locale === 'en' ? 'Trade Ledger' : locale === 'ja' ? '取引精算履歴' : '交易結算紀錄'}
         </button>
+        <button
+          type="button"
+          onClick={() => setPortfolioTab('signals')}
+          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            portfolioTab === 'signals'
+              ? 'bg-[var(--accent)] text-white'
+              : 'text-[var(--text-secondary)] hover:bg-white/5 hover:text-[var(--text-primary)]'
+          }`}
+        >
+          {locale === 'en' ? 'AI Signals' : locale === 'ja' ? 'AI シグナル' : 'AI 持股訊號'}
+        </button>
       </div>
 
-      {portfolioTab === 'dividend-calendar' ? (
+      {portfolioTab === 'signals' ? (
+        <PortfolioSignalsPanel locale={locale} />
+      ) : portfolioTab === 'dividend-calendar' ? (
         <PortfolioDividendCalendar
           holdings={history.map((r) => ({
             symbol: r.symbol,

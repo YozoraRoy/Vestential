@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { createQuickLLM } from '@stock/ai-engine'
 import { loadConfig } from '@stock/core'
 import { consumeAnalysisQuota, getAgentSetting, getPortfolioRecords } from '@stock/database'
-import { getDailyAnalysisLimit, getCurrentUserFromCookies, getTaiwanDateStr, isAdminUser } from '../../../../lib/auth'
+import { getCurrentUserFromCookies } from '../../../../lib/auth'
+import { consumeSiteAnalysisQuota, ANALYSIS_QUOTA_EXHAUSTED_MESSAGE } from '../../../../lib/analysis-quota'
 import { DEFAULT_FEE_DISCOUNT, computeNetPnL } from '../../../../lib/portfolio-net'
 import {
   PORTFOLIO_MIN_REVIEW_COUNT,
@@ -26,7 +27,7 @@ export const dynamic = 'force-dynamic'
  * 3. /journal 本次不碰（out-of-scope），新建 route 可獨立演進且不影響 journal。
  *
   * - 需登入（未登入 401）；與 journal 覆盤共用分級 quota（#44：一般每日 1 次／
-  *    管理員每日 3 次；consumeAnalysisQuota，不另開額度；純統計走前端純算，不打此 API、不扣 quota）。
+  *    管理者無限；consumeAnalysisQuota，不另開額度；純統計走前端純算，不打此 API、不扣 quota）。
  * - <5 筆擋下（code TOO_FEW_ENTRIES，不扣 quota）。
  * - prompt 硬性約束：只准引用歷史紀錄既有欄位、禁臆測未寫資訊、不輸出未來買賣點。
  * - LLM 失敗 → 回 fallback:true（quota 已扣，與 journal review 行為一致）。
@@ -59,12 +60,12 @@ export async function POST(req: Request) {
       )
     }
 
-    // #44：分級額度（一般每日 1 次／管理員每日 3 次；客訴文案寫清分級）。
-    const quota = await consumeAnalysisQuota(user.id, getTaiwanDateStr(), getDailyAnalysisLimit(await isAdminUser(user)))
+    // #44：分級額度（一般每日 1 次／管理者無限；客訴文案寫清分級）。
+    const quota = await consumeSiteAnalysisQuota(user)
     if (!quota.allowed) {
       return NextResponse.json(
         {
-          error: `今日 AI 分析額度已用完（一般用戶每日 1 次／管理員每日 3 次；已用 ${quota.used}/${quota.max}），請明天再試`,
+          error: ANALYSIS_QUOTA_EXHAUSTED_MESSAGE,
           code: 'QUOTA_EXCEEDED',
           quota,
         },
