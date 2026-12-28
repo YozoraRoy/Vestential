@@ -30,6 +30,15 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: '2026-12-28-weekly-431',
+    date: '2026-12-28',
+    category: 'improvement',
+    title: '除息月曆待公告標示、紀念品頁與高股息年度成績單',
+    summary: '除息月曆未公告金額改標「待公告」且不計入平均，新增預定入帳日與填息回顧連結；紀念品個股頁誠實標示不發放／待公告並補 2027 時程與零股注意事項；填息頁新增高股息 ETF 年度配息合計對照與 ETF 基本事實，工具頁加上「下一步」串連。',
+    href: '/dividend-refill',
+    ctaLabel: '查看填息回顧',
+  },
+  {
     id: '2026-12-22-etf-swap-any-two',
     date: '2026-12-22',
     category: 'improvement',

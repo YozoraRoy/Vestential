@@ -23,9 +23,9 @@ describe('shiftMonth', () => {
 
 describe('summarizeMonth', () => {
   const rows: MonthDividendRow[] = [
-    { symbol: '2330', exDate: '2026-12-10', cashDividend: 6, lastBuyDate: '2026-12-09' },
-    { symbol: '2317', exDate: '2026-12-10', cashDividend: 4, lastBuyDate: '2026-12-09' },
-    { symbol: '2412', exDate: '2026-12-18', cashDividend: 5, lastBuyDate: '2026-12-17' },
+    { symbol: '2330', exDate: '2026-12-10', cashDividend: 6, announced: true, payDate: null, lastBuyDate: '2026-12-09' },
+    { symbol: '2317', exDate: '2026-12-10', cashDividend: 4, announced: true, payDate: null, lastBuyDate: '2026-12-09' },
+    { symbol: '2412', exDate: '2026-12-18', cashDividend: 5, announced: true, payDate: null, lastBuyDate: '2026-12-17' },
   ]
   it('統計家數／平均／最高／除息日數', () => {
     const s = summarizeMonth(rows)
@@ -34,7 +34,14 @@ describe('summarizeMonth', () => {
     expect(s.maxCash).toBe(6)
     expect(s.tradingDays).toBe(2)
   })
+  it('待公告（0 元）不計入平均與最高', () => {
+    const s = summarizeMonth([...rows, { symbol: '00919', exDate: '2027-01-16', cashDividend: 0, announced: false, payDate: null, lastBuyDate: '2027-01-15' }])
+    expect(s.pendingCount).toBe(1)
+    expect(s.announcedCount).toBe(3)
+    expect(s.avgCash).toBeCloseTo(5)
+    expect(s.maxCash).toBe(6)
+  })
   it('空清單', () => {
-    expect(summarizeMonth([])).toEqual({ count: 0, avgCash: null, maxCash: null, tradingDays: 0 })
+    expect(summarizeMonth([])).toEqual({ count: 0, announcedCount: 0, pendingCount: 0, avgCash: null, maxCash: null, tradingDays: 0 })
   })
 })

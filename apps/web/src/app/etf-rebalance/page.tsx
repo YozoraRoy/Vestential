@@ -330,18 +330,18 @@ export default function EtfRebalancePage() {
           <section>
             <h2 className="mb-3 text-lg font-bold text-[var(--text-primary)]">{t.crossLinksTitle}</h2>
             <div className="grid gap-3 md:grid-cols-2">
-              <Link href={localizePath(locale, '/daily-movers')} className="rounded-xl border border-white/10 bg-[var(--bg-card)] px-5 py-4 transition hover:border-[var(--accent)]">
+              <Link href={localizePath(locale, '/daily-movers' + '?utm_source=vestential&utm_medium=next_step')} className="rounded-xl border border-white/10 bg-[var(--bg-card)] px-5 py-4 transition hover:border-[var(--accent)]">
                 <div className="font-semibold text-[var(--text-primary)]">/daily-movers</div>
                 <p className="mt-1 text-sm text-[var(--text-secondary)]">{t.dailyMoversDesc}</p>
               </Link>
-              <Link href={localizePath(locale, '/chip-radar')} className="rounded-xl border border-white/10 bg-[var(--bg-card)] px-5 py-4 transition hover:border-[var(--accent)]">
+              <Link href={localizePath(locale, '/chip-radar' + '?utm_source=vestential&utm_medium=next_step')} className="rounded-xl border border-white/10 bg-[var(--bg-card)] px-5 py-4 transition hover:border-[var(--accent)]">
                 <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
                   <Radar className="h-4 w-4 text-[var(--accent)]" />
                   /chip-radar
                 </div>
                 <p className="mt-1 text-sm text-[var(--text-secondary)]">{t.chipRadarDesc}</p>
               </Link>
-              <Link href={localizePath(locale, '/etf-swap')} className="rounded-xl border border-white/10 bg-[var(--bg-card)] px-5 py-4 transition hover:border-[var(--accent)] md:col-span-2">
+              <Link href={localizePath(locale, '/etf-swap' + '?utm_source=vestential&utm_medium=next_step')} className="rounded-xl border border-white/10 bg-[var(--bg-card)] px-5 py-4 transition hover:border-[var(--accent)] md:col-span-2">
                 <div className="font-semibold text-[var(--text-primary)]">/etf-swap</div>
                 <p className="mt-1 text-sm text-[var(--text-secondary)]">{t.swapDesc}</p>
               </Link>

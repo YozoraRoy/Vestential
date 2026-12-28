@@ -22,6 +22,9 @@ import { localizePath } from '@/i18n/paths'
 import type { Locale } from '@/i18n/config'
 import { displayStockLabel, type StockMultilingualName } from '@/lib/stock-display'
 import { resolveInitialSymbol } from '@/lib/dividend-refill-init'
+import { EtfAnnualScorecard } from '@/components/etf-annual-scorecard'
+import { NextSteps } from '@/components/next-steps'
+import { getEtfFact } from '@/lib/etf-facts'
 
 const REFILL_COPY: Record<
   Locale,
@@ -986,6 +989,24 @@ export default function DividendRefillPage() {
 
           {/* 除權息前後窗口報酬統計（#168） */}
           <ExDividendWindowCard symbol={data.symbol} locale={locale} />
+
+          {getEtfFact(data.symbol) && (
+            <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5">
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">{data.symbol} ETF 基本事實</h3>
+              <p className="mt-2 text-sm text-[var(--text-secondary)]">
+                配息頻率：{getEtfFact(data.symbol)!.frequencyLabel}
+                {getEtfFact(data.symbol)!.distributing ? '。常見除息月份見上方股利政策卡（依歷史紀錄）。' : '。收益不分配、設計上不會有除息／填息，不以填息力評論。'}
+              </p>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">基金規模與折溢價需即時淨值資料源，確認可靠來源前本站不顯示，避免錯誤數字。</p>
+            </section>
+          )}
+
+          <EtfAnnualScorecard />
+
+          <NextSteps steps={[
+            { href: '/etf-swap', label: 'ETF 換股試算', desc: '把配息、稅費與機會成本放在同一張表比較兩檔 ETF。' },
+            { href: '/ex-dividend', label: '除息行事曆', desc: '看接下來的除息日、最後買進日與預定入帳日。' },
+          ]} />
 
           {/* 免責四件套 */}
           <footer className="rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)]/50 p-4 text-xs leading-relaxed text-[var(--text-muted)]">
