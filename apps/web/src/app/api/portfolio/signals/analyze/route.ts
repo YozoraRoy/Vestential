@@ -10,20 +10,36 @@ import {
   type BatchSignalAiResult, type SignalAiResult,
 } from '../../../../../lib/portfolio-signal-ai'
 import { reportServerError } from '../../../../../lib/server-alert'
+import {
+  isStaleDailyCache, shouldReuseDailyCache,
+} from '../../../../../lib/portfolio-signal-daily-cache'
 
 export const runtime = 'nodejs'
 export const maxDuration = 120
 
-// 快取以 user_id＋標的/範圍 隔離（記憶體；7 天或持股組合/價格變動標過期，仍可重看不扣額度）
+// 當日快取以 user_id＋標的/範圍 隔離（記憶體）：同一台北日只送一次 AI，
+// 重按回保存結果不重送不扣額度（force 亦然）；隔日標過期可重新分析。
+// AI 失敗降級的確定性摘要不鎖定，同日可重試。
 const cache = new Map<string, SignalAiResult>()
 const batchCache = new Map<string, { result: BatchSignalAiResult; fingerprint: string }>()
 const inFlight = new Set<number>()
+
+/** 產生新結果後清掉非今日條目，避免記憶體快取無限成長。 */
+function pruneDailyCache() {
+  for (const [key, value] of cache) {
+    if (isStaleDailyCache(value)) cache.delete(key)
+  }
+  for (const [key, value] of batchCache) {
+    if (isStaleDailyCache(value.result)) batchCache.delete(key)
+  }
+}
 
 /**
  * POST /api/portfolio/signals/analyze — AI 解讀。
  * 需登入；一般帳號全站共用每日 1 次、管理者無限（#436）。
  * 單檔：{ market: 'tw'|'us', symbol: string, force?: boolean }，計 1 次。
  * 一鍵全分析：{ mode: 'all', scope?: 'all'|'tw'|'us', force?: boolean }。
+ * force 僅對非今日的舊結果有效；今日結果一律回當日快取、不重送 AI。
  *   全分析是一次合併 LLM 呼叫解讀該範圍全部持股（上限 20 檔、依權重取前段），
  *   因此固定計 1 次額度、不按檔數計；快取重看免費，AI 失敗降級並返還。
  */
@@ -35,9 +51,6 @@ async function handlePost(req: Request) {
   const user = await getCurrentUserFromCookies()
   if (!user) return NextResponse.json({ error: 'login required' }, { status: 401 })
   const body = await req.json().catch(() => null)
-  if (inFlight.has(user.id)) {
-    return NextResponse.json({ error: '已有 AI 分析進行中，請稍候' }, { status: 429 })
-  }
   return body?.mode === 'all' ? handleBatch(user, body) : handleSingle(user, body)
 }
 
@@ -53,14 +66,20 @@ async function handleSingle(user: AuthedUser, body: Record<string, unknown> | nu
 
   const cacheKey = `${user.id}:${market}:${symbol}`
   const cached = cache.get(cacheKey)
-  if (cached && body?.force !== true) {
-    const ageDays = (Date.now() - new Date(cached.generatedAt).getTime()) / 86_400_000
-    const priceMoved = cached.priceAtGeneration > 0
-      ? Math.abs(signal.currentPrice - cached.priceAtGeneration) / cached.priceAtGeneration > 0.1
-      : false
+  if (shouldReuseDailyCache(cached)) {
+    // 今日已分析：同日不重送 AI、不扣額度，force 也不例外
     return NextResponse.json({
-      success: true, result: cached, cached: true, stale: ageDays > 7 || priceMoved,
+      success: true, result: cached, cached: true, stale: false, dailyCache: true,
     })
+  }
+  if (cached && body?.force !== true && isStaleDailyCache(cached)) {
+    // 非今日舊結果：免費重看並標過期，使用者按重新分析才送 AI
+    return NextResponse.json({
+      success: true, result: cached, cached: true, stale: true, dailyCache: false,
+    })
+  }
+  if (inFlight.has(user.id)) {
+    return NextResponse.json({ error: '已有 AI 分析進行中，請稍候' }, { status: 429 })
   }
 
   const quota = await consumeSiteAnalysisQuota(user)
@@ -75,6 +94,7 @@ async function handleSingle(user: AuthedUser, body: Record<string, unknown> | nu
       // AI 失敗降級：返還額度（管理者無限亦返還計數，保持用量正確）
       await refundSiteAnalysisQuota(user.id).catch(() => {})
     }
+    pruneDailyCache()
     cache.set(cacheKey, result)
     return NextResponse.json({ success: true, result, cached: false, stale: false, quota })
   } catch (e) {
@@ -100,12 +120,20 @@ async function handleBatch(user: AuthedUser, body: Record<string, unknown>) {
   const fingerprint = scoped.map((s) => `${s.market}:${s.symbol}`).sort().join(',')
   const cacheKey = `${user.id}:batch:${scope}`
   const cached = batchCache.get(cacheKey)
-  if (cached && body.force !== true) {
-    const ageDays = (Date.now() - new Date(cached.result.generatedAt).getTime()) / 86_400_000
+  if (cached && shouldReuseDailyCache(cached.result)) {
+    // 今日已全分析：同日不重送 AI、不扣額度，持股變動或 force 也不例外；
+    // 新加入的持股可改用單檔解讀，全分析明日再更新。
     return NextResponse.json({
-      success: true, result: cached.result, cached: true,
-      stale: ageDays > 7 || cached.fingerprint !== fingerprint,
+      success: true, result: cached.result, cached: true, stale: false, dailyCache: true,
     })
+  }
+  if (cached && body.force !== true && isStaleDailyCache(cached.result)) {
+    return NextResponse.json({
+      success: true, result: cached.result, cached: true, stale: true, dailyCache: false,
+    })
+  }
+  if (inFlight.has(user.id)) {
+    return NextResponse.json({ error: '已有 AI 分析進行中，請稍候' }, { status: 429 })
   }
 
   // 一次合併呼叫固定計 1 次（BATCH_QUOTA_COST），不按檔數計
@@ -120,6 +148,7 @@ async function handleBatch(user: AuthedUser, body: Record<string, unknown>) {
     if (result.source === 'deterministic') {
       await refundSiteAnalysisQuota(user.id).catch(() => {})
     }
+    pruneDailyCache()
     batchCache.set(cacheKey, { result, fingerprint })
     return NextResponse.json({ success: true, result, cached: false, stale: false, quota })
   } catch (e) {
