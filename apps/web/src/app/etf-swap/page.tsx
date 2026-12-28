@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { useI18n } from '@/i18n/LanguageProvider'
 import { isNonDistributingEtf } from '@/lib/non-distributing-etfs'
+import { NextSteps } from '@/components/next-steps'
 import {
   annualAfterTaxCashflow, annualNetAdvantage, breakevenYears, ETF_PRESETS, periodResult, scenarioTable, swapCosts,
   type SwapInput,
@@ -315,6 +316,10 @@ export default function EtfSwapPage() {
         </ol>
       </section>
 
+      <NextSteps steps={[
+        { href: '/etf-rebalance', label: 'ETF 換股追蹤', desc: '看成分股調整事件與生效日，換股前先確認名單是否定版。' },
+        { href: '/dividend-refill', label: '填息回顧', desc: '查目標 ETF 歷年除息後填息紀錄與配息組成。' },
+      ]} />
       <p className="mt-6 text-xs leading-5 text-[var(--text-secondary)]">{t.taxNote}</p>
     </main>)
 }

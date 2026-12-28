@@ -65,8 +65,10 @@ export default async function ExDividendMonthPage({ params }: { params: Promise<
         {p.year} 年 {p.month} 月除息月曆
       </h1>
       <p className="text-sm text-[var(--text-secondary)] leading-relaxed mb-6">
-        本月共 {summary.count} 家公司除息（分布於 {summary.tradingDays} 個除息日），平均現金股利 {fmt(summary.avgCash, 4)} 元，
-        最高 {fmt(summary.maxCash, 4)} 元。點公司代號可看估值帶與歷年填息紀錄；除息前請留意最後買進日。
+        本月共 {summary.count} 家公司除息（分布於 {summary.tradingDays} 個除息日）
+        {summary.announcedCount > 0 && <>，已公告 {summary.announcedCount} 家平均現金股利 {fmt(summary.avgCash, 4)} 元、最高 {fmt(summary.maxCash, 4)} 元</>}
+        {summary.pendingCount > 0 && <>，另 {summary.pendingCount} 家金額待公告（不計入平均）</>}。
+        點公司代號可看估值帶與歷年填息紀錄；除息前請留意最後買進日與預定入帳日。
       </p>
 
       <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
@@ -77,6 +79,8 @@ export default async function ExDividendMonthPage({ params }: { params: Promise<
               <th className="px-4 py-2 font-medium">公司</th>
               <th className="px-4 py-2 font-medium">現金股利（元）</th>
               <th className="px-4 py-2 font-medium">最後買進日</th>
+              <th className="px-4 py-2 font-medium">預定入帳日</th>
+              <th className="px-4 py-2 font-medium">填息回顧</th>
             </tr>
           </thead>
           <tbody>
@@ -96,8 +100,10 @@ export default async function ExDividendMonthPage({ params }: { params: Promise<
                       </Link>
                     )}
                   </td>
-                  <td className="px-4 py-2">{fmt(r.cashDividend, 4)}</td>
+                  <td className="px-4 py-2">{r.announced ? fmt(r.cashDividend, 4) : <span className="text-[var(--text-secondary)]">待公告</span>}</td>
                   <td className="px-4 py-2 whitespace-nowrap">{r.lastBuyDate}</td>
+                  <td className="px-4 py-2 whitespace-nowrap">{r.payDate ?? '待公告'}</td>
+                  <td className="px-4 py-2 whitespace-nowrap"><Link className="text-[var(--accent)]" href={`/dividend-refill?symbol=${r.symbol}&utm_source=vestential&utm_medium=next_step`}>填息紀錄 →</Link></td>
                 </tr>
               )
             })}

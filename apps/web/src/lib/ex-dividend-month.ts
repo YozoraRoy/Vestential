@@ -33,7 +33,10 @@ export function shiftMonth(key: string, delta: number): string {
 export interface MonthDividendRow {
   symbol: string
   exDate: string
+  /** <=0 代表金額尚未公告（TWSE 預告佔位），顯示「待公告」且不計入平均。 */
   cashDividend: number
+  announced: boolean
+  payDate: string | null
   lastBuyDate: string
 }
 
@@ -47,6 +50,8 @@ export async function getMonthDividends(key: string): Promise<MonthDividendRow[]
       symbol: r.symbol,
       exDate: r.ex_date,
       cashDividend: r.cash_dividend,
+      announced: r.cash_dividend > 0,
+      payDate: r.pay_date ?? null,
       lastBuyDate: computeExLastBuyDate(r.ex_date, isTwseTradingDay),
     }))
     .sort((a, b) => a.exDate.localeCompare(b.exDate) || b.cashDividend - a.cashDividend)
@@ -54,18 +59,23 @@ export async function getMonthDividends(key: string): Promise<MonthDividendRow[]
 
 export interface MonthSummary {
   count: number
+  announcedCount: number
+  pendingCount: number
   avgCash: number | null
   maxCash: number | null
   tradingDays: number
 }
 
 export function summarizeMonth(rows: MonthDividendRow[]): MonthSummary {
-  if (rows.length === 0) return { count: 0, avgCash: null, maxCash: null, tradingDays: 0 }
-  const total = rows.reduce((a, r) => a + r.cashDividend, 0)
+  if (rows.length === 0) return { count: 0, announcedCount: 0, pendingCount: 0, avgCash: null, maxCash: null, tradingDays: 0 }
+  const announced = rows.filter((r) => r.cashDividend > 0)
+  const total = announced.reduce((a, r) => a + r.cashDividend, 0)
   return {
     count: rows.length,
-    avgCash: total / rows.length,
-    maxCash: Math.max(...rows.map((r) => r.cashDividend)),
+    announcedCount: announced.length,
+    pendingCount: rows.length - announced.length,
+    avgCash: announced.length ? total / announced.length : null,
+    maxCash: announced.length ? Math.max(...announced.map((r) => r.cashDividend)) : null,
     tradingDays: new Set(rows.map((r) => r.exDate)).size,
   }
 }
