@@ -30,6 +30,15 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: '2026-12-28-portfolio-ai-signals-batch',
+    date: '2026-12-28',
+    category: 'improvement',
+    title: 'AI 持股訊號加台股／美股頁籤與一鍵全分析',
+    summary: '持股訊號可依全部／台股／美股切換；新增「一鍵全分析」一次合併解讀目前頁籤全部持股（上限 20 檔），固定扣 1 次額度、不按檔數計，一般帳號每日 1 次也能看完整組合，重看已保存結果不扣額度。頁面新增「規則與數據判斷方式」說明分數、估值區間、資料來源與額度算法。',
+    href: '/portfolio',
+    ctaLabel: '查看持股訊號',
+  },
+  {
     id: '2026-12-28-portfolio-ai-signals',
     date: '2026-12-28',
     category: 'feature',

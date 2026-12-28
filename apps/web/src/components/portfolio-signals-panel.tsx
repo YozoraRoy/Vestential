@@ -13,34 +13,98 @@ const COPY = {
   'zh-TW': {
     title: 'AI 持股訊號', loading: '載入持股訊號…', empty: '尚無持股，先於持股總覽新增台股或美股持股。',
     symbol: '標的', price: '現價', pnl: '損益%', weight: '權重', score: '偏多偏空', label: '狀態',
-    range: '歷史估值參考區間', pe: '本益比', ai: 'AI 解讀', aiRunning: 'AI 解讀中…', retry: '重新分析',
+    range: '歷史估值參考區間', pe: '本益比', ai: '解讀', aiFull: 'AI 解讀此檔', aiRunning: '分析中…', retry: '重新分析',
     stale: '結果已過期（逾 7 天或價格變動逾 10%），可重新分析', cached: '已保存結果（不扣額度）',
     disclaimer: '統計方法：估值 40%（PE/PEG/PB 與歷史百分位）＋趨勢 35%（均線/報酬/52週位置）＋體質 25%（不含估值維度）。歷史估值參考區間非分析師目標價；本頁為客觀狀態檢視，非投資建議。覆蓋：上市台股有 TWSE BWIBBU 近 18 個月歷史區間，上櫃與美股為靜態估值對照。',
     terms: '服務條款', cost: '成本', concentration: '集中警示', coverage: '覆蓋',
     bullish: '偏多理由', bearish: '偏空理由', risks: '風險', watch: '觀察點',
     loginHint: 'AI 解讀需登入（一般每日 1 次／管理者無限）',
+    tabAll: '全部', tabTw: '台股', tabUs: '美股', tabEmpty: '此市場尚無持股。',
+    batch: '一鍵全分析', batchRunning: '全分析中…',
+    batchHint: '一次合併解讀目前頁籤全部持股，固定扣 1 次額度（不按檔數計）；重看已保存結果不扣額度。',
+    batchIncluded: (a: number, b: number) => `納入 ${a} / ${b} 檔${a < b ? '（依權重取前 20 檔）' : ''}`,
+    rulesTitle: '規則與數據判斷方式（點開看）',
+    rules: [
+      '分數怎麼來：總分 -100～+100，由程式依公開法則計算、AI 不參與計分。估值 40%＋趨勢 35%＋體質 25%，缺值的維度不當 0 分，依實際有資料的維度權重重新平均。',
+      '估值（40%）：以 Forward PE（無則 Trailing PE）對數尺度計分（PE 10 約 +50、20 約 0、40 約 -60），輔以 PEG（1 約 +50）；金融股改以 PB 為主。上市台股另計歷史 PE/PB 百分位（TWSE BWIBBU 近 18 個月，百分位越低越便宜、分數越高）；上櫃與美股無歷史 band，改靜態估值對照並明示。PE 為負（虧損）不計估值分。',
+      '趨勢（35%）：現價相對 MA20／60／240 的乖離（年線權重最高）、近 6 月報酬、52 週價格位置（越接近高點分數越高）。',
+      '體質（25%）：沿用持股健檢的獲利能力、財務安全、股東回報三維（刻意排除估值維度，避免與估值 40% 重複計分）。',
+      '狀態標籤：≥50 偏多（強）、20～49 偏多、-19～19 中性、-49～-20 偏空、≤-50 偏空（強）。這是客觀狀態描述，不是買賣指令。單檔權重 ≥30% 另標集中警示，與分數分開、不扣分。',
+      '資料不足：有效權重覆蓋 <60% 不給總分、標「資料不足」，不硬湊。ETF 不套本益比、不給總分，改趨勢／配息殖利率／52 週回撤三卡。',
+      '歷史估值參考區間：每股盈餘（或淨值）× 歷史 PE（或 PB）的 P20／P50／P80，僅上市台股且樣本 ≥60 才產出；PE ≤0 或 >100、Forward 與 Trailing PE 落差逾 2 倍時不產出。它不是分析師目標價。',
+      '數據來源：持股與成本來自你的持股紀錄；基本面與歷史價來自 Yahoo Finance；歷史 PE/PB 來自證交所 BWIBBU。展開任一列可看該檔覆蓋率、各維度分數與判斷註記、公式與樣本數。',
+      'AI 的角色：AI 只解讀程式算好的數據包，不得引入包外數字（系統會做數字白名單檢查，超出容差就重試，仍失敗改給確定性摘要）。',
+      '額度怎麼扣：確定性訊號與圖表免費、免登入可看。AI 解讀需登入，一般帳號全站共用每日 1 次、管理者無限（用量照常記錄）。單檔解讀扣 1 次；一鍵全分析是一次合併呼叫解讀目前頁籤全部持股（上限 20 檔、依權重取前段），固定扣 1 次、不按檔數計——所以一般帳號每天也能用一次全分析看完整組合，逐檔深入再用單檔解讀。重看已保存結果不扣額度；結果逾 7 天、價格變動逾 10%（全分析為持股組合變動）會標過期，重新分析才再扣。AI 失敗降級時自動返還額度。',
+    ],
   },
   en: {
     title: 'AI Holding Signals', loading: 'Loading signals…', empty: 'No holdings yet. Add Taiwan or US holdings first.',
     symbol: 'Symbol', price: 'Price', pnl: 'P&L %', weight: 'Weight', score: 'Bull/Bear', label: 'State',
-    range: 'Historical valuation range', pe: 'P/E', ai: 'AI Read', aiRunning: 'Analyzing…', retry: 'Re-analyze',
+    range: 'Historical valuation range', pe: 'P/E', ai: 'AI', aiFull: 'AI read for this holding', aiRunning: 'Working…', retry: 'Re-analyze',
     stale: 'Result is stale (>7 days or price moved >10%)', cached: 'Saved result (no quota used)',
     disclaimer: 'Method: valuation 40% + trend 35% + quality 25% (excl. valuation). Historical valuation range is not an analyst target price; not investment advice. TW listed stocks use TWSE BWIBBU 18-month history; OTC/US use static valuation.',
     terms: 'Terms', cost: 'Cost', concentration: 'Concentration', coverage: 'Coverage',
     bullish: 'Bullish points', bearish: 'Bearish points', risks: 'Risks', watch: 'Watch points',
     loginHint: 'AI read requires sign-in (regular 1/day, admins unlimited)',
+    tabAll: 'All', tabTw: 'Taiwan', tabUs: 'US', tabEmpty: 'No holdings in this market yet.',
+    batch: 'Analyze all', batchRunning: 'Analyzing all…',
+    batchHint: 'One combined read of every holding in this tab; costs 1 quota unit total, not per holding. Re-viewing a saved result is free.',
+    batchIncluded: (a: number, b: number) => `Covered ${a} / ${b} holdings${a < b ? ' (top 20 by weight)' : ''}`,
+    rulesTitle: 'How scores and data are judged (tap to expand)',
+    rules: [
+      'Score: -100 to +100, computed by fixed rules; AI never scores. Valuation 40% + trend 35% + quality 25%. Missing dimensions are excluded and weights re-normalized, never treated as 0.',
+      'Valuation (40%): Forward P/E (else trailing) on a log scale (P/E 10 ≈ +50, 20 ≈ 0, 40 ≈ -60), plus PEG; financials use P/B. TW listed stocks also use their 18-month TWSE BWIBBU P/E/P/B percentile; OTC and US stocks use static valuation, labelled as such. Negative P/E scores nothing.',
+      'Trend (35%): price vs MA20/60/240 (longest weighted most), 6-month return, and position within the 52-week range.',
+      'Quality (25%): profitability, financial safety and shareholder return from the holding health check, excluding its valuation dimension to avoid double counting.',
+      'Labels: ≥50 strongly bullish, 20–49 bullish, -19–19 neutral, -49–-20 bearish, ≤-50 strongly bearish. Objective states, not trade instructions. Weight ≥30% adds a separate concentration warning without changing the score.',
+      'Insufficient data: coverage below 60% of total weight means no score. ETFs get trend/yield/drawdown cards instead of a P/E score.',
+      'Historical valuation range: EPS (or book value) × historical P/E (or P/B) P20/P50/P80, only for TW listed stocks with ≥60 samples; suppressed when P/E ≤0 or >100 or forward/trailing P/E differ by >2×. Not an analyst target price.',
+      'Sources: your holding records; Yahoo Finance fundamentals and price history; TWSE BWIBBU for historical multiples. Expand any row for coverage, dimension scores, formula and sample size.',
+      'AI role: interprets the computed packet only; numbers are whitelist-checked, with retry then a deterministic fallback summary.',
+      'Quota: signals and charts are free. AI reads need sign-in: regular accounts share 1/day site-wide, admins are unlimited (usage still recorded). A single-holding read costs 1. Analyze-all is one combined call for the whole tab (max 20 holdings by weight) and also costs exactly 1, not per holding. Re-viewing saved results is free; stale results (>7 days, >10% price move, or changed holdings for analyze-all) only cost again when re-run. Failed AI reads are refunded.',
+    ],
   },
   ja: {
     title: 'AI 保有銘柄シグナル', loading: '読み込み中…', empty: '保有銘柄がありません。',
     symbol: '銘柄', price: '現在値', pnl: '損益%', weight: '比率', score: '強弱', label: '状態',
-    range: '過去バリュエーション参考レンジ', pe: 'PER', ai: 'AI 解釈', aiRunning: '分析中…', retry: '再分析',
+    range: '過去バリュエーション参考レンジ', pe: 'PER', ai: 'AI', aiFull: 'この銘柄をAI解釈', aiRunning: '分析中…', retry: '再分析',
     stale: '結果は古くなっています', cached: '保存済み結果（枠消費なし）',
     disclaimer: '算出方法：バリュエーション40%＋トレンド35%＋体質25%。参考レンジはアナリスト目標株価ではなく、投資助言ではありません。',
     terms: '利用規約', cost: '取得単価', concentration: '集中警告', coverage: 'カバー率',
     bullish: '強気材料', bearish: '弱気材料', risks: 'リスク', watch: '注目点',
     loginHint: 'AI解釈はログイン必須（一般1日1回／管理者は無制限）',
+    tabAll: 'すべて', tabTw: '台湾株', tabUs: '米国株', tabEmpty: 'この市場の保有銘柄はありません。',
+    batch: '一括AI分析', batchRunning: '一括分析中…',
+    batchHint: '現在のタブの全保有銘柄を1回の呼び出しで解釈し、枠は銘柄数によらず1回分のみ。保存済み結果の再表示は無料。',
+    batchIncluded: (a: number, b: number) => `対象 ${a} / ${b} 銘柄${a < b ? '（比率上位20銘柄）' : ''}`,
+    rulesTitle: '算出ルールとデータ判定（タップで展開）',
+    rules: [
+      'スコア：-100〜+100 を固定ルールで計算し、AIは採点しません。バリュエーション40%＋トレンド35%＋体質25%。欠けた次元は0扱いせず、残りの重みで再平均します。',
+      'バリュエーション（40%）：予想PER（なければ実績PER）を対数尺度で採点（PER10≈+50、20≈0、40≈-60）、PEGを補助、金融株はPBR中心。台湾上場株はTWSE BWIBBU過去18か月のPER/PBRパーセンタイルも使用。店頭・米国株は静的評価で明示。PERマイナスは採点なし。',
+      'トレンド（35%）：MA20/60/240との乖離、6か月リターン、52週レンジ内の位置。',
+      '体質（25%）：収益力・財務安全性・株主還元（バリュエーション次元は二重計上回避のため除外）。',
+      'ラベル：50以上 強気（強）、20〜49 強気、-19〜19 中立、-49〜-20 弱気、-50以下 弱気（強）。売買指示ではありません。比率30%以上は集中警告を別途表示。',
+      'データ不足：カバー率60%未満はスコアなし。ETFはPERで採点せずトレンド/利回り/下落率の3カード。',
+      '参考レンジ：EPS（またはBPS）×過去PER（PBR）のP20/P50/P80。台湾上場かつサンプル60以上のみ。PER≤0・100超、予想/実績PER差2倍超では非表示。アナリスト目標株価ではありません。',
+      'データ源：保有記録、Yahoo Finance、TWSE BWIBBU。各行を展開するとカバー率・次元別スコア・式・サンプル数を確認できます。',
+      'AIの役割：計算済みデータの解釈のみ。数値はホワイトリスト照合し、失敗時は再試行のうえ確定性サマリーに降格します。',
+      '枠：シグナルとチャートは無料。AI解釈はログイン必須で一般は全サイト共通1日1回、管理者は無制限（利用記録あり）。個別解釈は1回分。一括AI分析はタブ全体を1回で解釈（上限20銘柄）し、銘柄数によらず1回分のみ。保存済み再表示は無料、古い結果の再分析時のみ消費、AI失敗時は返還します。',
+    ],
   },
 } as const
+
+type MarketTab = 'all' | 'tw' | 'us'
+
+interface BatchAiState {
+  result: {
+    summary: string; bullishPoints: string[]; bearishPoints: string[]
+    risks: string[]; watchPoints: string[]
+    perHolding: Array<{ market: string; symbol: string; score: number | null; label: string; note: string }>
+    source: string; generatedAt: string; includedCount: number; totalCount: number
+  }
+  cached: boolean
+  stale: boolean
+}
 
 interface AiState {
   result: {
@@ -118,6 +182,10 @@ export function PortfolioSignalsPanel({ locale }: { locale: Locale }) {
   const [aiByKey, setAiByKey] = useState<Record<string, AiState>>({})
   const [aiLoading, setAiLoading] = useState<string | null>(null)
   const [aiError, setAiError] = useState<string | null>(null)
+  const [tab, setTab] = useState<MarketTab>('all')
+  const [batchByTab, setBatchByTab] = useState<Partial<Record<MarketTab, BatchAiState>>>({})
+  const [batchLoading, setBatchLoading] = useState(false)
+  const [batchError, setBatchError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -131,14 +199,20 @@ export function PortfolioSignalsPanel({ locale }: { locale: Locale }) {
     return () => { cancelled = true }
   }, [])
 
+  const counts = useMemo(() => ({
+    all: signals?.length ?? 0,
+    tw: signals?.filter((x) => x.market === 'tw').length ?? 0,
+    us: signals?.filter((x) => x.market === 'us').length ?? 0,
+  }), [signals])
+
   const sorted = useMemo(() => {
-    const arr = [...(signals ?? [])]
+    const arr = (signals ?? []).filter((x) => tab === 'all' || x.market === tab)
     arr.sort((a, b) => {
       const av = a.score ?? -999, bv = b.score ?? -999
       return sortAsc ? av - bv : bv - av
     })
     return arr
-  }, [signals, sortAsc])
+  }, [signals, sortAsc, tab])
 
   const runAi = useCallback(async (s: HoldingSignal, force = false) => {
     const key = `${s.market}:${s.symbol}`
@@ -159,12 +233,83 @@ export function PortfolioSignalsPanel({ locale }: { locale: Locale }) {
     }
   }, [])
 
+  const runBatch = useCallback(async (force = false) => {
+    setBatchLoading(true); setBatchError(null)
+    try {
+      const res = await fetch('/api/portfolio/signals/analyze', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'all', scope: tab, force }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(data?.error ?? 'AI failed')
+      setBatchByTab((prev) => ({ ...prev, [tab]: { result: data.result, cached: !!data.cached, stale: !!data.stale } }))
+      window.dispatchEvent(new Event('quota-updated'))
+    } catch (e) {
+      setBatchError(e instanceof Error ? e.message : 'AI failed')
+    } finally {
+      setBatchLoading(false)
+    }
+  }, [tab])
+
   if (error) return <p className="text-sm text-red-400">{error}</p>
   if (signals == null) return <p aria-busy="true" aria-live="polite" className="text-sm text-[var(--text-secondary)]">{t.loading}</p>
   if (signals.length === 0) return <p className="text-sm text-[var(--text-secondary)]">{t.empty}</p>
 
+  const batch = batchByTab[tab]
   return (
     <div>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div role="tablist" aria-label={t.title} className="flex gap-1">
+          {([['all', t.tabAll], ['tw', t.tabTw], ['us', t.tabUs]] as const).map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={tab === key}
+              onClick={() => setTab(key)}
+              className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${tab === key ? 'bg-[var(--accent)] text-white' : 'bg-white/5 text-[var(--text-secondary)]'}`}>
+              {label}（{counts[key]}）
+            </button>
+          ))}
+        </div>
+        <button type="button" disabled={batchLoading || counts[tab] === 0}
+          onClick={() => void runBatch()}
+          className="whitespace-nowrap rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
+          {batchLoading ? t.batchRunning : t.batch}
+        </button>
+        <span className="text-xs text-[var(--text-secondary)]">{t.batchHint}</span>
+      </div>
+      {batchError && <p className="mb-3 text-sm text-red-400">{batchError}</p>}
+      {batch && (
+        <div className="mb-4 rounded-xl border border-white/10 p-3 text-[13px]">
+          <p>{batch.result.summary}</p>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            {t.batchIncluded(batch.result.includedCount, batch.result.totalCount)}
+            {batch.cached ? ` · ${t.cached}` : ''}
+          </p>
+          {batch.stale && (
+            <button type="button" onClick={() => void runBatch(true)} disabled={batchLoading}
+              className="mt-2 whitespace-nowrap rounded bg-white/10 px-2 py-1 text-xs disabled:opacity-50">{t.stale} · {t.retry}</button>
+          )}
+          {([['bullish', batch.result.bullishPoints], ['bearish', batch.result.bearishPoints],
+             ['risks', batch.result.risks], ['watch', batch.result.watchPoints]] as const).map(([k, items]) =>
+            items.length > 0 && (
+              <div key={k} className="mt-2">
+                <p className="font-medium">{t[k]}</p>
+                <ul className="list-disc pl-5">{items.map((x) => <li key={x}>{x}</li>)}</ul>
+              </div>
+            ))}
+          <ul className="mt-3 space-y-1 border-t border-white/10 pt-2">
+            {batch.result.perHolding.map((h) => (
+              <li key={`${h.market}:${h.symbol}`}>
+                <span className="font-medium">{h.symbol}</span>
+                <span className="ml-1 text-xs text-[var(--text-secondary)]">{h.market.toUpperCase()}</span>
+                <span className={`ml-2 font-semibold ${scoreColor(h.score)}`}>{h.score ?? '—'}</span>
+                <span className="ml-2">{h.note}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {sorted.length === 0 ? (
+        <p className="text-sm text-[var(--text-secondary)]">{t.tabEmpty}</p>
+      ) : (
       <div className="overflow-x-auto">
         <table className={tableClass(typo, 'w-full min-w-[760px]')}>
           <thead>
@@ -209,9 +354,9 @@ export function PortfolioSignalsPanel({ locale }: { locale: Locale }) {
                     </td>
                     <td className="px-3 py-2 text-right">{fmt(s.metrics.pe)}{s.metrics.forwardPe != null ? ` / F${fmt(s.metrics.forwardPe)}` : ''}</td>
                     <td className="px-3 py-2 text-right">
-                      <button type="button" disabled={aiLoading === key}
+                      <button type="button" disabled={aiLoading === key} title={t.aiFull} aria-label={`${t.aiFull} ${s.symbol}`}
                         onClick={() => { setExpanded(key); void runAi(s) }}
-                        className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs text-white disabled:opacity-50">
+                        className="whitespace-nowrap rounded-lg bg-[var(--accent)] px-2.5 py-1 text-xs text-white disabled:opacity-50">
                         {aiLoading === key ? t.aiRunning : t.ai}
                       </button>
                     </td>
@@ -268,6 +413,13 @@ export function PortfolioSignalsPanel({ locale }: { locale: Locale }) {
           </tbody>
         </table>
       </div>
+      )}
+      <details className="mt-4 rounded-xl border border-white/10 p-3">
+        <summary className="cursor-pointer text-sm font-medium">{t.rulesTitle}</summary>
+        <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+          {t.rules.map((r) => <li key={r.slice(0, 24)}>{r}</li>)}
+        </ul>
+      </details>
       <p className="mt-4 text-xs leading-relaxed text-[var(--text-secondary)]">
         {t.disclaimer}{' '}
         <Link href={locale === 'zh-TW' ? '/terms' : `/${locale}/terms`} className="underline">{t.terms}</Link>
