@@ -64,7 +64,7 @@ describe('festival decor tokens and containment (#412)', () => {
   })
 })
 
-describe('new year fireworks skyline (mockup A)', () => {
+describe('new year fireworks skyline (mockup B taller)', () => {
   const globals = read('src/app/globals.css')
   const banner = read('src/components/festival-banner.tsx')
   it('defines new-year tokens and scene, contained in banner', () => {
@@ -75,5 +75,12 @@ describe('new year fireworks skyline (mockup A)', () => {
     expect(banner).toContain('festival-skyline')
     expect(banner).toContain('festival-firework')
     expect(banner).toContain("variant === 'new-year'")
+  })
+  it('taller banner, fireworks and 101 not cropped by slice', () => {
+    expect(banner).toContain('min-height: 170px')
+    expect(banner).not.toContain('xMidYMax slice')
+    expect(banner).toContain('festival-tower101')
+    expect(banner).toContain('festival-firework-burst')
+    expect(banner).toContain('festival-newyear-title')
   })
 })

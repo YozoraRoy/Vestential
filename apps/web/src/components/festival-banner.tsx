@@ -142,23 +142,43 @@ function ChristmasNightScene() {
   )
 }
 
-// ─── 新年 A 跨年煙火 × 台北天際線（Roy 2026-12-24 選定示意圖 A）────
-// 深藍夜空＋彩色煙火放射線＋底部城市大樓燈火剪影＋右側節節高升塔樓
-// （101 意象）塔頂煙火，全收在橫幅 overflow-hidden 內；手機剪影縮小
-// 淡化不搶文字；reduced-motion 停煙火閃爍留靜態。
+// ─── 新年 B 加高醒目版（Roy 2026-12-28 選定示意圖 B）──────────────
+// 橫幅約 170px；煙火與 101 各自獨立定位（固定尺寸 SVG），不靠單一
+// slice 裁切——舊版寬螢幕只剩底部、煙火與塔頂被裁掉。大樓層以
+// preserveAspectRatio="none" 拉伸鋪滿寬度（矩形拉伸無礙）；手機隱藏
+// 部分煙火、101 縮小保留；reduced-motion 停閃爍留靜態煙火。
 const FIREWORKS = [
-  { cx: 720, cy: 34, r: 26, color: 'var(--festival-firework-gold)', delay: 0 },
-  { cx: 860, cy: 24, r: 20, color: 'var(--festival-firework-pink)', delay: -1.2 },
-  { cx: 980, cy: 44, r: 30, color: 'var(--festival-firework-cyan)', delay: -2.1 },
-  { cx: 1090, cy: 26, r: 18, color: 'var(--festival-firework-violet)', delay: -0.6 },
-  { cx: 560, cy: 22, r: 16, color: 'var(--festival-firework-cyan)', delay: -2.8 },
+  { left: '41%', top: 14, size: 104, color: 'var(--festival-firework-violet)', delay: -0.6 },
+  { left: '52%', top: 6, size: 148, color: 'var(--festival-firework-gold)', delay: 0 },
+  { left: '65%', top: 12, size: 118, color: 'var(--festival-firework-pink)', delay: -1.2 },
+  { left: '76%', top: 20, size: 128, color: 'var(--festival-firework-cyan)', delay: -2.1 },
 ] as const
 const BUILDINGS = [
   [0, 52, 46], [52, 38, 34], [92, 64, 52], [150, 44, 40], [196, 72, 56],
   [258, 40, 36], [300, 58, 48], [354, 46, 42], [402, 68, 54], [462, 42, 38],
   [506, 60, 50], [562, 48, 44], [612, 74, 58], [676, 44, 40], [722, 62, 52],
   [780, 50, 46], [832, 70, 56], [894, 46, 42], [942, 60, 50], [998, 44, 40],
+  [1044, 58, 48], [1098, 42, 44], [1148, 62, 52],
 ] as const
+
+function Firework({ left, top, size, color, delay }: (typeof FIREWORKS)[number]) {
+  return (
+    <svg
+      className="festival-firework-burst"
+      style={{ left, top, width: size, height: size, animationDelay: `${delay}s` }}
+      viewBox="-50 -50 100 100"
+      focusable="false"
+    >
+      <g className="festival-firework" style={{ animationDelay: `${delay}s` }} stroke={color} strokeWidth="3" strokeLinecap="round">
+        {Array.from({ length: 12 }, (_, k) => {
+          const a = (k / 12) * Math.PI * 2
+          return <line key={k} x1={Math.cos(a) * 14} y1={Math.sin(a) * 14} x2={Math.cos(a) * 44} y2={Math.sin(a) * 44} />
+        })}
+        <circle cx="0" cy="0" r="4.5" fill={color} stroke="none" />
+      </g>
+    </svg>
+  )
+}
 
 function NewYearScene() {
   return (
@@ -166,35 +186,33 @@ function NewYearScene() {
       {STARS.map((st, i) => (
         <span key={i} className="festival-star" style={{ left: `${st.left}%`, top: `${st.top}%`, width: st.size, height: st.size, opacity: st.opacity }} />
       ))}
-      <svg className="festival-skyline" viewBox="0 0 1200 150" preserveAspectRatio="xMidYMax slice" focusable="false">
-        {FIREWORKS.map((f, i) => (
-          <g key={i} className="festival-firework" style={{ animationDelay: `${f.delay}s` }} stroke={f.color} strokeWidth="2.4" strokeLinecap="round">
-            {Array.from({ length: 12 }, (_, k) => {
-              const a = (k / 12) * Math.PI * 2
-              return <line key={k} x1={f.cx + Math.cos(a) * f.r * 0.35} y1={f.cy + Math.sin(a) * f.r * 0.35} x2={f.cx + Math.cos(a) * f.r} y2={f.cy + Math.sin(a) * f.r} />
-            })}
-            <circle cx={f.cx} cy={f.cy} r="3" fill={f.color} stroke="none" />
-          </g>
-        ))}
+      {FIREWORKS.map((f, i) => (
+        <Firework key={i} {...f} />
+      ))}
+      <svg className="festival-skyline" viewBox="0 0 1200 170" preserveAspectRatio="none" focusable="false">
         <g fill="var(--festival-skyline-silhouette)">
           {BUILDINGS.map(([x, h, w], i) => (
-            <rect key={i} x={x} y={150 - h} width={w} height={h} />
+            <rect key={i} x={x} y={170 - h} width={w} height={h} />
           ))}
-          {/* 節節高升塔樓（101 意象）：八段收分＋尖塔 */}
-          <path d="M1046 150 L1052 108 L1048 108 L1054 84 L1050 84 L1056 62 L1052 62 L1058 42 L1061 22 L1064 42 L1070 62 L1066 62 L1072 84 L1068 84 L1074 108 L1070 108 L1076 150 Z" />
-          <rect x="1060" y="10" width="2.5" height="14" />
         </g>
         <g fill="var(--festival-skyline-window)">
           {BUILDINGS.flatMap(([x, h, w], bi) =>
             Array.from({ length: 6 }, (_, k) => (
-              <rect key={`${bi}-${k}`} x={x + 6 + ((k * 13 + bi * 7) % Math.max(8, w - 14))} y={150 - h + 8 + ((k * 17 + bi * 5) % Math.max(10, h - 18))} width="4" height="5" opacity={0.45 + ((k + bi) % 3) * 0.25} />
+              <rect key={`${bi}-${k}`} x={x + 6 + ((k * 13 + bi * 7) % Math.max(8, w - 14))} y={170 - h + 8 + ((k * 17 + bi * 5) % Math.max(10, h - 18))} width="4" height="5" opacity={0.45 + ((k + bi) % 3) * 0.25} />
             )),
           )}
-          {[52, 72, 92, 112, 132].map((y) => (
-            <rect key={y} x="1057" y={y} width="8" height="4" />
+        </g>
+      </svg>
+      {/* 節節高升塔樓（101 意象）：獨立 SVG 完整顯示，不貼右緣、不被關閉鈕遮。 */}
+      <svg className="festival-tower101" viewBox="0 0 100 170" preserveAspectRatio="xMidYMax meet" focusable="false">
+        <path d="M22 170 L30 124 L24 124 L33 96 L27 96 L36 70 L30 70 L39 46 L47 18 L50 8 L53 18 L61 46 L70 70 L64 70 L73 96 L67 96 L76 124 L70 124 L78 170 Z" fill="var(--festival-skyline-silhouette)" stroke="var(--festival-firework-cyan)" strokeWidth="1.6" />
+        <rect x="49" y="0" width="2.5" height="10" fill="var(--festival-firework-gold)" />
+        <g fill="var(--festival-skyline-window)">
+          {[58, 82, 108, 136, 156].map((y) => (
+            <rect key={y} x="40" y={y} width="20" height="5" />
           ))}
         </g>
-        <circle cx="1061" cy="8" r="4" fill="var(--festival-firework-gold)" className="festival-firework" />
+        <circle cx="50" cy="4" r="4" fill="var(--festival-firework-gold)" className="festival-firework" />
       </svg>
     </div>
   )
@@ -252,9 +270,16 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
       {variant === 'new-year' && <NewYearScene />}
       {variant === 'christmas' && <ChristmasGarland />}
       <div className="festival-banner-content relative flex w-full max-w-full box-border items-center">
-        <p className={`m-0 min-w-0 flex-1 leading-relaxed break-words text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.85)] ${variant !== 'mid-autumn' ? 'festival-banner-message text-base font-semibold md:text-lg' : 'text-sm'}`}>
-          {message}
-        </p>
+        {variant === 'new-year' ? (
+          <p className="festival-newyear-message m-0 min-w-0 flex-1 break-words [text-shadow:0_1px_8px_rgba(0,0,0,0.85)]">
+            <span className="festival-newyear-title">{message.split(/[！!]/)[0]}！</span>
+            <span className="festival-newyear-subtitle">{message.split(/[！!]/).slice(1).join('！').trim()}</span>
+          </p>
+        ) : (
+          <p className={`m-0 min-w-0 flex-1 leading-relaxed break-words text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.85)] ${variant !== 'mid-autumn' ? 'festival-banner-message text-base font-semibold md:text-lg' : 'text-sm'}`}>
+            {message}
+          </p>
+        )}
       </div>
       {/* 關閉鈕：右下角小圓鈕（36px 觸控），只留 ✕，三語說明走 aria-label/title。 */}
       <button
@@ -295,18 +320,27 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
         .festival-banner-newyear {
           background: var(--festival-newyear-bg);
           border-bottom: 1px solid var(--festival-banner-border);
-          min-height: 104px;
+          min-height: 170px;
         }
         .festival-skyline { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .festival-firework-burst { position: absolute; }
+        .festival-tower101 { position: absolute; right: 3.5rem; bottom: 0; height: 100%; width: 96px; }
+        .festival-newyear-message { max-width: 40%; }
+        .festival-newyear-title { display: block; color: var(--festival-gold); font-size: clamp(1.9rem, 3.4vw, 2.75rem); font-weight: 800; line-height: 1.15; }
+        .festival-newyear-subtitle { display: block; margin-top: 0.35rem; color: #fff; font-size: clamp(1rem, 1.6vw, 1.25rem); font-weight: 600; line-height: 1.45; }
         .festival-firework { animation: festival-firework-pulse var(--festival-firework-duration) var(--festival-ease) infinite alternate; }
         @keyframes festival-firework-pulse {
           from { opacity: 0.45; }
           to { opacity: 1; }
         }
-        .festival-banner-newyear .festival-banner-content { padding-top: calc(var(--festival-banner-padding-y) + 1.5rem); padding-bottom: calc(var(--festival-banner-padding-y) + 1.25rem); }
+        .festival-banner-newyear .festival-banner-content { align-items: flex-start; padding-top: 1.75rem; padding-bottom: 1.25rem; }
         @media (max-width: 640px) {
           .festival-skyline { opacity: 0.6; }
-          .festival-banner-newyear { min-height: 92px; }
+          .festival-banner-newyear { min-height: 150px; }
+          .festival-newyear-message { max-width: 66%; }
+          .festival-firework-burst:nth-of-type(1), .festival-firework-burst:nth-of-type(3) { display: none; }
+          .festival-firework-burst { transform: scale(0.62); transform-origin: top left; }
+          .festival-tower101 { right: 2.75rem; width: 64px; }
         }
         .festival-garland {
           height: var(--festival-garland-height);
