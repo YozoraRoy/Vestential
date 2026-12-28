@@ -30,6 +30,15 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: '2026-12-29-portfolio-ai-signals-daily-cache',
+    date: '2026-12-29',
+    category: 'improvement',
+    title: 'AI 持股解讀改當日快取，同日不重複分析',
+    summary: '同一檔持股（或同一範圍一鍵全分析）同一天只送一次 AI：同日重按只看保存結果，不重送、不扣額度，按鈕改標「今日已解讀／今日已全分析」；隔日結果標過期可重新分析。AI 失敗降級的摘要不鎖定，可同日重試。',
+    href: '/portfolio',
+    ctaLabel: '查看持股訊號',
+  },
+  {
     id: '2026-12-28-portfolio-ai-signals-batch',
     date: '2026-12-28',
     category: 'improvement',

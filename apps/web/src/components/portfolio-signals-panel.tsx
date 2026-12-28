@@ -6,6 +6,7 @@ import type { HoldingSignal } from '@/lib/portfolio-signals'
 import { SIGNAL_LABEL_ZH } from '@/lib/portfolio-signals'
 import { useTableTypography } from '@/lib/use-table-typography'
 import { tableClass, headTrClass } from '@/lib/table-typography'
+import { isSameTaiwanDay, taiwanDateStrOf } from '@/lib/portfolio-signal-daily-cache'
 
 type Locale = 'zh-TW' | 'en' | 'ja'
 
@@ -14,14 +15,14 @@ const COPY = {
     title: 'AI 持股訊號', loading: '載入持股訊號…', empty: '尚無持股，先於持股總覽新增台股或美股持股。',
     symbol: '標的', price: '現價', pnl: '損益%', weight: '權重', score: '偏多偏空', label: '狀態',
     range: '歷史估值參考區間', pe: '本益比', ai: '解讀', aiFull: 'AI 解讀此檔', aiRunning: '分析中…', retry: '重新分析',
-    stale: '結果已過期（逾 7 天或價格變動逾 10%），可重新分析', cached: '已保存結果（不扣額度）',
+    stale: '結果非今日產生，可重新分析', cached: '今日已保存結果（同日不重送 AI、不扣額度，明日可再分析）', aiToday: '今日已解讀', batchToday: '今日已全分析',
     disclaimer: '統計方法：估值 40%（PE/PEG/PB 與歷史百分位）＋趨勢 35%（均線/報酬/52週位置）＋體質 25%（不含估值維度）。歷史估值參考區間非分析師目標價；本頁為客觀狀態檢視，非投資建議。覆蓋：上市台股有 TWSE BWIBBU 近 18 個月歷史區間，上櫃與美股為靜態估值對照。',
     terms: '服務條款', cost: '成本', concentration: '集中警示', coverage: '覆蓋',
     bullish: '偏多理由', bearish: '偏空理由', risks: '風險', watch: '觀察點',
     loginHint: 'AI 解讀需登入（一般每日 1 次／管理者無限）',
     tabAll: '全部', tabTw: '台股', tabUs: '美股', tabEmpty: '此市場尚無持股。',
     batch: '一鍵全分析', batchRunning: '全分析中…',
-    batchHint: '一次合併解讀目前頁籤全部持股，固定扣 1 次額度（不按檔數計）；重看已保存結果不扣額度。',
+    batchHint: '一次合併解讀目前頁籤全部持股，固定扣 1 次額度（不按檔數計）；同日重按只看保存結果，不重送 AI、不扣額度。',
     batchIncluded: (a: number, b: number) => `納入 ${a} / ${b} 檔${a < b ? '（依權重取前 20 檔）' : ''}`,
     rulesTitle: '規則與數據判斷方式（點開看）',
     rules: [
@@ -34,21 +35,21 @@ const COPY = {
       '歷史估值參考區間：每股盈餘（或淨值）× 歷史 PE（或 PB）的 P20／P50／P80，僅上市台股且樣本 ≥60 才產出；PE ≤0 或 >100、Forward 與 Trailing PE 落差逾 2 倍時不產出。它不是分析師目標價。',
       '數據來源：持股與成本來自你的持股紀錄；基本面與歷史價來自 Yahoo Finance；歷史 PE/PB 來自證交所 BWIBBU。展開任一列可看該檔覆蓋率、各維度分數與判斷註記、公式與樣本數。',
       'AI 的角色：AI 只解讀程式算好的數據包，不得引入包外數字（系統會做數字白名單檢查，超出容差就重試，仍失敗改給確定性摘要）。',
-      '額度怎麼扣：確定性訊號與圖表免費、免登入可看。AI 解讀需登入，一般帳號全站共用每日 1 次、管理者無限（用量照常記錄）。單檔解讀扣 1 次；一鍵全分析是一次合併呼叫解讀目前頁籤全部持股（上限 20 檔、依權重取前段），固定扣 1 次、不按檔數計——所以一般帳號每天也能用一次全分析看完整組合，逐檔深入再用單檔解讀。重看已保存結果不扣額度；結果逾 7 天、價格變動逾 10%（全分析為持股組合變動）會標過期，重新分析才再扣。AI 失敗降級時自動返還額度。',
+      '額度怎麼扣：確定性訊號與圖表免費、免登入可看。AI 解讀需登入，一般帳號全站共用每日 1 次、管理者無限（用量照常記錄）。單檔解讀扣 1 次；一鍵全分析是一次合併呼叫解讀目前頁籤全部持股（上限 20 檔、依權重取前段），固定扣 1 次、不按檔數計——所以一般帳號每天也能用一次全分析看完整組合，逐檔深入再用單檔解讀。同一檔（或同一全分析範圍）同一天只送一次 AI：同日重按只回保存結果、不重送、不扣額度，價格或持股變動也不例外，新加入的持股可改用單檔解讀。隔日結果標過期，按重新分析才再扣。AI 失敗降級的確定性摘要不鎖定、額度自動返還，可同日重試。',
     ],
   },
   en: {
     title: 'AI Holding Signals', loading: 'Loading signals…', empty: 'No holdings yet. Add Taiwan or US holdings first.',
     symbol: 'Symbol', price: 'Price', pnl: 'P&L %', weight: 'Weight', score: 'Bull/Bear', label: 'State',
     range: 'Historical valuation range', pe: 'P/E', ai: 'AI', aiFull: 'AI read for this holding', aiRunning: 'Working…', retry: 'Re-analyze',
-    stale: 'Result is stale (>7 days or price moved >10%)', cached: 'Saved result (no quota used)',
+    stale: 'Result is not from today; you can re-analyze', cached: 'Saved today (same-day re-press does not resend AI or use quota; re-analyze tomorrow)', aiToday: 'Read today', batchToday: 'Analyzed today',
     disclaimer: 'Method: valuation 40% + trend 35% + quality 25% (excl. valuation). Historical valuation range is not an analyst target price; not investment advice. TW listed stocks use TWSE BWIBBU 18-month history; OTC/US use static valuation.',
     terms: 'Terms', cost: 'Cost', concentration: 'Concentration', coverage: 'Coverage',
     bullish: 'Bullish points', bearish: 'Bearish points', risks: 'Risks', watch: 'Watch points',
     loginHint: 'AI read requires sign-in (regular 1/day, admins unlimited)',
     tabAll: 'All', tabTw: 'Taiwan', tabUs: 'US', tabEmpty: 'No holdings in this market yet.',
     batch: 'Analyze all', batchRunning: 'Analyzing all…',
-    batchHint: 'One combined read of every holding in this tab; costs 1 quota unit total, not per holding. Re-viewing a saved result is free.',
+    batchHint: 'One combined read of every holding in this tab; costs 1 quota unit total, not per holding. Same-day re-press only shows the saved result, without resending AI or using quota.',
     batchIncluded: (a: number, b: number) => `Covered ${a} / ${b} holdings${a < b ? ' (top 20 by weight)' : ''}`,
     rulesTitle: 'How scores and data are judged (tap to expand)',
     rules: [
@@ -61,21 +62,21 @@ const COPY = {
       'Historical valuation range: EPS (or book value) × historical P/E (or P/B) P20/P50/P80, only for TW listed stocks with ≥60 samples; suppressed when P/E ≤0 or >100 or forward/trailing P/E differ by >2×. Not an analyst target price.',
       'Sources: your holding records; Yahoo Finance fundamentals and price history; TWSE BWIBBU for historical multiples. Expand any row for coverage, dimension scores, formula and sample size.',
       'AI role: interprets the computed packet only; numbers are whitelist-checked, with retry then a deterministic fallback summary.',
-      'Quota: signals and charts are free. AI reads need sign-in: regular accounts share 1/day site-wide, admins are unlimited (usage still recorded). A single-holding read costs 1. Analyze-all is one combined call for the whole tab (max 20 holdings by weight) and also costs exactly 1, not per holding. Re-viewing saved results is free; stale results (>7 days, >10% price move, or changed holdings for analyze-all) only cost again when re-run. Failed AI reads are refunded.',
+      'Quota: signals and charts are free. AI reads need sign-in: regular accounts share 1/day site-wide, admins are unlimited (usage still recorded). A single-holding read costs 1. Analyze-all is one combined call for the whole tab (max 20 holdings by weight) and also costs exactly 1, not per holding. Each holding (or analyze-all scope) is sent to AI at most once per day: same-day re-press returns the saved result without resending or using quota, even if prices or holdings changed; newly added holdings can use a single-holding read. Next-day results are marked stale and only cost again when re-run. Deterministic fallback summaries are not locked, are refunded, and can be retried the same day.',
     ],
   },
   ja: {
     title: 'AI 保有銘柄シグナル', loading: '読み込み中…', empty: '保有銘柄がありません。',
     symbol: '銘柄', price: '現在値', pnl: '損益%', weight: '比率', score: '強弱', label: '状態',
     range: '過去バリュエーション参考レンジ', pe: 'PER', ai: 'AI', aiFull: 'この銘柄をAI解釈', aiRunning: '分析中…', retry: '再分析',
-    stale: '結果は古くなっています', cached: '保存済み結果（枠消費なし）',
+    stale: '本日の結果ではありません。再分析できます', cached: '本日保存済み（同日の再押下ではAI再送・枠消費なし、再分析は明日）', aiToday: '本日解釈済み', batchToday: '本日一括分析済み',
     disclaimer: '算出方法：バリュエーション40%＋トレンド35%＋体質25%。参考レンジはアナリスト目標株価ではなく、投資助言ではありません。',
     terms: '利用規約', cost: '取得単価', concentration: '集中警告', coverage: 'カバー率',
     bullish: '強気材料', bearish: '弱気材料', risks: 'リスク', watch: '注目点',
     loginHint: 'AI解釈はログイン必須（一般1日1回／管理者は無制限）',
     tabAll: 'すべて', tabTw: '台湾株', tabUs: '米国株', tabEmpty: 'この市場の保有銘柄はありません。',
     batch: '一括AI分析', batchRunning: '一括分析中…',
-    batchHint: '現在のタブの全保有銘柄を1回の呼び出しで解釈し、枠は銘柄数によらず1回分のみ。保存済み結果の再表示は無料。',
+    batchHint: '現在のタブの全保有銘柄を1回の呼び出しで解釈し、枠は銘柄数によらず1回分のみ。同日の再押下は保存済み結果の表示のみで、AI再送・枠消費なし。',
     batchIncluded: (a: number, b: number) => `対象 ${a} / ${b} 銘柄${a < b ? '（比率上位20銘柄）' : ''}`,
     rulesTitle: '算出ルールとデータ判定（タップで展開）',
     rules: [
@@ -88,7 +89,7 @@ const COPY = {
       '参考レンジ：EPS（またはBPS）×過去PER（PBR）のP20/P50/P80。台湾上場かつサンプル60以上のみ。PER≤0・100超、予想/実績PER差2倍超では非表示。アナリスト目標株価ではありません。',
       'データ源：保有記録、Yahoo Finance、TWSE BWIBBU。各行を展開するとカバー率・次元別スコア・式・サンプル数を確認できます。',
       'AIの役割：計算済みデータの解釈のみ。数値はホワイトリスト照合し、失敗時は再試行のうえ確定性サマリーに降格します。',
-      '枠：シグナルとチャートは無料。AI解釈はログイン必須で一般は全サイト共通1日1回、管理者は無制限（利用記録あり）。個別解釈は1回分。一括AI分析はタブ全体を1回で解釈（上限20銘柄）し、銘柄数によらず1回分のみ。保存済み再表示は無料、古い結果の再分析時のみ消費、AI失敗時は返還します。',
+      '枠：シグナルとチャートは無料。AI解釈はログイン必須で一般は全サイト共通1日1回、管理者は無制限（利用記録あり）。個別解釈は1回分。一括AI分析はタブ全体を1回で解釈（上限20銘柄）し、銘柄数によらず1回分のみ。同一銘柄（または同一一括範囲）のAI送信は1日1回まで：同日の再押下は保存済み結果のみ表示し、価格・保有変動があっても再送・消費しません。新規追加銘柄は個別解釈を利用できます。翌日の結果は古いものとして表示され、再分析時のみ消費します。AI失敗時の確定性サマリーは固定されず、返還のうえ同日再試行できます。',
     ],
   },
 } as const
@@ -216,6 +217,12 @@ export function PortfolioSignalsPanel({ locale }: { locale: Locale }) {
 
   const runAi = useCallback(async (s: HoldingSignal, force = false) => {
     const key = `${s.market}:${s.symbol}`
+    // 今日已有 AI 結果：同日不重送，展開看保存結果即可（後端亦有當日快取把關）
+    const existing = aiByKey[key]
+    if (!force && existing?.result.source === 'ai' && isSameTaiwanDay(existing.result.generatedAt)) {
+      setExpanded(key)
+      return
+    }
     setAiLoading(key); setAiError(null)
     try {
       const res = await fetch('/api/portfolio/signals/analyze', {
@@ -231,9 +238,12 @@ export function PortfolioSignalsPanel({ locale }: { locale: Locale }) {
     } finally {
       setAiLoading(null)
     }
-  }, [])
+  }, [aiByKey])
 
   const runBatch = useCallback(async (force = false) => {
+    // 今日已全分析：同日不重送（後端亦有當日快取把關）
+    const existing = batchByTab[tab]
+    if (!force && existing?.result.source === 'ai' && isSameTaiwanDay(existing.result.generatedAt)) return
     setBatchLoading(true); setBatchError(null)
     try {
       const res = await fetch('/api/portfolio/signals/analyze', {
@@ -249,13 +259,14 @@ export function PortfolioSignalsPanel({ locale }: { locale: Locale }) {
     } finally {
       setBatchLoading(false)
     }
-  }, [tab])
+  }, [tab, batchByTab])
 
   if (error) return <p className="text-sm text-red-400">{error}</p>
   if (signals == null) return <p aria-busy="true" aria-live="polite" className="text-sm text-[var(--text-secondary)]">{t.loading}</p>
   if (signals.length === 0) return <p className="text-sm text-[var(--text-secondary)]">{t.empty}</p>
 
   const batch = batchByTab[tab]
+  const batchToday = batch?.result.source === 'ai' && isSameTaiwanDay(batch.result.generatedAt)
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -268,10 +279,10 @@ export function PortfolioSignalsPanel({ locale }: { locale: Locale }) {
             </button>
           ))}
         </div>
-        <button type="button" disabled={batchLoading || counts[tab] === 0}
+        <button type="button" disabled={batchLoading || counts[tab] === 0 || batchToday}
           onClick={() => void runBatch()}
           className="whitespace-nowrap rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
-          {batchLoading ? t.batchRunning : t.batch}
+          {batchLoading ? t.batchRunning : batchToday ? t.batchToday : t.batch}
         </button>
         <span className="text-xs text-[var(--text-secondary)]">{t.batchHint}</span>
       </div>
@@ -281,7 +292,7 @@ export function PortfolioSignalsPanel({ locale }: { locale: Locale }) {
           <p>{batch.result.summary}</p>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
             {t.batchIncluded(batch.result.includedCount, batch.result.totalCount)}
-            {batch.cached ? ` · ${t.cached}` : ''}
+            {batch.cached && !batch.stale ? ` · ${t.cached}` : ''} · {taiwanDateStrOf(new Date(batch.result.generatedAt)) ?? ''}
           </p>
           {batch.stale && (
             <button type="button" onClick={() => void runBatch(true)} disabled={batchLoading}
@@ -331,6 +342,7 @@ export function PortfolioSignalsPanel({ locale }: { locale: Locale }) {
             {sorted.map((s) => {
               const key = `${s.market}:${s.symbol}`
               const ai = aiByKey[key]
+              const aiToday = ai?.result.source === 'ai' && isSameTaiwanDay(ai.result.generatedAt)
               return (
                 <Fragment key={key}>
                   <tr className="border-b border-white/5 tabular-nums">
@@ -357,7 +369,7 @@ export function PortfolioSignalsPanel({ locale }: { locale: Locale }) {
                       <button type="button" disabled={aiLoading === key} title={t.aiFull} aria-label={`${t.aiFull} ${s.symbol}`}
                         onClick={() => { setExpanded(key); void runAi(s) }}
                         className="whitespace-nowrap rounded-lg bg-[var(--accent)] px-2.5 py-1 text-xs text-white disabled:opacity-50">
-                        {aiLoading === key ? t.aiRunning : t.ai}
+                        {aiLoading === key ? t.aiRunning : aiToday ? t.aiToday : t.ai}
                       </button>
                     </td>
                   </tr>
@@ -387,7 +399,7 @@ export function PortfolioSignalsPanel({ locale }: { locale: Locale }) {
                             {ai && (
                               <div className="rounded-xl border border-white/10 p-3">
                                 <p>{ai.result.summary}</p>
-                                {ai.cached && <p className="mt-1 text-xs text-[var(--text-secondary)]">{t.cached}</p>}
+                                {ai.cached && !ai.stale && <p className="mt-1 text-xs text-[var(--text-secondary)]">{t.cached} · {taiwanDateStrOf(new Date(ai.result.generatedAt)) ?? ''}</p>}
                                 {ai.stale && (
                                   <button type="button" onClick={() => void runAi(s, true)}
                                     className="mt-2 rounded bg-white/10 px-2 py-1 text-xs">{t.stale} · {t.retry}</button>
