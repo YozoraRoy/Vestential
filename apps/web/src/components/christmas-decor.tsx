@@ -1,4 +1,4 @@
-// ─── 聖誕雪花（12/24–12/30，server component，純 CSS）──────────────
+// ─── 聖誕雪花（12/24–12/26，server component，純 CSS）──────────────
 // #412 重設計：燈飾已移入 FestivalBanner 橫幅內（垂弧燈串收在橫幅
 // overflow-hidden 內），不再有 fixed 全寬燈列溢出到 header 之上；
 // 本元件僅保留全站低密度雪花。z-index 用 --festival-z-snow（20，

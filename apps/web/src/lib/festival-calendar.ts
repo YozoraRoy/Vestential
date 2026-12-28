@@ -43,20 +43,20 @@ export function isMidAutumnDay(dateStr: string): boolean {
   return dateStr in MID_AUTUMN_DAYS
 }
 
-/** 聖誕主題區間（每年 12/24–12/30，含首尾，Asia/Taipei 日期字串判斷）。 */
+/** 聖誕主題區間（每年 12/24–12/26，含首尾，Asia/Taipei 日期字串判斷）。 */
 export function isChristmasDay(dateStr: string): boolean {
   const md = dateStr.slice(5)
-  return md >= '12-24' && md <= '12-30'
+  return md >= '12-24' && md <= '12-26'
 }
 
-/** 新年主題區間（每年 12/31–1/2，含首尾，Asia/Taipei 日期字串判斷）。 */
+/** 新年主題區間（每年 12/27–1/2，含首尾，Asia/Taipei 日期字串判斷）。 */
 export function isNewYearDay(dateStr: string): boolean {
   const md = dateStr.slice(5)
-  return md === '12-31' || md === '01-01' || md === '01-02'
+  return (md >= '12-27' && md <= '12-31') || md === '01-01' || md === '01-02'
 }
 
 /**
- * 判斷給定 Taipei 日期字串命中的節慶（中秋＋聖誕 12/24–12/30＋新年 12/31–1/2）。
+ * 判斷給定 Taipei 日期字串命中的節慶（中秋＋聖誕 12/24–12/26＋新年 12/27–1/2）。
  * 非節日回傳 null。
  */
 export function getTodayFestival(todayTaipeiStr: string): FestivalDay | null {
