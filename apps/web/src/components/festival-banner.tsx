@@ -160,6 +160,22 @@ const BUILDINGS = [
   [780, 50, 46], [832, 70, 56], [894, 46, 42], [942, 60, 50], [998, 44, 40],
   [1044, 58, 48], [1098, 42, 44], [1148, 62, 52],
 ] as const
+// 101 竹節塔身（B 粗線醒目版，Roy 2026-12-29 選定示意圖 B）：8 節、
+// 每節上寬下窄外張、節間內縮一步形成鋸齒輪廓，整體僅微收不收尖；
+// 階梯塔冠＋細尖塔（無頂球）、寬梯形裙樓。舊版連續收尖成三角形、
+// 置中金槓像吊飾，看起來像聖誕樹。座標依示意圖幾何換算（viewBox
+// 100×170，塔高 164、塔身最寬 46、裙樓 10%／塔身 68%／塔冠 13%／
+// 尖塔 9%）；seam 為節頂整寬金色接縫線 [x1, x2, y]。
+const TOWER101_SEGMENTS = [
+  { d: 'M30.7 153.6 L69.3 153.6 L73 139.7 L27 139.7 Z', seam: [27, 73, 139.7] },
+  { d: 'M31.1 139.7 L68.9 139.7 L72.5 125.7 L27.5 125.7 Z', seam: [27.5, 72.5, 125.7] },
+  { d: 'M31.5 125.7 L68.5 125.7 L72 111.8 L28 111.8 Z', seam: [28, 72, 111.8] },
+  { d: 'M32 111.8 L68 111.8 L71.5 97.8 L28.5 97.8 Z', seam: [28.5, 71.5, 97.8] },
+  { d: 'M32.4 97.8 L67.6 97.8 L71 83.9 L29 83.9 Z', seam: [29, 71, 83.9] },
+  { d: 'M32.8 83.9 L67.2 83.9 L70.5 70 L29.5 70 Z', seam: [29.5, 70.5, 70] },
+  { d: 'M33.2 70 L66.8 70 L70 56 L30 56 Z', seam: [30, 70, 56] },
+  { d: 'M33.7 56 L66.3 56 L69.5 42.1 L30.5 42.1 Z', seam: [30.5, 69.5, 42.1] },
+] as const
 
 function Firework({ left, top, size, color, delay }: (typeof FIREWORKS)[number]) {
   return (
@@ -203,16 +219,42 @@ function NewYearScene() {
           )}
         </g>
       </svg>
-      {/* 節節高升塔樓（101 意象）：獨立 SVG 完整顯示，不貼右緣、不被關閉鈕遮。 */}
+      {/* 台北 101（B 粗線醒目版）：8 節竹節＋裙樓＋階梯塔冠＋細尖塔，
+          獨立 SVG 完整顯示，不貼右緣、不被關閉鈕遮。 */}
       <svg className="festival-tower101" viewBox="0 0 100 170" preserveAspectRatio="xMidYMax meet" focusable="false">
-        <path d="M22 170 L30 124 L24 124 L33 96 L27 96 L36 70 L30 70 L39 46 L47 18 L50 8 L53 18 L61 46 L70 70 L64 70 L73 96 L67 96 L76 124 L70 124 L78 170 Z" fill="var(--festival-skyline-silhouette)" stroke="var(--festival-firework-cyan)" strokeWidth="1.6" />
-        <rect x="49" y="0" width="2.5" height="10" fill="var(--festival-firework-gold)" />
+        {/* 裙樓（寬梯形底座） */}
+        <path d="M6.3 170 L93.7 170 L83.4 153.6 L16.7 153.6 Z" fill="var(--festival-tower-podium)" stroke="var(--festival-tower-edge)" strokeWidth="2.2" />
+        <line x1="16.7" y1="153.6" x2="83.4" y2="153.6" stroke="var(--festival-gold)" strokeWidth="2.6" />
         <g fill="var(--festival-skyline-window)">
-          {[58, 82, 108, 136, 156].map((y) => (
-            <rect key={y} x="40" y={y} width="20" height="5" />
+          {[22, 36, 50, 64, 76].map((x, i) => (
+            <rect key={x} x={x} y={159 + (i % 2) * 5} width="4" height="3" opacity="0.8" />
           ))}
         </g>
-        <circle cx="50" cy="4" r="4" fill="var(--festival-firework-gold)" className="festival-firework" />
+        {/* 8 節塔身：粗邊青綠玻璃、節頂整寬金縫 */}
+        {TOWER101_SEGMENTS.map((seg, i) => (
+          <g key={i}>
+            <path d={seg.d} fill={i % 2 === 0 ? 'var(--festival-tower-glass)' : 'var(--festival-tower-glass-alt)'} stroke="var(--festival-tower-edge)" strokeWidth="2.2" />
+            <line x1={seg.seam[0]} y1={seg.seam[2]} x2={seg.seam[1]} y2={seg.seam[2]} stroke="var(--festival-gold)" strokeWidth="2.6" />
+          </g>
+        ))}
+        {/* 直向窗格線＋窗光點 */}
+        <g stroke="var(--festival-tower-edge)" strokeWidth="1" opacity="0.35">
+          {[38, 50, 62].map((x) => (
+            <line key={x} x1={x} y1="44" x2={x} y2="152" />
+          ))}
+        </g>
+        <g fill="var(--festival-skyline-window)">
+          {[48, 62, 76, 90, 104, 118, 132, 146].map((y, i) => (
+            <rect key={y} x={i % 2 === 0 ? 42 : 55} y={y} width="3.5" height="3.5" opacity="0.75" />
+          ))}
+        </g>
+        {/* 塔冠：兩層階梯收分 */}
+        <path d="M34.4 42.1 L65.6 42.1 L67.1 30.4 L32.9 30.4 Z" fill="var(--festival-tower-glass-alt)" stroke="var(--festival-tower-edge)" strokeWidth="2.2" />
+        <line x1="32.9" y1="30.4" x2="67.1" y2="30.4" stroke="var(--festival-gold)" strokeWidth="2.6" />
+        <path d="M39.9 30.4 L60.1 30.4 L61.3 20.8 L38.7 20.8 Z" fill="var(--festival-tower-glass)" stroke="var(--festival-tower-edge)" strokeWidth="2.2" />
+        {/* 尖塔：細長天線（無頂球） */}
+        <path d="M47.5 20.8 L52.5 20.8 L50 6 Z" fill="var(--festival-tower-edge)" />
+        <circle cx="50" cy="6" r="2" fill="var(--festival-gold)" className="festival-firework" />
       </svg>
     </div>
   )

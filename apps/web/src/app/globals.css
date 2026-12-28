@@ -90,6 +90,11 @@
   --festival-firework-cyan: var(--accent-cyan);
   --festival-firework-violet: var(--accent-violet);
   --festival-firework-duration: 3.6s;
+  /* 101 竹節塔身（B 粗線醒目版，Roy 2026-12-29 選定）：青綠玻璃＋粗邊＋金色節縫 */
+  --festival-tower-glass: #082a34;
+  --festival-tower-glass-alt: #0c3a44;
+  --festival-tower-edge: #2dd4bf;
+  --festival-tower-podium: #051a24;
   --festival-newyear-bg:
     radial-gradient(ellipse 50% 120% at 82% -10%, rgba(244, 114, 182, 0.18), transparent 55%),
     radial-gradient(ellipse 55% 120% at 12% 0%, rgba(245, 196, 81, 0.14), transparent 60%),
