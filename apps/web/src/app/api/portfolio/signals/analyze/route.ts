@@ -13,13 +13,17 @@ import { reportServerError } from '../../../../../lib/server-alert'
 import {
   isStaleDailyCache, shouldReuseDailyCache,
 } from '../../../../../lib/portfolio-signal-daily-cache'
+import {
+  batchCacheKey, loadSignalAiCache, saveSignalAiCache, singleCacheKey,
+} from '../../../../../lib/portfolio-signal-ai-cache-db'
 
 export const runtime = 'nodejs'
 export const maxDuration = 120
 
-// 當日快取以 user_id＋標的/範圍 隔離（記憶體）：同一台北日只送一次 AI，
-// 重按回保存結果不重送不扣額度（force 亦然）；隔日標過期可重新分析。
-// AI 失敗降級的確定性摘要不鎖定，同日可重試。
+// 當日快取以 user_id＋標的/範圍 隔離（#449 DB 持久化，記憶體為降級備援）：
+// 同一台北日只送一次 AI，重按回保存結果不重送不扣額度（force 亦然）；
+// 重啟後同日仍重用 DB 結果；隔日標過期可重新分析。
+// AI 失敗降級的確定性摘要不入 DB、不鎖定，同日可重試。
 const cache = new Map<string, SignalAiResult>()
 const batchCache = new Map<string, { result: BatchSignalAiResult; fingerprint: string }>()
 const inFlight = new Set<number>()
@@ -65,7 +69,9 @@ async function handleSingle(user: AuthedUser, body: Record<string, unknown> | nu
   if (!signal) return NextResponse.json({ error: '找不到該持股，請先於持股總覽新增' }, { status: 404 })
 
   const cacheKey = `${user.id}:${market}:${symbol}`
-  const cached = cache.get(cacheKey)
+  const dbKey = singleCacheKey(market, symbol)
+  const cached =
+    (await loadSignalAiCache<SignalAiResult>(user.id, dbKey))?.result ?? cache.get(cacheKey)
   if (shouldReuseDailyCache(cached)) {
     // 今日已分析：同日不重送 AI、不扣額度，force 也不例外
     return NextResponse.json({
@@ -96,6 +102,7 @@ async function handleSingle(user: AuthedUser, body: Record<string, unknown> | nu
     }
     pruneDailyCache()
     cache.set(cacheKey, result)
+    await saveSignalAiCache(user.id, dbKey, result)
     return NextResponse.json({ success: true, result, cached: false, stale: false, quota })
   } catch (e) {
     await refundSiteAnalysisQuota(user.id).catch(() => {})
@@ -119,7 +126,11 @@ async function handleBatch(user: AuthedUser, body: Record<string, unknown>) {
   }
   const fingerprint = scoped.map((s) => `${s.market}:${s.symbol}`).sort().join(',')
   const cacheKey = `${user.id}:batch:${scope}`
-  const cached = batchCache.get(cacheKey)
+  const dbKey = batchCacheKey(scope)
+  const dbCached = await loadSignalAiCache<BatchSignalAiResult>(user.id, dbKey)
+  const cached = dbCached
+    ? { result: dbCached.result, fingerprint: dbCached.fingerprint ?? fingerprint }
+    : batchCache.get(cacheKey)
   if (cached && shouldReuseDailyCache(cached.result)) {
     // 今日已全分析：同日不重送 AI、不扣額度，持股變動或 force 也不例外；
     // 新加入的持股可改用單檔解讀，全分析明日再更新。
@@ -150,6 +161,7 @@ async function handleBatch(user: AuthedUser, body: Record<string, unknown>) {
     }
     pruneDailyCache()
     batchCache.set(cacheKey, { result, fingerprint })
+    await saveSignalAiCache(user.id, dbKey, result, fingerprint)
     return NextResponse.json({ success: true, result, cached: false, stale: false, quota })
   } catch (e) {
     await refundSiteAnalysisQuota(user.id).catch(() => {})

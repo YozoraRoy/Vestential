@@ -1,6 +1,7 @@
 /**
  * #436 單檔 AI 解讀：只解讀確定性訊號數據包，數字白名單檢查防幻覺。
- * 失敗重試 1 次 → 降級確定性摘要（呼叫端返還額度）。
+ * #449 第二期：AI 先讀確定性結論卡（conclusion）翻成白話，不得新增數字；
+ * 輸出加禁用詞硬檢查（命中重試，仍失敗降級確定性摘要、呼叫端返還額度）。
  */
 import { createQuickLLM, FALLBACK_SAFE_MAX_TOKENS } from '@stock/ai-engine'
 import { loadConfig } from '@stock/core'
@@ -44,12 +45,31 @@ export function numbersWithinWhitelist(text: string, allowed: number[]): boolean
   return true
 }
 
+/**
+ * #449 禁用詞（買賣建議詞）：AI 輸出出現任一即視為不合格、重試，
+ * 仍不合格降級確定性摘要。否定句（如「不是目標價」）亦不放行，
+ * prompt 已明示完全不要使用這些詞彙，避免誤讀。
+ */
+export const FORBIDDEN_AI_TERMS = [
+  '買進', '賣出', '買入', '加碼', '減碼', '目標價', '建議入手價', '入手價',
+  '保證獲利', '穩賺', '出場', '停損', '停利', 'all in', 'All in',
+] as const
+
+export function containsForbiddenAiText(text: string): boolean {
+  return FORBIDDEN_AI_TERMS.some((term) => text.includes(term))
+}
+
+/** AI 輸出總檢查：數字白名單（容差）＋禁用詞，兩者皆過才放行。 */
+export function validateAiText(text: string, allowed: number[]): boolean {
+  return !containsForbiddenAiText(text) && numbersWithinWhitelist(text, allowed)
+}
+
 export function deterministicSummary(signal: HoldingSignal): SignalAiResult {
   const dims = signal.dimensions
     .map((d) => `${d.key} ${d.score == null ? '資料不足' : d.score}`)
     .join('、')
   return {
-    summary: `${signal.symbol} 目前狀態「${SIGNAL_LABEL_ZH[signal.label]}」${signal.score != null ? `（分數 ${signal.score}）` : ''}，維度：${dims}。此為確定性訊號摘要，非投資建議。`,
+    summary: `${signal.conclusion.summary}${signal.conclusion.basisText}。目前狀態「${SIGNAL_LABEL_ZH[signal.label]}」${signal.score != null ? `（分數 ${signal.score}）` : ''}，維度：${dims}。此為確定性訊號摘要，非投資建議。`,
     bullishPoints: signal.dimensions.filter((d) => (d.score ?? 0) >= 20).map((d) => `${d.key} 分數 ${d.score}`),
     bearishPoints: signal.dimensions.filter((d) => (d.score ?? 0) <= -20).map((d) => `${d.key} 分數 ${d.score}`),
     risks: [
@@ -57,8 +77,8 @@ export function deterministicSummary(signal: HoldingSignal): SignalAiResult {
       ...(signal.valuationRangeNote ? [signal.valuationRangeNote] : []),
     ],
     watchPoints: [
-      ...(signal.metrics.ma60 != null ? [`MA60 ${signal.metrics.ma60}`] : []),
-      ...(signal.valuationRange ? [`歷史估值參考區間中位 ${signal.valuationRange.mid}`] : []),
+      ...signal.conclusion.watchConditions.slice(0, 3),
+      ...(signal.valuationRange ? [`估值參考區間（歷史低檔）${signal.valuationRange.low}–${signal.valuationRange.high}`] : []),
     ],
     source: 'deterministic',
     generatedAt: new Date().toISOString(),
@@ -93,8 +113,9 @@ export async function runSignalAi(signal: HoldingSignal): Promise<SignalAiResult
   const { llm } = createQuickLLM(config, { maxTokens: FALLBACK_SAFE_MAX_TOKENS })
   attachLlmUsageRecorder(llm, 'portfolio.signal-ai')
   const system = [
-    '你是 Vestential 的持股訊號解讀員。只解讀使用者提供的確定性數據包，不得引入數據包外的新數字、新聞或目標價。',
-    '用詞客觀，不下買入/賣出/加碼/減碼/出場指令；歷史估值參考區間不是分析師目標價。',
+    '你是 Vestential 的持股訊號解讀員。先讀數據包的 conclusion 結論卡（貴/普通/便宜三態、趨勢三態、估值參考區間（歷史低檔）、觀察與失效條件），把確定性結論翻成一般投資人看得懂的白話，再補理由、風險與觀察點。',
+    '只解讀使用者提供的確定性數據包，不得引入數據包外的新數字、新聞或價格推測；數字只能引用數據包既有數字。結論方向必須與 conclusion 一致，不得自行改判貴/普通/便宜或趨勢。',
+    '用詞客觀，完全不要使用買賣建議詞彙（包括否定句），不要下任何操作指令；估值參考區間（歷史低檔）只是歷史統計位置。',
     '只輸出 JSON：{"summary":string,"bullishPoints":string[],"bearishPoints":string[],"risks":string[],"watchPoints":string[]}，繁體中文。',
   ].join('\n')
   const user = `數據包 JSON：\n${JSON.stringify(packet)}`
@@ -104,7 +125,7 @@ export async function runSignalAi(signal: HoldingSignal): Promise<SignalAiResult
       const parsed = parseAiJson(text)
       if (!parsed) continue
       const allText = [parsed.summary, ...parsed.bullishPoints, ...parsed.bearishPoints, ...parsed.risks, ...parsed.watchPoints].join(' ')
-      if (!numbersWithinWhitelist(allText, allowed)) continue
+      if (!validateAiText(allText, allowed)) continue
       return {
         ...parsed, source: 'ai',
         generatedAt: new Date().toISOString(), priceAtGeneration: signal.currentPrice,
@@ -199,9 +220,7 @@ export function deterministicBatchSummary(
       .map((s) => `${s.symbol} 歷史估值參考區間中位 ${s.valuationRange!.mid}`),
     perHolding: included.map((s) => ({
       market: s.market, symbol: s.symbol, score: s.score, label: s.label,
-      note: s.score != null
-        ? `${SIGNAL_LABEL_ZH[s.label]}（分數 ${s.score}，覆蓋 ${s.coveragePct}%）`
-        : `${SIGNAL_LABEL_ZH[s.label]}（覆蓋 ${s.coveragePct}%）`,
+      note: `${s.conclusion.summary}（覆蓋 ${s.coveragePct}%）`,
     })),
     source: 'deterministic',
     generatedAt: new Date().toISOString(),
@@ -256,8 +275,8 @@ export async function runBatchSignalAi(signals: HoldingSignal[]): Promise<BatchS
   const { llm } = createQuickLLM(config, { maxTokens: FALLBACK_SAFE_MAX_TOKENS })
   attachLlmUsageRecorder(llm, 'portfolio.signal-ai-batch')
   const system = [
-    '你是 Vestential 的持股訊號解讀員。只解讀使用者提供的確定性數據包（多檔持股），不得引入數據包外的新數字、新聞或目標價。',
-    '用詞客觀，不下買入/賣出/加碼/減碼/出場指令；歷史估值參考區間不是分析師目標價。',
+    '你是 Vestential 的持股訊號解讀員。逐檔先讀 conclusion 結論卡（貴/普通/便宜三態、趨勢三態、估值參考區間（歷史低檔）），把確定性結論翻成白話；只解讀數據包，不得引入數據包外的新數字、新聞或價格推測，結論方向須與 conclusion 一致。',
+    '用詞客觀，完全不要使用買賣建議詞彙（包括否定句），不要下任何操作指令；估值參考區間（歷史低檔）只是歷史統計位置。',
     '先給整體組合狀態摘要，再逐檔一句話；指出偏多/偏空集中在哪幾檔、集中風險與觀察點。',
     '只輸出 JSON：{"summary":string,"bullishPoints":string[],"bearishPoints":string[],"risks":string[],"watchPoints":string[],"perHolding":[{"symbol":string,"note":string}]}，繁體中文。',
   ].join('\n')
@@ -271,7 +290,7 @@ export async function runBatchSignalAi(signals: HoldingSignal[]): Promise<BatchS
         parsed.summary, ...parsed.bullishPoints, ...parsed.bearishPoints,
         ...parsed.risks, ...parsed.watchPoints, ...parsed.perHolding.map((p) => p.note),
       ].join(' ')
-      if (!numbersWithinWhitelist(allText, allowed)) continue
+      if (!validateAiText(allText, allowed)) continue
       return {
         ...parsed, source: 'ai', generatedAt: new Date().toISOString(),
         includedCount: included.length, totalCount,

@@ -30,6 +30,27 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: '2026-12-29-portfolio-ai-plain-summary-db-cache',
+    date: '2026-12-29',
+    category: 'improvement',
+    title: 'AI 持股解讀改白話結論，同日結果保存更可靠',
+    summary: 'AI 解讀先讀確定性結論卡（貴／普通／便宜與趨勢）翻成白話，不新增數據包外數字，也不用買賣建議詞彙；同日已解讀的結果改存資料庫，站台重啟後同日仍直接看保存結果、不重複扣額度。AI 失敗時的確定性摘要不鎖定，可同日重試。',
+    href: '/portfolio',
+    ctaLabel: '查看持股訊號',
+    localized: {
+      en: {
+        title: 'Plain-language AI holding summaries with reliable same-day cache',
+        summary: 'AI summaries now translate the deterministic conclusion card (cheap/fair/expensive and trend) into plain language, without new numbers or buy/sell wording. Same-day results are stored in the database, so they survive restarts without using quota again. Fallback summaries stay retryable the same day.',
+        ctaLabel: 'View holding signals',
+      },
+      ja: {
+        title: 'AI保有解読を平易な結論に、同日キャッシュも安定化',
+        summary: 'AI解読は確定性結論カード（割安／普通／割高とトレンド）を平易な言葉に置き換え、データ外の数字や売買推奨の言葉は使いません。同日の結果はデータベースに保存され、再起動後も同日は保存結果を表示し、枠を再度消費しません。失敗時の確定性要約は同日に再試行できます。',
+        ctaLabel: 'シグナルを見る',
+      },
+    },
+  },
+  {
     id: '2026-12-29-gift-company-pages-retained',
     date: '2026-12-29',
     category: 'fix',
