@@ -54,3 +54,32 @@ export function seoNeighbors(symbol: string): { prev: string; next: string } | n
     next: SEO_ALL_SYMBOLS[(idx + 1) % n],
   }
 }
+
+const SEO_ETF_SET = new Set(SEO_ETF_SYMBOLS)
+const SEO_STOCK_SET = new Set(SEO_STOCK_SYMBOLS)
+
+export function isSeoEtfSymbol(symbol: string): boolean {
+  return SEO_ETF_SET.has(symbol.toUpperCase())
+}
+
+/**
+ * #447 紀念品保留頁資格：SEO 個股清單內的上市普通股。
+ * 即使目前查無紀念品公告，也保留未公告頁（不 404）；ETF 不發紀念品，不保留。
+ */
+export function isRetainedGiftSymbol(symbol: string): boolean {
+  return SEO_STOCK_SET.has(symbol.toUpperCase())
+}
+
+/**
+ * #447 個股／ETF 頁標題模板（搜尋意圖詞依頁型適用）：
+ * 個股補配息／填息，ETF 補成分股／配息；不配息 ETF 明示累積型，不宣稱填息。
+ */
+export function stockSeoTitle(
+  name: string,
+  symbol: string,
+  kind: 'stock' | 'etf' | 'etf-non-distributing',
+): string {
+  if (kind === 'etf') return `${name}（${symbol}）成分股・配息填息・季線乖離｜Vestential`
+  if (kind === 'etf-non-distributing') return `${name}（${symbol}）成分股・不配息累積型・季線乖離｜Vestential`
+  return `${name}（${symbol}）配息填息紀錄・估值帶・季線乖離｜Vestential`
+}

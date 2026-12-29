@@ -1,22 +1,48 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { getGiftCalendarData, type GiftCalendarItem } from '@/lib/gift-map'
-import { isSeoSymbol } from '@/lib/seo-symbols'
+import { getGiftCalendarData, getGiftCompanyItem, type GiftCalendarItem } from '@/lib/gift-map'
+import { isRetainedGiftSymbol, isSeoSymbol } from '@/lib/seo-symbols'
+import { getStockNameById } from '@stock/database'
 import { NextSteps } from '@/components/next-steps'
 
 export const revalidate = 86400
 
 const BASE = 'https://vestential.com'
 
-async function findGift(symbol: string): Promise<{ item: GiftCalendarItem; all: GiftCalendarItem[] } | null> {
-  const all: GiftCalendarItem[] = []
-  for (const view of ['active', 'review'] as const) {
-    const { items } = await getGiftCalendarData({ view, limit: 1000 }).catch(() => ({ items: [] as GiftCalendarItem[] }))
-    all.push(...items)
+/**
+ * #447 保留策略：先以代號直查紀念品資料（不受清單 LIMIT 截斷）；
+ * 查無資料但屬 SEO 個股清單者，保留誠實未公告頁，不直接 404、不杜撰品項。
+ */
+async function findGift(symbol: string): Promise<{ item: GiftCalendarItem; all: GiftCalendarItem[]; retained: boolean } | null> {
+  const direct = await getGiftCompanyItem(symbol).catch(() => null)
+  const { items: all } = await getGiftCalendarData({ view: 'active', limit: 30 }).catch(
+    () => ({ items: [] as GiftCalendarItem[] }),
+  )
+  if (direct) return { item: direct, all, retained: false }
+  if (!isRetainedGiftSymbol(symbol)) return null
+  const stockName = (await getStockNameById(symbol).catch(() => null)) ?? symbol
+  const item: GiftCalendarItem = {
+    id: `${symbol}-retained`,
+    stockId: symbol,
+    stockName,
+    giftName: '待公告',
+    meetingDate: null,
+    lastBuyDate: null,
+    lastBuyDateFull: null,
+    daysLeft: null,
+    countdownTag: 'TBD',
+    countdownLabel: '日期待公告',
+    eligibility: 'UNKNOWN',
+    eligibilityLabel: '待公司公告',
+    eligibilityColor: 'blue',
+    distributionMethod: null,
+    distributionLocation: null,
+    mopsGiftText: null,
+    mopsSourceUrl: null,
+    isPopular: false,
   }
-  const item = all.find((i) => i.stockId === symbol)
-  return item ? { item, all } : null
+  return { item, all, retained: true }
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ symbol: string }> }): Promise<Metadata> {
@@ -28,7 +54,9 @@ export async function generateMetadata({ params }: { params: Promise<{ symbol: s
   const title = noGiftMeta
     ? `${item.stockName}（${symbol}）股東會紀念品：不發放｜最後買進日與領取方式｜Vestential`
     : `${item.stockName}（${symbol}）股東會紀念品：${item.giftName}｜最後買進日與領取方式｜Vestential`
-  const description = noGiftMeta
+  const description = found.retained
+    ? `${item.stockName}（${symbol}）股東會紀念品目前尚未公告（本站尚無該公司紀念品資料）。2027 年股東會時程、最後買進日推算方式與零股領取注意事項一次看，公告後本頁更新，以公開資訊觀測站為準。`
+    : noGiftMeta
     ? `${item.stockName}（${symbol}）目前公告不發放股東會紀念品。2027 年股東會時程、最後買進日推算方式與零股領取注意事項一次看，公告異動以公開資訊觀測站為準。`
     : `${item.stockName}（${symbol}）股東會紀念品為「${item.giftName}」${item.lastBuyDateFull ? `，最後買進日 ${item.lastBuyDateFull}` : ''}${item.meetingDate ? `，股東會 ${item.meetingDate}` : ''}。零股股東領取方式與注意事項一次看。`
   return {
@@ -43,7 +71,7 @@ export default async function GiftCompanyPage({ params }: { params: Promise<{ sy
   const symbol = decodeURIComponent((await params).symbol ?? '').trim().toUpperCase()
   const found = await findGift(symbol)
   if (!found) notFound()
-  const { item, all } = found
+  const { item, all, retained } = found
   const others = all.filter((i) => i.stockId !== symbol && i.giftName && i.giftName !== '-' && i.giftName !== '不發放紀念品').slice(0, 6)
   const noGift = item.eligibility === 'NO_GIFT' || item.giftName === '-' || item.giftName === '不發放紀念品'
   const pending = !noGift && (item.eligibility === 'UNKNOWN' || item.giftName === '待公告')
@@ -86,7 +114,8 @@ export default async function GiftCompanyPage({ params }: { params: Promise<{ sy
       <p className="text-sm text-[var(--text-secondary)] leading-relaxed mb-6">
         今年紀念品：<strong className="text-[var(--text-primary)]">{giftLabel}</strong>
         {noGift && <>。目前公告不發放，不必為了紀念品買進；若之後公告異動，以公開資訊觀測站為準。</>}
-        {pending && <>。品項尚未公告，先看下方時程推算與提醒入口，公告後本頁會更新。</>}
+        {pending && !retained && <>。品項尚未公告，先看下方時程推算與提醒入口，公告後本頁會更新。</>}
+        {retained && <>。本站目前尚無這家公司的紀念品公告資料，先看下方時程推算與提醒入口；公司公告後本頁會更新，實際品項以公開資訊觀測站為準。</>}
         {!noGift && item.lastBuyDateFull && <>。想領取請在 <strong className="text-[var(--text-primary)]">{item.lastBuyDateFull}</strong> 前買進（含零股）並持有至股東會。</>}
       </p>
 

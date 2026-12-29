@@ -149,3 +149,23 @@ describe('Issue #118 股東會紀念品攻略核心邏輯', () => {
     expect(pickBetterGiftRow(rowConcrete, rowPending)).toBe(rowConcrete)
   })
 })
+
+import { giftRowToItem, mergeGiftPageSymbols } from './gift-map'
+
+describe('#447 紀念品公司頁保留策略', () => {
+  it('sitemap 清單為有資料公司與保留頁聯集，去重且排除 ETF', () => {
+    const merged = mergeGiftPageSymbols(['2330', '0056', '2330'], ['2610', '2886'])
+    expect(merged).toEqual(['2330', '2610', '2886'])
+  })
+  it('直查列映射為公司頁 item（待公告不杜撰品項）', () => {
+    const item = giftRowToItem(
+      { stock_id: '2886', stock_name: '兆豐金', gift_name: '待公告', meeting_date: null, last_buy_date: null },
+      2027,
+      '2026-12-29',
+    )
+    expect(item.stockId).toBe('2886')
+    expect(item.giftName).toBe('待公告')
+    expect(item.eligibility).toBe('UNKNOWN')
+    expect(item.lastBuyDateFull).toBeNull()
+  })
+})

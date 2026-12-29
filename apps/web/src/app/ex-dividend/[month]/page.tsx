@@ -20,8 +20,8 @@ export async function generateMetadata({ params }: { params: Promise<{ month: st
   const p = parseMonthParam((await params).month)
   if (!p) return { title: '除息月曆｜Vestential' }
   const rows = await getMonthDividends(p.key)
-  const title = `${p.year} 年 ${p.month} 月除息月曆：${rows.length} 家公司除息清單｜Vestential`
-  const description = `${p.key} 台股除息行事曆：共 ${rows.length} 家公司除息，含除息日、現金股利與最後買進日，並連結各公司估值與填息紀錄。`
+  const title = `${p.year} 年 ${p.month} 月除息月曆：${rows.length} 家除息清單、最後買進日與現金股利｜Vestential`
+  const description = `${p.key} 台股除息行事曆：共 ${rows.length} 家公司除息，含除息日、最後買進日、現金股利與預定入帳日，並連結各公司配息、填息紀錄與估值。`
   return {
     title,
     description,

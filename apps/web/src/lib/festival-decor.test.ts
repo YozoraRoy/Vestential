@@ -95,3 +95,25 @@ describe('new year fireworks skyline (mockup B taller)', () => {
     expect(banner).not.toContain('width="20" height="5"')
   })
 })
+
+describe('#448 橫幅小異常守衛', () => {
+  const banner = read('src/components/festival-banner.tsx')
+  it('關閉鈕為 SVG 叉號，不依賴字型字元', () => {
+    expect(banner).toContain('M2 2 L12 12 M12 2 L2 12')
+    expect(banner).not.toContain('<span aria-hidden="true">✕</span>')
+  })
+  it('文案讀語言狀態即時跟隨，不需重載', () => {
+    expect(banner).toContain('useI18n()')
+    expect(banner).toContain('dict.festival.newYear')
+    expect(banner).toContain('pickFestivalMessage(festivalText.messages, dateStr)')
+  })
+  it('390px 程式面：不溢出、文字預留關閉鈕、手機高度 150px', () => {
+    expect(banner).toContain('max-w-full box-border overflow-hidden')
+    expect(banner).toContain('padding-right: calc(var(--festival-banner-padding-x) + 2.75rem)')
+    expect(banner).toContain('@media (max-width: 640px)')
+    expect(banner).toContain('.festival-banner-newyear { min-height: 150px; }')
+    expect(banner).toContain('.festival-newyear-message { max-width: 66%; }')
+    expect(banner).toContain('break-words')
+    expect(banner).toContain('min-w-0 flex-1')
+  })
+})
