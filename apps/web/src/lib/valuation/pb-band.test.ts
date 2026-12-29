@@ -98,3 +98,26 @@ describe('computeValuationBand preferredBasis (#441)', () => {
     expect(computeValuationBand(makePbPoints(lowLast))?.zone).toBe('cheap')
   })
 })
+
+describe('computeValuationBand #452 最新收盤缺 BWIBBU', () => {
+  it('最新收盤日無 PE/PB、歷史樣本充足且新鮮時仍用 PE，不降級 PRICE', () => {
+    const pts: ValuationHistoryPoint[] = Array.from({ length: 70 }, (_, i) => ({
+      date: new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10),
+      close: 100 + i,
+      pe: i === 69 ? null : 15 + (i % 10),
+      pb: i === 69 ? null : 1.5,
+    }))
+    const res = computeValuationBand(pts, { preferredBasis: 'PE' })
+    expect(res?.basis).toBe('PE')
+    expect(res?.currentDate).toBe(pts[68]!.date)
+  })
+  it('倍數樣本逾 14 日曆日未更新時降級 PRICE', () => {
+    const pts: ValuationHistoryPoint[] = Array.from({ length: 70 }, (_, i) => ({
+      date: new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10),
+      close: 100 + i,
+      pe: i < 40 ? 20 : null,
+      pb: i < 40 ? 1.5 : null,
+    }))
+    expect(computeValuationBand(pts, { preferredBasis: 'PE' })?.basis).toBe('PRICE')
+  })
+})

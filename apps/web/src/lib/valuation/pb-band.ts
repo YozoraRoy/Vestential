@@ -97,8 +97,17 @@ export function computeValuationBand(
   let activePoints = validClose
 
   const lastClose = validClose[validClose.length - 1]!
-  const pbUsable = pbPoints.length >= MIN_RATIO_SAMPLES && typeof lastClose.pb === 'number' && lastClose.pb > 0
-  const peUsable = pePoints.length >= MIN_RATIO_SAMPLES && typeof lastClose.pe === 'number' && lastClose.pe > 0
+  // #452：BWIBBU 最新樣本常落後最新收盤 1 個交易日（當日未公布），
+  // 可用性以最新倍數樣本判定，不要求與最新收盤同日；但樣本逾 14 日曆日視為過期降級。
+  const ratioFresh = (pts: ValuationHistoryPoint[]) => {
+    if (pts.length < MIN_RATIO_SAMPLES) return false
+    const lastRatioDate = Date.parse(`${pts[pts.length - 1]!.date}T00:00:00Z`)
+    const lastCloseDate = Date.parse(`${lastClose.date}T00:00:00Z`)
+    return Number.isFinite(lastRatioDate) && Number.isFinite(lastCloseDate)
+      && (lastCloseDate - lastRatioDate) / 86_400_000 <= 14
+  }
+  const pbUsable = ratioFresh(pbPoints)
+  const peUsable = ratioFresh(pePoints)
   const order: Array<'PB' | 'PE'> = options?.preferredBasis
     ? [options.preferredBasis]
     : ['PB', 'PE']

@@ -66,7 +66,7 @@ export interface SignalConclusion {
 }
 
 export interface HistoricalValuationRange {
-  basis: 'PE' | 'PB'
+  basis: 'PE' | 'PB' | 'PRICE'
   sampleCount: number
   sampleNote: string
   /** 估值參考區間（歷史低檔）下緣 = 歷史 P20 參考價 */
@@ -351,7 +351,14 @@ export function reliableBand(input: SignalInput): { ok: boolean; code: RangeNote
     return { ok: false, code: 'no_band', note: '無上市 TWSE BWIBBU 歷史 band（上櫃或資料缺），只給估值三態、不產價格區間' }
   }
   const preferred = input.assetCategory === 'financial' ? 'PB' : 'PE'
-  if (band.basis !== preferred) {
+  // #452：一般股 PE 極端/落差過大時 PE 區間無意義，允許改用 PB band（明示於公式）
+  const peUnusable = (() => {
+    const pe = fin(input.pe); const fpe = fin(input.forwardPe)
+    if (pe != null && (pe <= 0 || pe > 100)) return true
+    if (pe != null && fpe != null && pe > 0 && fpe > 0 && Math.max(pe, fpe) / Math.min(pe, fpe) > 2) return true
+    return false
+  })()
+  if (band.basis !== preferred && !(band.basis === 'PB' && preferred === 'PE' && peUnusable)) {
     return { ok: false, code: 'basis_mismatch', note: `${input.assetCategory === 'financial' ? '金融股' : '一般股'}以 ${preferred} 為準，現有 ${band.basis} band 不採用、不產價格區間` }
   }
   if (!(band.sampleCount >= 60)) {
@@ -384,13 +391,37 @@ export function historicalValuationRange(input: SignalInput): {
   noteCode: RangeNoteCode | null
 } {
   const fail = (code: RangeNoteCode, note: string) => ({ range: null, note, noteCode: code })
-  if (input.assetCategory === 'etf') return fail('etf', 'ETF 不套 PE/PB 估值區間，沿用趨勢／殖利率／回撤三卡')
   const pe = fin(input.pe)
   const fpe = fin(input.forwardPe)
   const pb = fin(input.pb)
-  if (pe != null && (pe <= 0 || pe > 100)) return fail('extreme_pe', 'Trailing PE <=0 或 >100，不產價格區間')
-  if (pb != null && (pb <= 0 || pb > 20)) return fail('extreme_pb', 'PB <=0 或 >20，不產價格區間')
-  if (pe != null && fpe != null && pe > 0 && fpe > 0) {
+  if (input.assetCategory === 'etf') {
+    // #452：ETF 不套 PE/PB，改給歷史價格位階區間（P20–P50，明示非估值）
+    const closes = (input.closes ?? []).filter((c) => c.close > 0)
+    const price = fin(input.currentPrice)
+    if (closes.length < 60 || price == null || !(price > 0)) {
+      return fail('etf', 'ETF 不套 PE/PB 估值區間，沿用趨勢／殖利率／回撤三卡')
+    }
+    const sorted = closes.map((c) => c.close).sort((a, b) => a - b)
+    const q = (f: number) => sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * f))]!
+    const low = q(0.2); const high = q(0.5)
+    if (!(low > 0) || low >= high) return fail('abnormal_edges', '區間上下緣異常（P20 須為正且低於 P50），不產價格區間')
+    const pct = Math.round((sorted.filter((v) => v <= price).length / sorted.length) * 1000) / 10
+    return { range: {
+      basis: 'PRICE', sampleCount: closes.length, sampleNote: '歷史收盤價',
+      low: round2(low), mid: round2(high), high: round2(high),
+      p20Price: round2(low), p50Price: round2(high), percentilePct: pct,
+      dataDate: closes[closes.length - 1]!.date,
+      gapLowPct: round1(((low - price) / price) * 100),
+      gapHighPct: round1(((high - price) / price) * 100),
+      upsideToMidPct: round1(((high - price) / price) * 100),
+      formula: '歷史價格 P20–P50（價格位階，非估值）',
+    }, note: null, noteCode: null }
+  }
+  // #452：極端值只擋實際使用的基準；PE 極端但 band 為 PB 時照產 PB 區間
+  const basis = input.band?.basis
+  if (basis !== 'PB' && pe != null && (pe <= 0 || pe > 100)) return fail('extreme_pe', 'Trailing PE <=0 或 >100，不產價格區間')
+  if (basis === 'PB' && pb != null && (pb <= 0 || pb > 20)) return fail('extreme_pb', 'PB <=0 或 >20，不產價格區間')
+  if (basis !== 'PB' && pe != null && fpe != null && pe > 0 && fpe > 0) {
     const ratio = Math.max(pe, fpe) / Math.min(pe, fpe)
     if (ratio > 2) return fail('forward_trailing_gap', 'Forward/Trailing PE 落差逾 2 倍，不產價格區間')
   }
@@ -463,15 +494,15 @@ export function buildSignalConclusion(
       ? `價格位於 52 週區間 ${round1(pos)}% 位置${dd != null ? `、距 52 週高點 ${round1(dd)}%` : ''}`
       : '52 週價格位置資料不足'
     conditions.push({ code: 'etf_drawdown', threshold: dd })
-    watchConditions.push('ETF 以趨勢／殖利率／52 週回撤三卡判讀，不套 PE 三態與價格區間')
+    watchConditions.push('ETF 以趨勢／殖利率／52 週回撤三卡判讀，不套 PE 三態；區間為歷史價格位階')
     return {
       valuationState: 'etf', trendState, valuationBasis: 'etf_price_position',
       percentilePct: null, bandBasis: null, bandSampleCount: null, bandDataDate: null,
       valuationScore: valScore, trendScore: trendScoreValue,
       divergence: false,
       summary: `ETF 不套本益比估值，${posText}，${TREND_STATE_ZH[trendState]}。`,
-      basisText: '依據：ETF 價格位階描述（52 週位置與回撤），不產估值三態與價格區間',
-      range: null, rangeNote: rangeInfo.note, rangeNoteCode: rangeInfo.noteCode,
+      basisText: '依據：ETF 價格位階描述（52 週位置與回撤），不產估值三態；區間為歷史價格 P20–P50',
+      range: rangeInfo.range, rangeNote: rangeInfo.note, rangeNoteCode: rangeInfo.noteCode,
       watchConditions, conditions,
     }
   }
