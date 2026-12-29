@@ -472,8 +472,12 @@ export const SUMMARY_SYSTEM_PROMPT = `你是 Vestential 的市場焦點主筆。
    - note 為 30 字內繁體中文一句話（英文標題須轉寫為中文理由，不可殘留英文）；
    - 無相關新聞時 direction 填 none、note 填空字串。`
 
-/** 每日總覽安全預算上限（Issue #49：總覽＋風向燈一欄約需 550 token，仍遠低於 OTPM 1000 硬上限）。 */
-const DAILY_SUMMARY_SAFE_MAX_TOKENS = 550
+/**
+ * 每日總覽輸出預算（#454）：四段 280~430 字中文＋JSON 跳脫＋風向燈，
+ * 550 token 實測會截斷（2026-12-29 Unterminated string at position 475）；
+ * 改用備援鏈安全上限 1000（Groq OTPM 硬上限，勿再提高）。
+ */
+const DAILY_SUMMARY_SAFE_MAX_TOKENS = FALLBACK_SAFE_MAX_TOKENS
 
 // ─── Issue #49 川普風向燈（與當日總覽同一次 LLM 呼叫，零新增呼叫） ──
 export const TRUMP_WIND_DIRECTIONS = ['bullish', 'bearish', 'neutral', 'none'] as const
@@ -544,6 +548,71 @@ export function splitSummaryParagraphs(summary: string): string[] {
   return bySingle.length > 1 ? bySingle : byDouble
 }
 
+export interface ParsedDailySummary {
+  summary: string
+  trump_wind?: unknown
+  /** true 表示 JSON 被截斷、summary 為搶救出的完整句（風向燈降級 none）。 */
+  salvaged: boolean
+}
+
+/**
+ * 解析每日總覽 LLM 回傳（#454）。
+ * 正常 JSON 直接 parse；截斷（Unterminated string）時搶救 summary 欄位中
+ * 已完整的句子（切到最後一個句號/驚嘆/問號，至少 80 字才採用），
+ * 避免整份總覽退回標題拼接。搶救不到回 null，由呼叫端重試。
+ */
+export function parseDailySummaryRaw(raw: string): ParsedDailySummary | null {
+  let rawText = raw.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim()
+  const first = rawText.indexOf('{')
+  const last = rawText.lastIndexOf('}')
+  if (first !== -1 && last > first) rawText = rawText.slice(first, last + 1)
+  try {
+    const parsed = JSON.parse(rawText) as { summary?: unknown; trump_wind?: unknown }
+    if (typeof parsed?.summary === 'string' && parsed.summary.trim()) {
+      return { summary: parsed.summary, trump_wind: parsed.trump_wind, salvaged: false }
+    }
+    return null
+  } catch {
+    // 落入搶救路徑
+  }
+  const m = rawText.match(/"summary"\s*:\s*"/)
+  if (!m || m.index === undefined) return null
+  let content = ''
+  let closed = false
+  for (let i = m.index + m[0].length; i < rawText.length; i++) {
+    const ch = rawText[i]
+    if (ch === '\\' && i + 1 < rawText.length) {
+      content += ch + rawText[i + 1]
+      i++
+      continue
+    }
+    if (ch === '"') {
+      closed = true
+      break
+    }
+    content += ch
+  }
+  // 還原 JSON 跳脫；含字面換行等非法字元時退回手動還原
+  let text: string
+  try {
+    text = JSON.parse(`"${content}"`) as string
+  } catch {
+    text = content
+      .replace(/\\n/g, '\n')
+      .replace(/\\"/g, '"')
+      .replace(/\\\\/g, '\\')
+  }
+  text = text.trim()
+  if (!closed) {
+    // 截斷：只保留完整句，丟棄半句尾巴
+    const cut = Math.max(text.lastIndexOf('。'), text.lastIndexOf('！'), text.lastIndexOf('？'))
+    if (cut < 80) return null
+    text = text.slice(0, cut + 1)
+  }
+  if (text.length < 80) return null
+  return { summary: text, salvaged: !closed }
+}
+
 /** 依精選新聞生成當日市場總覽;失敗時以新聞標題兜底。 */
 export async function generateDailySummary(items: MarketFocusItem[]): Promise<DailySummaryResult> {
   let threw = false
@@ -560,14 +629,24 @@ export async function generateDailySummary(items: MarketFocusItem[]): Promise<Da
     const list = items
       .map((it, i) => `${i + 1}. [${it.source}${it.tag === 'trump' ? '|美國政策' : ''}] ${it.title}${it.reason ? `（選取理由：${it.reason}）` : ''}`)
       .join('\n')
-    const raw = await llm.generate(system, `以下是今日精選新聞：\n${list}\n\n請撰寫當日市場總覽（含川普風向燈一欄）。`)
-    let rawText = raw.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim()
-    // Gemini 等模型常在 JSON 物件後附加說明文字：只取 { ... } 本體再 parse
-    const first = rawText.indexOf('{')
-    const last = rawText.lastIndexOf('}')
-    if (first !== -1 && last > first) rawText = rawText.slice(first, last + 1)
-    const parsed = JSON.parse(rawText) as { summary?: string; trump_wind?: unknown }
-    const summary = typeof parsed?.summary === 'string' ? sanitizeSummaryText(parsed.summary) : ''
+    // #454：JSON 解析在 LLM fallback chain 之外，截斷不會自動切備援；
+    // 解析/搶救皆失敗時重試一次並要求縮短，避免直接退回標題拼接。
+    let parsed: ParsedDailySummary | null = null
+    for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
+      const retryNote =
+        attempt === 0
+          ? ''
+          : '\n\n注意：上一次輸出被截斷導致 JSON 無法解析。這次請將 summary 縮短至 250 字以內，只輸出完整 JSON，不要其他文字。'
+      const raw = await llm.generate(
+        system,
+        `以下是今日精選新聞：\n${list}\n\n請撰寫當日市場總覽（含川普風向燈一欄）。${retryNote}`,
+      )
+      parsed = parseDailySummaryRaw(raw)
+      if (parsed?.salvaged) {
+        console.warn('[MarketFocus] daily summary JSON truncated; salvaged complete sentences')
+      }
+    }
+    const summary = parsed ? sanitizeSummaryText(parsed.summary) : ''
     if (summary) {
       // 風向燈相關新聞錨點：取本次精選中 tag='trump' 的 URL（最多 8 則），供前台燈卡連結
       const withSource = items.filter((it) => it.tag === 'trump' && it.source_url).map((it) => it.source_url as string)
@@ -584,7 +663,7 @@ export async function generateDailySummary(items: MarketFocusItem[]): Promise<Da
       source: 'daily_summary',
       level: 'error',
       code: 'LLM_FALLBACK',
-      message: '每日總覽 LLM 主模型與備援皆失敗，以新聞標題拼接呈現（isSummaryFallback 會為 true）',
+      message: '每日總覽 LLM 呼叫失敗（fallback chain 全數失敗或解析重試後仍失敗），以新聞標題拼接呈現（isSummaryFallback 會為 true）',
       detail: formatErrorDetail(e),
     })
   }
@@ -593,7 +672,7 @@ export async function generateDailySummary(items: MarketFocusItem[]): Promise<Da
       source: 'daily_summary',
       level: 'warn',
       code: 'LLM_EMPTY_RESULT',
-      message: '每日總覽 LLM 回傳空值或 JSON 缺 summary 欄位，以新聞標題拼接呈現',
+      message: '每日總覽 LLM 回傳空值、JSON 缺 summary 或截斷搶救/重試仍失敗，以新聞標題拼接呈現',
     })
   }
   return { summary: `當日市場焦點：${items.map((it) => it.title).join('；')}`, wind: { ...NO_TRUMP_WIND }, trumpRelatedUrls: [] }

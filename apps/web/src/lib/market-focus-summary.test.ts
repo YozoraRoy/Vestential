@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sanitizeSummaryText, splitSummaryParagraphs } from './market-focus'
+import { parseDailySummaryRaw, sanitizeSummaryText, splitSummaryParagraphs } from './market-focus'
 
 describe('sanitizeSummaryText', () => {
   it('剝除粗體與標題符號，保留文字內容', () => {
@@ -42,5 +42,44 @@ describe('splitSummaryParagraphs', () => {
   it('舊格式單段無換行回傳單一元素', () => {
     expect(splitSummaryParagraphs('這是一整段舊版市場總覽文字。')).toEqual(['這是一整段舊版市場總覽文字。'])
     expect(splitSummaryParagraphs('   ')).toEqual([])
+  })
+})
+
+describe('parseDailySummaryRaw (#454 JSON 截斷)', () => {
+  const longSummary =
+    '台股今日收高，權值股領漲。\n\n半導體族群量能放大，金融股同步走強，市場風險偏好回升，成交金額明顯放大。\n\n國際方面，美債殖利率回落，美元指數走弱，資金回流亞洲市場，台幣匯率同步走升。\n\n接下來留意美國就業數據與聯準會官員談話。'
+
+  it('正常 JSON 行為不變（含 trump_wind）', () => {
+    const raw = JSON.stringify({ summary: longSummary, trump_wind: { direction: 'neutral', note: '觀望' } })
+    const out = parseDailySummaryRaw(raw)
+    expect(out?.summary).toBe(longSummary)
+    expect(out?.salvaged).toBe(false)
+    expect(out?.trump_wind).toEqual({ direction: 'neutral', note: '觀望' })
+  })
+
+  it('summary 中途截斷（Unterminated string）搶救完整句、丟半句', () => {
+    const full = JSON.stringify({ summary: longSummary, trump_wind: { direction: 'none', note: '' } })
+    const truncated = full.slice(0, full.indexOf('接下來留意') + 4)
+    expect(() => JSON.parse(truncated)).toThrow()
+    const out = parseDailySummaryRaw(truncated)
+    expect(out?.salvaged).toBe(true)
+    expect(out?.summary.endsWith('台幣匯率同步走升。')).toBe(true)
+    expect(out?.summary).not.toContain('接下來')
+  })
+
+  it('截斷太早（完整句不足 80 字）回 null 觸發重試', () => {
+    const out = parseDailySummaryRaw('{"summary":"台股收高。半導體領漲，金融')
+    expect(out).toBeNull()
+  })
+
+  it('summary 完整但 trump_wind 截斷仍可用', () => {
+    const raw = `{"summary":${JSON.stringify(longSummary)},"trump_wind":{"direction":"bull`
+    const out = parseDailySummaryRaw(raw)
+    expect(out?.summary).toBe(longSummary)
+  })
+
+  it('無 summary 欄位回 null', () => {
+    expect(parseDailySummaryRaw('{"foo":"bar"}')).toBeNull()
+    expect(parseDailySummaryRaw('不是 JSON')).toBeNull()
   })
 })
