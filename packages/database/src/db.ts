@@ -658,6 +658,21 @@ CREATE TABLE IF NOT EXISTS market_focus_subscribers (
       CREATE INDEX IF NOT EXISTS idx_recognition_field_edits_created_at ON recognition_field_edits(created_at);
       CREATE INDEX IF NOT EXISTS idx_recognition_field_edits_event ON recognition_field_edits(recognition_event_id);
 
+      CREATE TABLE IF NOT EXISTS portfolio_signal_ai_cache (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        cache_key TEXT NOT NULL,
+        taipei_date TEXT NOT NULL,
+        source TEXT NOT NULL,
+        result_json TEXT NOT NULL,
+        fingerprint TEXT,
+        generated_at TEXT NOT NULL,
+        created_at TEXT DEFAULT (datetime('now','localtime')),
+        updated_at TEXT DEFAULT (datetime('now','localtime'))
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_portfolio_signal_ai_cache_key
+        ON portfolio_signal_ai_cache(user_id, cache_key, taipei_date);
+
       CREATE TABLE IF NOT EXISTS etf_rebalance_stats_snapshot (
         snapshot_key TEXT PRIMARY KEY,
         stats_json TEXT NOT NULL,
@@ -1696,6 +1711,24 @@ async function getAzurePool(): Promise<sql.ConnectionPool | null> {
         );
         CREATE INDEX idx_recognition_field_edits_created_at ON recognition_field_edits(created_at);
         CREATE INDEX idx_recognition_field_edits_event ON recognition_field_edits(recognition_event_id);
+      END
+
+      IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'portfolio_signal_ai_cache')
+      BEGIN
+        CREATE TABLE portfolio_signal_ai_cache (
+          id INT IDENTITY(1,1) PRIMARY KEY,
+          user_id INT NOT NULL,
+          cache_key NVARCHAR(120) NOT NULL,
+          taipei_date NVARCHAR(10) NOT NULL,
+          source NVARCHAR(20) NOT NULL,
+          result_json NVARCHAR(MAX) NOT NULL,
+          fingerprint NVARCHAR(1000) NULL,
+          generated_at NVARCHAR(40) NOT NULL,
+          created_at DATETIME2 DEFAULT GETDATE(),
+          updated_at DATETIME2 DEFAULT GETDATE()
+        );
+        CREATE UNIQUE INDEX idx_portfolio_signal_ai_cache_key
+          ON portfolio_signal_ai_cache(user_id, cache_key, taipei_date);
       END
 
       IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'etf_rebalance_stats_snapshot')
