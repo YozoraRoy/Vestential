@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { useI18n } from '@/i18n/LanguageProvider'
+import { pickFestivalMessage } from '@/lib/festival-message'
 
 // ─── 節慶全域橫幅（client）─────────────────────────────────────────
 // role=status、可鍵盤關閉（button＋Esc）、cookie 當日關閉
@@ -14,8 +16,9 @@ import { useCallback, useEffect, useState } from 'react'
 // 深色漸層壓字保可讀性；圖檔缺失時 onError 隱藏 img，以底層金綠漸層兜底不斷裂。
 
 interface FestivalBannerProps {
-  message: string
-  dismissLabel: string
+  /** #448 起文案由 useI18n 即時讀取（切語言不需重載）；props 僅作 fallback。 */
+  message?: string
+  dismissLabel?: string
   /** Asia/Taipei 的 YYYY-MM-DD（cookie 當日關閉 key 用）。 */
   dateStr: string
   /** christmas：無橫圖，頂部內建垂弧燈串＋松枝帶（--festival-* token，#412）。 */
@@ -260,7 +263,16 @@ function NewYearScene() {
   )
 }
 
-export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-autumn' }: FestivalBannerProps) {
+export function FestivalBanner({ message: messageProp, dismissLabel: dismissLabelProp, dateStr, variant = 'mid-autumn' }: FestivalBannerProps) {
+  const { dict } = useI18n()
+  const festivalText =
+    variant === 'christmas'
+      ? dict.festival.christmas
+      : variant === 'new-year'
+        ? dict.festival.newYear
+        : dict.festival.midAutumn
+  const message = pickFestivalMessage(festivalText.messages, dateStr) || messageProp || ''
+  const dismissLabel = festivalText.dismiss || dismissLabelProp || ''
   const [dismissed, setDismissed] = useState(false)
 
   useEffect(() => {
@@ -323,7 +335,7 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
           </p>
         )}
       </div>
-      {/* 關閉鈕：右下角小圓鈕（36px 觸控），只留 ✕，三語說明走 aria-label/title。 */}
+      {/* 關閉鈕：右下角小圓鈕（36px 觸控），只留 SVG 叉號，三語說明走 aria-label/title。 */}
       <button
         type="button"
         onClick={dismiss}
@@ -331,7 +343,10 @@ export function FestivalBanner({ message, dismissLabel, dateStr, variant = 'mid-
         title={dismissLabel}
         className="festival-close-pill absolute right-2 bottom-2 z-10 inline-flex h-9 w-9 min-h-9 min-w-9 flex-none cursor-pointer items-center justify-center rounded-full p-0 text-base leading-none font-bold focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2"
       >
-        <span aria-hidden="true">✕</span>
+        {/* #448 SVG 畫叉，不依賴字型（部分瀏覽器 ✕ 渲染為缺字方框） */}
+        <svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M2 2 L12 12 M12 2 L2 12" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+        </svg>
       </button>
       <style>{`
         .festival-banner {

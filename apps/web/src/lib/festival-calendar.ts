@@ -80,11 +80,4 @@ export function getCurrentFestival(now: Date = new Date()): FestivalDay | null {
  * 依 Asia/Taipei 日期字串做穩定 hash，從文案池挑一則：同一天永遠同一則，
  * 換日才輪換（供首頁橫幅 i18n festival.midAutumn.messages 輪播用）。
  */
-export function pickFestivalMessage(messages: readonly string[], dateStr: string): string {
-  if (messages.length === 0) return ''
-  let h = 0
-  for (let i = 0; i < dateStr.length; i++) {
-    h = (h * 31 + dateStr.charCodeAt(i)) >>> 0
-  }
-  return messages[h % messages.length] ?? ''
-}
+export { pickFestivalMessage } from './festival-message'

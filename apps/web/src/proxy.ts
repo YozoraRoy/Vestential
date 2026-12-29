@@ -21,7 +21,24 @@ function resolveFromAcceptLanguage(headers: Headers): Locale {
   return defaultLocale
 }
 
+/**
+ * #447 www → apex 301（程式面防線）。
+ * 正式站現況 [實查 2026-12-29]：www.vestential.com 回 Azure Web App 404，
+ * host 未綁定 App Service，請求未進 Next，本函式在正式站尚不生效；
+ * 需 Roy 於 Cloudflare 加 Redirect Rule（或 Azure 綁 www 網域＋TLS）後，
+ * www 流量才會到達程式或直接由 Cloudflare 轉址。綁定後本防線確保 301。
+ */
+export function wwwRedirectUrl(host: string | null, url: URL): URL | null {
+  const hostname = (host ?? '').split(':')[0]?.trim().toLowerCase()
+  if (hostname !== 'www.vestential.com') return null
+  const target = new URL(url.pathname + url.search, 'https://vestential.com')
+  return target
+}
+
 export function proxy(req: NextRequest) {
+  const wwwTarget = wwwRedirectUrl(req.headers.get('host'), req.nextUrl)
+  if (wwwTarget) return NextResponse.redirect(wwwTarget, 301)
+
   const { pathname } = req.nextUrl
   const url = req.nextUrl.clone()
 

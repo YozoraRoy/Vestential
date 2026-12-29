@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next'
 import { taipeiTodayStr } from '@stock/database'
-import { SEO_ALL_SYMBOLS } from '@/lib/seo-symbols'
-import { getGiftCalendarData } from '@/lib/gift-map'
+import { SEO_ALL_SYMBOLS, SEO_STOCK_SYMBOLS } from '@/lib/seo-symbols'
+import { listGiftCompanyIds, mergeGiftPageSymbols } from '@/lib/gift-map'
 import { listDividendMonths } from '@/lib/ex-dividend-month'
 
 const BASE_URL = 'https://vestential.com'
@@ -34,11 +34,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   try {
-    const giftIds = new Set<string>()
-    for (const view of ['active', 'review'] as const) {
-      const { items } = await getGiftCalendarData({ view, limit: 1000 })
-      for (const i of items) giftIds.add(i.stockId)
-    }
+    // #447：有紀念品資料的公司 ∪ SEO 個股保留頁，避免已索引公司頁變 404
+    const giftIds = mergeGiftPageSymbols(await listGiftCompanyIds(), SEO_STOCK_SYMBOLS)
     for (const id of giftIds) {
       entries.push({
         url: `${BASE_URL}/gift-map/${id}`,

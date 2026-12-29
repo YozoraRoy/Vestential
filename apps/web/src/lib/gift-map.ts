@@ -433,3 +433,87 @@ export async function getGiftCalendarData(options: GetGiftCalendarOptions = {}):
   }
 }
 
+
+/**
+ * #447 紀念品公司頁保留策略：曾上 sitemap／被索引的公司頁不直接 404。
+ * 清單查詢有 LIMIT 截斷（raw 1200 列去重後再 slice），公司頁改以代號直查；
+ * 直查無紀念品資料、但屬 SEO 個股清單（上市普通股）者，保留誠實未公告頁
+ * 並納入 sitemap；ETF／基金不發紀念品，不建保留頁。
+ */
+export function giftRowToItem(r: any, targetYear: number, today: string): GiftCalendarItem {
+  const stockId = String(r.stock_id ?? '').trim()
+  const stockName = String(r.stock_name ?? '').trim()
+  const giftName = String(r.gift_name ?? '').trim()
+  const { eligibility: el, label: elLabel, color: elColor } = classifyGiftEligibility(
+    r.claim_rule,
+    r.mops_gift_text,
+    giftName,
+  )
+  const lastBuyDateFull = normalizeDateToYear(r.last_buy_date, targetYear)
+  const { daysLeft, tag, label } = computeCountdown(lastBuyDateFull, today)
+  return {
+    id: `${stockId}-${r.meeting_date ?? 'nodate'}`,
+    stockId,
+    stockName,
+    giftName: giftName || '待公告',
+    meetingDate: r.meeting_date ?? null,
+    lastBuyDate: r.last_buy_date ?? null,
+    lastBuyDateFull,
+    daysLeft,
+    countdownTag: tag,
+    countdownLabel: label,
+    eligibility: el,
+    eligibilityLabel: elLabel,
+    eligibilityColor: elColor,
+    distributionMethod: r.distribution_method ?? null,
+    distributionLocation: r.distribution_location ?? null,
+    mopsGiftText: r.mops_gift_text ?? null,
+    mopsSourceUrl: r.source_url ?? null,
+    isPopular: POPULAR_STOCKS.has(stockId),
+  }
+}
+
+/** 以代號直查單一公司紀念品（不受清單 LIMIT 截斷影響）；無資料回 null。 */
+export async function getGiftCompanyItem(symbol: string): Promise<GiftCalendarItem | null> {
+  const stockId = (symbol ?? '').trim().toUpperCase()
+  if (!stockId || isEtfOrFund(stockId)) return null
+  const today = taipeiTodayStr()
+  const targetYear = Number(today.slice(0, 4)) + 1
+  try {
+    const rows = await dbQueryAll(
+      `SELECT stock_id, stock_name, meeting_date, last_buy_date, gift_name,
+              distribution_method, distribution_location, source_url,
+              gift_status, claim_rule, claim_rule_source, mops_gift_text,
+              validation_status, twse_meeting_date
+       FROM shareholder_gifts
+       WHERE stock_id = @stockId`,
+      { stockId },
+    )
+    const candidates = rows.filter((r: any) => !isEtfOrFund(String(r.stock_id ?? ''), r.stock_name))
+    if (candidates.length === 0) return null
+    const best = candidates.reduce((a: any, b: any) => pickBetterGiftRow(a, b))
+    return giftRowToItem(best, targetYear, today)
+  } catch (e) {
+    console.warn('[GiftMap] Failed to query gift company:', e)
+    return null
+  }
+}
+
+/** sitemap 紀念品公司頁清單 = 有紀念品資料的公司 ∪ 保留頁公司（去重、排序穩定）。 */
+export function mergeGiftPageSymbols(giftIds: Iterable<string>, retainedIds: Iterable<string>): string[] {
+  const merged = new Set<string>()
+  for (const id of [...giftIds, ...retainedIds]) {
+    const clean = String(id ?? '').trim().toUpperCase()
+    if (clean && !isEtfOrFund(clean)) merged.add(clean)
+  }
+  return [...merged].sort()
+}
+
+/** 全部有紀念品資料的公司代號（輕量查詢，不受清單 slice 截斷）。 */
+export async function listGiftCompanyIds(): Promise<string[]> {
+  const rows = await dbQueryAll(
+    `SELECT DISTINCT stock_id FROM shareholder_gifts
+     WHERE stock_id NOT LIKE '00%' AND stock_id NOT LIKE '01%' AND stock_id NOT LIKE '02%'`,
+  )
+  return rows.map((r: any) => String(r.stock_id ?? '').trim()).filter(Boolean)
+}

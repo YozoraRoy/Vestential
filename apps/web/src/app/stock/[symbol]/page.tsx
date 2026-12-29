@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { isSeoSymbol, seoNeighbors } from '@/lib/seo-symbols'
+import { isSeoEtfSymbol, isSeoSymbol, seoNeighbors, stockSeoTitle } from '@/lib/seo-symbols'
 import { isNonDistributingEtf } from '@/lib/non-distributing-etfs'
 import { getStockPageData } from '@/lib/stock-page-data'
 import { DividendRecoveryCard } from '@/components/dividend-recovery-card'
@@ -37,7 +37,12 @@ export async function generateMetadata({ params }: { params: Promise<{ symbol: s
   if (!isSeoSymbol(symbol)) return { title: '查無此標的｜Vestential' }
   const data = await getStockPageData(symbol)
   const name = data.name ?? symbol
-  const title = `${name}（${symbol}）估值帶・季線乖離・除息填息紀錄｜Vestential`
+  const seoKind = isSeoEtfSymbol(symbol)
+    ? isNonDistributingEtf(symbol)
+      ? 'etf-non-distributing'
+      : 'etf'
+    : 'stock'
+  const title = stockSeoTitle(name, symbol, seoKind)
   const descParts = [
     `${name}（${symbol}）目前股價 ${fmt(data.lastClose)} 元`,
     data.deviationPct != null ? `季線乖離 ${fmtPct(data.deviationPct)}` : null,
@@ -45,7 +50,13 @@ export async function generateMetadata({ params }: { params: Promise<{ symbol: s
     data.fillStats ? `近 ${data.fillStats.eventCount} 次除息填息率與平均填息天數統計` : null,
     data.gift ? `股東會紀念品：${data.gift.giftName}` : null,
   ].filter(Boolean)
-  const description = `${descParts.join('，')}。免費查詢台股估值河流圖、除息填息與紀念品資訊。`
+  const intentTail =
+    seoKind === 'etf'
+      ? '免費查詢成分股、配息與填息紀錄、季線乖離與股東會紀念品資訊。'
+      : seoKind === 'etf-non-distributing'
+        ? '本檔為不配息累積型 ETF；免費查詢成分股、季線乖離與定期定額資訊。'
+        : '免費查詢配息與填息紀錄、估值河流圖、季線乖離與股東會紀念品資訊。'
+  const description = `${descParts.join('，')}。${intentTail}`
   return {
     title,
     description,
@@ -67,7 +78,7 @@ export default async function StockPage({ params }: { params: Promise<{ symbol: 
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'WebPage',
-    name: `${name}（${symbol}）估值帶・季線乖離・除息填息紀錄`,
+    name: stockSeoTitle(name, symbol, isSeoEtfSymbol(symbol) ? (isNonDistributingEtf(symbol) ? 'etf-non-distributing' : 'etf') : 'stock').replace('｜Vestential', ''),
     url: `${BASE}/stock/${symbol}`,
     inLanguage: 'zh-TW',
     isPartOf: { '@type': 'WebSite', name: 'Vestential', url: BASE },

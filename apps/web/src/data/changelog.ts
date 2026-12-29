@@ -30,6 +30,27 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: '2026-12-29-gift-company-pages-retained',
+    date: '2026-12-29',
+    category: 'fix',
+    title: '紀念品公司頁不再消失，未公告先保留頁面',
+    summary: '部分公司的紀念品頁先前會直接顯示找不到頁面。現在上市普通股即使紀念品尚未公告，也會保留公司頁並誠實標示待公告與時程推算，公告後自動更新，不再讓已收藏或搜尋到的連結失效。',
+    href: '/gift-map',
+    ctaLabel: '看紀念品地圖',
+    localized: {
+      en: {
+        title: 'Shareholder gift company pages no longer disappear',
+        summary: 'Some gift pages previously returned not found. Listed stocks now keep a company page even before the gift is announced, clearly marked as pending with the schedule estimate, and update once announced.',
+        ctaLabel: 'Open gift map',
+      },
+      ja: {
+        title: '株主記念品の会社ページが消えなくなりました',
+        summary: '一部の記念品ページが見つからない状態になっていました。上場普通株は記念品が未発表でも会社ページを残し、未発表と日程の目安を明示して、発表後に更新します。',
+        ctaLabel: '記念品マップを見る',
+      },
+    },
+  },
+  {
     id: '2026-12-29-portfolio-conclusion-sort',
     date: '2026-12-29',
     category: 'improvement',
