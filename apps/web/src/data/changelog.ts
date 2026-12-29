@@ -30,6 +30,19 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: '2026-12-29-portfolio-valuation-range-coverage',
+    date: '2026-12-29',
+    category: 'fix',
+    title: 'AI 持股訊號估值區間修復，多數上市股恢復顯示',
+    summary: '先前因官方本益比資料比最新收盤晚一天，多數上市股的歷史估值區間被誤判資料不足。現已改用最新一筆官方樣本判讀；本益比極端失真的個股改以股價淨值比產區間，ETF 則顯示歷史價格位階區間。',
+    href: '/portfolio',
+    ctaLabel: '查看持股訊號',
+    localized: {
+      en: { title: 'Holding valuation ranges restored for most TW-listed stocks', summary: 'Official P/E data lags the latest close by a day, which wrongly suppressed most historical valuation ranges. The latest official sample is now used; stocks with distorted P/E use P/B ranges, and ETFs show a historical price-position range.', ctaLabel: 'View holding signals' },
+      ja: { title: '保有シグナルの評価レンジを修復、多くの上場株で再表示', summary: '公式PERデータが最新終値より1日遅れるため、多くの上場株で過去評価レンジが誤って非表示になっていました。最新公式サンプルで判定し、PERが極端な銘柄はPBRレンジ、ETFは過去価格位置レンジを表示します。', ctaLabel: 'シグナルを見る' },
+    },
+  },
+  {
     id: '2026-12-29-portfolio-ai-plain-summary-db-cache',
     date: '2026-12-29',
     category: 'improvement',

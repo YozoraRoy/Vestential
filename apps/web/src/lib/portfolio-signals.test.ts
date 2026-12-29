@@ -50,7 +50,7 @@ describe('portfolio-signals #436', () => {
     expect(s.score).toBeNull()
     expect(s.label).toBe('etf_cards')
     expect(s.etfCards?.dividendYieldPct).toBe(2)
-    expect(s.valuationRange).toBeNull()
+    expect(s.valuationRange?.basis).toBe('PRICE')
   })
 
   it('錨點4：覆蓋 <60% 標資料不足，缺值不當 0', () => {
@@ -140,13 +140,13 @@ describe('portfolio-signals #441 第一期結論卡', () => {
     expect(s.conclusion.rangeNote).toContain('上櫃')
   })
 
-  it('0056 ETF：不套 PE 三態、不產區間，沿用三卡與價格位階描述', () => {
+  it('0056 ETF：不套 PE 三態，給價格位階區間與三卡', () => {
     const s = evaluateHoldingSignal({ ...base, symbol: '0056', assetCategory: 'etf', pe: null, forwardPe: null })
     expect(s.conclusion.valuationState).toBe('etf')
     expect(s.conclusion.valuationBasis).toBe('etf_price_position')
     expect(s.conclusion.summary).toContain('52 週')
-    expect(s.valuationRange).toBeNull()
-    expect(s.conclusion.rangeNoteCode).toBe('etf')
+    expect(s.valuationRange?.basis).toBe('PRICE')
+    expect(s.conclusion.rangeNoteCode).toBeNull()
     expect(s.etfCards).not.toBeNull()
   })
 
@@ -209,8 +209,8 @@ describe('portfolio-signals #441 第一期結論卡', () => {
     expect(code({ pe: 101 })).toBe('extreme_pe')
     expect(code({ pe: 0 })).toBe('extreme_pe')
     expect(code({ pe: -5 })).toBe('extreme_pe')
-    expect(code({ pb: 21 })).toBe('extreme_pb')
-    expect(code({ pb: 0 })).toBe('extreme_pb')
+    expect(code({ pb: 21, band: { ...base.band!, basis: 'PB' } })).toBe('extreme_pb')
+    expect(code({ pb: 0, band: { ...base.band!, basis: 'PB' } })).toBe('extreme_pb')
     expect(code({ pe: 40, forwardPe: 15 })).toBe('forward_trailing_gap')
     expect(code({ band: { ...base.band!, sampleCount: 59 } })).toBe('sample_insufficient')
     expect(code({ band: { ...base.band!, currentDate: '2026-12-14' } })).toBe('stale_band') // 距 12-29 為 15 日
@@ -246,7 +246,7 @@ describe('portfolio-signals #441 第一期結論卡', () => {
       expect(typeof compareHoldingSignals(rich, etf, key, 'desc')).toBe('number')
     }
     // ETF 的 score/weight/valuation/range/pe 為空值，兩種方向都排最後
-    for (const key of ['weight', 'score', 'label', 'valuation', 'range', 'pe'] as SignalSortKey[]) {
+    for (const key of ['weight', 'score', 'label', 'valuation', 'pe'] as SignalSortKey[]) {
       expect([rich, etf].sort((a, b) => compareHoldingSignals(a, b, key, 'asc'))[1]?.symbol).toBe('0056')
       expect([etf, rich].sort((a, b) => compareHoldingSignals(a, b, key, 'desc'))[1]?.symbol).toBe('0056')
     }
@@ -283,5 +283,20 @@ describe('portfolio-signals #441 第一期結論卡', () => {
       expect(panel).not.toContain(w)
       expect(engine).not.toContain(w)
     }
+  })
+})
+
+describe('#452 區間覆蓋修復', () => {
+  it('極端 PE 改用 PB band 產區間（2002 類）', () => {
+    const r = historicalValuationRange({ ...base, symbol: '2002', pe: 576.7, forwardPe: 42.2, pb: 0.87,
+      band: { basis: 'PB', sampleCount: 300, percentilePct: 30, p20Price: 15, p50Price: 17, p80Price: 19, currentDate: '2026-12-28' } })
+    expect(r.range?.basis).toBe('PB')
+    expect(r.range?.low).toBe(15)
+  })
+  it('ETF 給歷史價格位階區間', () => {
+    const s = evaluateHoldingSignal({ ...base, symbol: '0056', assetCategory: 'etf', pe: null, forwardPe: null })
+    expect(s.valuationRange?.basis).toBe('PRICE')
+    expect(s.valuationRange!.low).toBeLessThan(s.valuationRange!.high)
+    expect(s.conclusion.range?.basis).toBe('PRICE')
   })
 })

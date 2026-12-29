@@ -110,7 +110,11 @@ async function buildSignal(row: HoldingRow, weightPct: number | null): Promise<H
 
   let band: Parameters<typeof evaluateHoldingSignal>[0]['band'] = null
   // #441：一般股 PE、金融股 PB；band 帶最新樣本日期供新鮮度（<=14 日曆日）判定
-  const preferredBasis = health.assetCategory === 'financial' ? 'PB' : 'PE'
+  const peNow = fundamentals?.peRatio ?? health.highlights.pe
+  const fpeNow = fundamentals?.forwardPe ?? null
+  const peUnusable = peNow != null && (peNow <= 0 || peNow > 100
+    || (fpeNow != null && fpeNow > 0 && peNow > 0 && Math.max(peNow, fpeNow) / Math.min(peNow, fpeNow) > 2))
+  const preferredBasis = health.assetCategory === 'financial' || peUnusable ? 'PB' : 'PE'
   if (row.market === 'tw' && health.assetCategory !== 'etf') {
     const data = await getValuationBandData(clean(row.symbol), preferredBasis).catch(() => null)
     if (data?.kind === 'ok') {
