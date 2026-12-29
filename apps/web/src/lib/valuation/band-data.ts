@@ -88,8 +88,15 @@ export type ValuationBandData =
   | { kind: 'insufficient'; symbol: string }
   | { kind: 'ok'; symbol: string; name: string | null; isTw: boolean; band: ValuationBandResult }
 
-/** 組裝單一標的的估值帶資料；symbol 需先由呼叫端清理（大寫、去 .TW/.TWO 後綴）。 */
-export async function getValuationBandData(cleanSymbol: string): Promise<ValuationBandData> {
+/**
+ * 組裝單一標的的估值帶資料；symbol 需先由呼叫端清理（大寫、去 .TW/.TWO 後綴）。
+ * preferredBasis（#441）：持股訊號依 assetCategory 傳入（一般股 PE／金融股 PB）；
+ * 未傳時維持既有 PB 優先行為（個股頁河流圖）。
+ */
+export async function getValuationBandData(
+  cleanSymbol: string,
+  preferredBasis?: 'PE' | 'PB',
+): Promise<ValuationBandData> {
   const isTwNumeric = /^\d{4,6}[A-Z]?$/.test(cleanSymbol)
   const dbName = isTwNumeric ? await getStockNameById(cleanSymbol).catch(() => null) : null
 
@@ -148,7 +155,7 @@ export async function getValuationBandData(cleanSymbol: string): Promise<Valuati
     }
   })
 
-  const band = computeValuationBand(points)
+  const band = computeValuationBand(points, preferredBasis ? { preferredBasis } : undefined)
   if (!band) {
     return { kind: 'insufficient', symbol: cleanSymbol }
   }

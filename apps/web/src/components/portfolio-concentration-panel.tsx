@@ -11,6 +11,19 @@ import {
   type IndustryLang,
 } from '@/lib/industry'
 import type { ConcentrationFlag, ConcentrationReport } from '@/lib/portfolio-concentration'
+import { SortControlButton } from '@/components/sort-th'
+import { nextSortState, sortRows, type SortDir, type SortState, type SortValue } from '@/lib/table-sort'
+
+// #443：集中度排行排序（預設維持原排行順序）。
+type TopWeightSortKey = 'symbol' | 'weightPct'
+type IndustrySortKey = 'industry' | 'weightPct'
+const TOP_WEIGHT_SORT_DEFAULT_DIR: Record<TopWeightSortKey, SortDir> = { symbol: 'asc', weightPct: 'desc' }
+const INDUSTRY_SORT_DEFAULT_DIR: Record<IndustrySortKey, SortDir> = { industry: 'asc', weightPct: 'desc' }
+const SORT_LABELS: Record<IndustryLang, { symbol: string; weight: string; industry: string }> = {
+  'zh-TW': { symbol: '代號', weight: '權重', industry: '產業' },
+  en: { symbol: 'Symbol', weight: 'Weight', industry: 'Industry' },
+  ja: { symbol: 'コード', weight: 'ウェイト', industry: '業種' },
+}
 
 export interface ConcentrationDict {
   concTitle: string
@@ -80,6 +93,8 @@ export default function PortfolioConcentrationPanel({
   isLoggedIn: boolean
   holdingsHash: string
 }) {
+  const [topWeightSort, setTopWeightSort] = useState<SortState<TopWeightSortKey> | null>(null)
+  const [industrySort, setIndustrySort] = useState<SortState<IndustrySortKey> | null>(null)
   const [report, setReport] = useState<ConcentrationReport | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -169,6 +184,24 @@ export default function PortfolioConcentrationPanel({
     )
   }
 
+  const sortLabels = SORT_LABELS[locale] ?? SORT_LABELS['zh-TW']
+  const sortedTopWeights = topWeightSort
+    ? sortRows(
+        report.topWeights,
+        (item): SortValue => (topWeightSort.key === 'symbol' ? item.symbol : item.weightPct),
+        topWeightSort.dir,
+      )
+    : report.topWeights
+  const sortedIndustry = industrySort
+    ? sortRows(
+        report.industryExposure,
+        (item): SortValue =>
+          industrySort.key === 'industry'
+            ? localizeIndustryName(item.industry, locale, ui)
+            : item.weightPct,
+        industrySort.dir,
+      )
+    : report.industryExposure
   const badge = getStatusBadge(report.flags, ui)
   const StatusIcon = badge.Icon
   const hasHhiDanger = report.flags.includes('hhiDanger')
@@ -210,13 +243,35 @@ export default function PortfolioConcentrationPanel({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* 個股集中度（前三大） */}
         <div className="space-y-3">
-          <h4 className="text-xs font-medium text-[var(--text-secondary)]">
-            {ui.concTopStocksTitle}
-          </h4>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-xs font-medium text-[var(--text-secondary)]">
+              {ui.concTopStocksTitle}
+            </h4>
+            <div className="flex items-center gap-1.5">
+              {(
+                [
+                  ['symbol', sortLabels.symbol],
+                  ['weightPct', sortLabels.weight],
+                ] as Array<[TopWeightSortKey, string]>
+              ).map(([k, label]) => (
+                <SortControlButton
+                  key={k}
+                  label={label}
+                  active={topWeightSort?.key === k}
+                  dir={topWeightSort?.dir ?? 'asc'}
+                  onToggle={() =>
+                    setTopWeightSort((cur) => nextSortState(cur, k, TOP_WEIGHT_SORT_DEFAULT_DIR[k]))
+                  }
+                />
+              ))}
+            </div>
+          </div>
           <div className="space-y-2.5">
-            {report.topWeights.map((item, idx) => {
-              const isDanger = idx === 0 && report.flags.includes('stockDanger')
-              const isWarn = idx === 0 && !isDanger && report.flags.includes('stockWarn')
+            {sortedTopWeights.map((item) => {
+              // 警示色綁原排行第一名，不隨顯示排序移動。
+              const isTop = item === report.topWeights[0]
+              const isDanger = isTop && report.flags.includes('stockDanger')
+              const isWarn = isTop && !isDanger && report.flags.includes('stockWarn')
               const barColor = isDanger
                 ? 'bg-red-500'
                 : isWarn
@@ -270,8 +325,26 @@ export default function PortfolioConcentrationPanel({
               </span>
             )}
           </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ['industry', sortLabels.industry],
+                ['weightPct', sortLabels.weight],
+              ] as Array<[IndustrySortKey, string]>
+            ).map(([k, label]) => (
+              <SortControlButton
+                key={k}
+                label={label}
+                active={industrySort?.key === k}
+                dir={industrySort?.dir ?? 'asc'}
+                onToggle={() =>
+                  setIndustrySort((cur) => nextSortState(cur, k, INDUSTRY_SORT_DEFAULT_DIR[k]))
+                }
+              />
+            ))}
+          </div>
           <div className="space-y-2.5">
-            {report.industryExposure.map((item) => {
+            {sortedIndustry.map((item) => {
               const isDominantDanger =
                 hasIndustryDanger && item.weightPct === topIndustryPct
               return (

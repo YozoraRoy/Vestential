@@ -50,6 +50,8 @@ import { headTrClass, tableClass } from '@/lib/table-typography'
 import { useTableTypography } from '@/lib/use-table-typography'
 import { getUniverseTier } from '@stock/cycle-entry'
 import { computeLookThroughRadar } from '@/lib/etf-holdings-radar'
+import { SortTh } from '@/components/sort-th'
+import { nextSortState, sortRows, type SortDir, type SortState, type SortValue } from '@/lib/table-sort'
 
 function formatLLMError(raw: string, llmRateLimited: string): string {
   if (/rate.?limit|429|tokens per minute|TPM|exhausted/i.test(raw)) {
@@ -169,6 +171,9 @@ const RATING_STYLE: Record<string, { text: string; bg: string }> = {
   AVOID: { text: 'text-[var(--text-secondary)]', bg: 'var(--text-secondary)' },
 }
 
+// #443：評等排序序（BUY→HOLD→SELL→AVOID；無評等＝空值永遠最後）。
+const RATING_SORT_RANK: Record<string, number> = { BUY: 0, HOLD: 1, SELL: 2, AVOID: 3 }
+
 function formatMoney(n: number, market: Market): string {
   const symbol = market === 'tw' ? 'NT$' : '$'
   return `${symbol}${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
@@ -211,17 +216,24 @@ function loadTableColumns(): Record<TableColumnId, boolean> {
     return { ...DEFAULT_TABLE_COLUMNS }
   }
 }
-// #34：排序鍵→欄位對照（隱藏欄排序自動失效用；評等/操作不參與排序）。
+// #34：排序鍵→欄位對照（隱藏欄排序自動失效用；操作欄不參與排序）。
+// #443：評等／代號納入排序，同樣受 visibleColumns 隱藏失效機制管轄。
 // #44：dividend/yield 排序鍵移除，改為 TWSE 真源殖利率欄排序鍵。
 // #94：殖利率（參考）欄排序鍵移除（欄位下架）。
 // #100：curYield／avg5Yield 排序鍵移除，改為單欄 ttmYield（近 12 個月）。
 type RecordsSortKey =
-  | 'name' | 'shares' | 'cost' | 'price' | 'totalCost' | 'marketValue'
+  | 'rating' | 'name' | 'symbol' | 'shares' | 'cost' | 'price' | 'totalCost' | 'marketValue'
   | 'unrealized' | 'returnRate' | 'ttmYield' | 'net' | 'created'
 const SORT_KEY_TO_COLUMN: Record<RecordsSortKey, TableColumnId> = {
-  name: 'name', shares: 'shares', cost: 'cost', price: 'price', totalCost: 'totalCost',
+  rating: 'rating', name: 'name', symbol: 'symbol', shares: 'shares', cost: 'cost', price: 'price', totalCost: 'totalCost',
   marketValue: 'marketValue', unrealized: 'unrealized', returnRate: 'return',
   ttmYield: 'ttmYield', net: 'net', created: 'created',
+}
+// #443：辨識／預覽表排序鍵（操作欄不參與；預設維持辨識原順序）。
+type PreviewSortKey = 'index' | 'market' | 'symbol' | 'name' | 'shares' | 'cost' | 'price' | 'status'
+const PREVIEW_SORT_DEFAULT_DIR: Record<PreviewSortKey, SortDir> = {
+  index: 'asc', market: 'asc', symbol: 'asc', name: 'asc',
+  shares: 'desc', cost: 'desc', price: 'desc', status: 'asc',
 }
 
 function num(s: string): number | null {
@@ -447,8 +459,8 @@ export default function PortfolioPage() {
     () => TABLE_COLUMN_IDS.filter((c) => visibleColumns[c]).length,
     [visibleColumns],
   )
-  // #28＋#34：表格欄頭排序（名稱/數字欄全可排/建立時間，純前端 useMemo 排序，不打 API）。
-  // 評等/操作欄不參與排序；隱藏中欄位的排序自動失效（回到無排序＋註明，不報錯）。
+  // #28＋#34＋#443：表格欄頭排序（所有資料欄可排，純前端 useMemo 排序，不打 API）。
+  // 操作欄不參與排序；隱藏中欄位的排序自動失效（回到無排序＋註明，不報錯）。
   const [sortKey, setSortKey] = useState<RecordsSortKey | null>(null)
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
   const [sortReset, setSortReset] = useState(false)
@@ -458,14 +470,11 @@ export default function PortfolioPage() {
     setSortReset(false)
     if (sortKey !== k) {
       setSortKey(k)
-      setSortDir(k === 'name' ? 'asc' : 'desc')
+      setSortDir(k === 'name' || k === 'symbol' || k === 'rating' ? 'asc' : 'desc')
     } else {
       setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
     }
   }
-  // #75／#100：可排序欄頭 aria-sort（當前欄 ascending/descending，其餘 none）。
-  const ariaSortFor = (k: RecordsSortKey): 'ascending' | 'descending' | 'none' =>
-    sortKey === k ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'
   useEffect(() => {
     if (sortKey && !visibleColumns[SORT_KEY_TO_COLUMN[sortKey]]) {
       setSortKey(null)
@@ -494,61 +503,29 @@ export default function PortfolioPage() {
   }, [history, divRows, divToday])
   const sortedHistory = useMemo(() => {
     if (!sortKey) return history
-    const arr = [...history]
-    const dir = sortDir === 'asc' ? 1 : -1
-    // #34：缺值（非有限數字）永遠沉底，與升降冪方向無關。
-    const sortNums = (get: (r: HistoryItem) => number | null | undefined) => {
-      arr.sort((a, b) => {
-        const va = get(a)
-        const vb = get(b)
-        const aMiss = va == null || !Number.isFinite(va)
-        const bMiss = vb == null || !Number.isFinite(vb)
-        if (aMiss && bMiss) return 0
-        if (aMiss) return 1
-        if (bMiss) return -1
-        return (va - vb) * dir
-      })
+    // #443：共用 sortRows（空值／NaN／無效日期永遠最後、不隨方向翻轉、穩定保序）。
+    const getValue = (r: HistoryItem): SortValue => {
+      switch (sortKey) {
+        case 'rating': return r.recommendation ? (RATING_SORT_RANK[r.recommendation] ?? null) : null
+        case 'name': return r.symbol_name || r.symbol
+        case 'symbol': return r.symbol
+        case 'shares': return r.shares
+        case 'cost': return r.cost
+        case 'price': return r.current_price
+        case 'totalCost': return r.cost_basis
+        case 'marketValue': return r.market_value
+        case 'unrealized': return r.unrealized_pnl
+        case 'returnRate': return r.total_return_pct
+        case 'ttmYield': return yieldById.get(r.id)?.ttm.value ?? null
+        case 'net':
+          return computeNetPnL({
+            market: r.market, symbol: r.symbol, shares: r.shares,
+            cost: r.cost, currentPrice: r.current_price, discount: feeDiscount,
+          }).netPnl
+        case 'created': return r.created_at || null
+      }
     }
-    switch (sortKey) {
-      case 'name':
-        arr.sort((a, b) => (a.symbol_name || a.symbol).localeCompare(b.symbol_name || b.symbol, 'zh-Hant') * dir)
-        break
-      case 'shares':
-        sortNums((r) => r.shares)
-        break
-      case 'cost':
-        sortNums((r) => r.cost)
-        break
-      case 'price':
-        sortNums((r) => r.current_price)
-        break
-      case 'totalCost':
-        sortNums((r) => r.cost_basis)
-        break
-      case 'marketValue':
-        sortNums((r) => r.market_value)
-        break
-      case 'unrealized':
-        sortNums((r) => r.unrealized_pnl)
-        break
-      case 'returnRate':
-        sortNums((r) => r.total_return_pct)
-        break
-      case 'ttmYield':
-        // #100：近 12 個月殖利率排序（缺值沉底沿用 sortNums 語意）。
-        sortNums((r) => yieldById.get(r.id)?.ttm.value ?? null)
-        break
-      case 'net':
-        sortNums((r) => computeNetPnL({
-          market: r.market, symbol: r.symbol, shares: r.shares,
-          cost: r.cost, currentPrice: r.current_price, discount: feeDiscount,
-        }).netPnl)
-        break
-      case 'created':
-        arr.sort((a, b) => (new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) * dir)
-        break
-    }
-    return arr
+    return sortRows(history, getValue, sortDir)
   }, [history, sortKey, sortDir, feeDiscount, yieldById])
   const effectiveRecordsView: 'cards' | 'table' = isDesktop ? recordsView : 'cards'
 
@@ -649,6 +626,27 @@ export default function PortfolioPage() {
   const [recognizing, setRecognizing] = useState(false)
   const [recognitionQuota, setRecognitionQuota] = useState<{ used: number; max: number; remaining: number } | null>(null)
   const [recognized, setRecognized] = useState<Array<RecognizedPosition & { saved?: boolean; original?: RecognizedPosition }>>([])
+  // #443：辨識／預覽表排序（只改顯示順序；列操作仍以原始 index 對應 recognized）。
+  const [previewSort, setPreviewSort] = useState<SortState<PreviewSortKey> | null>(null)
+  const togglePreviewSort = (k: PreviewSortKey) =>
+    setPreviewSort((cur) => nextSortState(cur, k, PREVIEW_SORT_DEFAULT_DIR[k]))
+  const sortedRecognized = useMemo(() => {
+    const entries = recognized.map((p, i) => ({ p, i }))
+    if (!previewSort) return entries
+    const getValue = ({ p, i }: (typeof entries)[number]): SortValue => {
+      switch (previewSort.key) {
+        case 'index': return i
+        case 'market': return p.market
+        case 'symbol': return p.symbol || null
+        case 'name': return p.symbolName || null
+        case 'shares': return p.shares
+        case 'cost': return p.cost
+        case 'price': return p.currentPrice
+        case 'status': return p.saved ? 1 : 0
+      }
+    }
+    return sortRows(entries, getValue, previewSort.dir)
+  }, [recognized, previewSort])
   const [recognitionMethod, setRecognitionMethod] = useState<'vision' | 'ocr' | null>(null)
   const [recognitionEventId, setRecognitionEventId] = useState<number | null>(null)
   const [enrichState, setEnrichState] = useState<{ names: number; symbols: number; prices: number } | null>(null)
@@ -2027,20 +2025,34 @@ export default function PortfolioPage() {
                   <table className={tableClass(typo, 'w-full min-w-[720px]', 'text-xs')}>
                     <thead>
                       <tr className={headTrClass(typo, 'text-left text-[var(--text-secondary)] border-b border-white/10 bg-[var(--bg-secondary)]/50', '')}>
-                        <th className="px-2 py-2 font-medium">{ui.colIndex}</th>
-                        <th className="px-2 py-2 font-medium">{ui.colMarket}</th>
-                        <th className="px-2 py-2 font-medium">{ui.colSymbol}</th>
-                        <th className="px-2 py-2 font-medium">{ui.colName}</th>
-                        <th className="px-2 py-2 font-medium">{ui.colShares}</th>
-                        <th className="px-2 py-2 font-medium">{ui.colCostPerShare}</th>
-                        <th className="px-2 py-2 font-medium">{ui.colCurrentPrice}</th>
-                        {/* #44：股息辨識欄已移除（不再辨識／不再顯示）。 */}
-                        <th className="px-2 py-2 font-medium">{ui.colStatus}</th>
+                        {(
+                          [
+                            ['index', ui.colIndex],
+                            ['market', ui.colMarket],
+                            ['symbol', ui.colSymbol],
+                            ['name', ui.colName],
+                            ['shares', ui.colShares],
+                            ['cost', ui.colCostPerShare],
+                            ['price', ui.colCurrentPrice],
+                            ['status', ui.colStatus],
+                          ] as Array<[PreviewSortKey, string]>
+                        ).map(([k, label]) => (
+                          <SortTh
+                            key={k}
+                            label={label}
+                            active={previewSort?.key === k}
+                            dir={previewSort?.dir ?? 'asc'}
+                            ascLabel={ui.sortAsc}
+                            descLabel={ui.sortDesc}
+                            className="px-2 py-2"
+                            onToggle={() => togglePreviewSort(k)}
+                          />
+                        ))}
                         <th className="px-2 py-2 font-medium text-right">{ui.colAction}</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {recognized.map((p, i) => (
+                      {sortedRecognized.map(({ p, i }) => (
                         <Fragment key={i}>
                         <tr className={`border-b border-white/5 ${p.saved ? 'opacity-60' : ''}`}>
                           <td className="px-2 py-2">
@@ -2759,68 +2771,40 @@ export default function PortfolioPage() {
                         <thead>
                           <tr className={headTrClass(typo, 'text-left text-[var(--text-secondary)] border-b border-white/10')}>
                             <th className="sticky left-0 z-10 bg-[var(--bg-card)] px-3 py-2 whitespace-nowrap font-medium">{ui.colAction}</th>
-                            {visibleColumns.rating && <th className="px-3 py-2 whitespace-nowrap font-medium">{ui.colRating}</th>}
+                            {visibleColumns.rating && <SortTh label={ui.colRating} active={sortKey === 'rating'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} className="px-3 py-2" onToggle={() => toggleSort('rating')}></SortTh>}
                             {visibleColumns.name && (
-                              <th className="px-3 py-2 whitespace-nowrap font-medium" aria-sort={ariaSortFor('name')}>
-                                <RecordsSortHeader label={ui.colName} active={sortKey === 'name'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} onToggle={() => toggleSort('name')} />
-                              </th>
+                              <SortTh label={ui.colName} active={sortKey === 'name'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} className="px-3 py-2" onToggle={() => toggleSort('name')}></SortTh>
                             )}
-                            {visibleColumns.symbol && <th className="px-3 py-2 whitespace-nowrap font-medium">{ui.colSymbol}</th>}
+                            {visibleColumns.symbol && <SortTh label={ui.colSymbol} active={sortKey === 'symbol'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} className="px-3 py-2" onToggle={() => toggleSort('symbol')}></SortTh>}
                             {visibleColumns.shares && (
-                              <th className="px-3 py-2 whitespace-nowrap font-medium text-right" aria-sort={ariaSortFor('shares')}>
-                                <RecordsSortHeader label={ui.detailShares} active={sortKey === 'shares'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} onToggle={() => toggleSort('shares')} />
-                              </th>
+                              <SortTh label={ui.detailShares} active={sortKey === 'shares'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} className="px-3 py-2" align="right" onToggle={() => toggleSort('shares')}></SortTh>
                             )}
                             {visibleColumns.cost && (
-                              <th className="px-3 py-2 whitespace-nowrap font-medium text-right" aria-sort={ariaSortFor('cost')}>
-                                <RecordsSortHeader label={ui.detailCost} active={sortKey === 'cost'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} onToggle={() => toggleSort('cost')} />
-                              </th>
+                              <SortTh label={ui.detailCost} active={sortKey === 'cost'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} className="px-3 py-2" align="right" onToggle={() => toggleSort('cost')}></SortTh>
                             )}
                             {visibleColumns.price && (
-                              <th className="px-3 py-2 whitespace-nowrap font-medium text-right" aria-sort={ariaSortFor('price')}>
-                                <RecordsSortHeader label={ui.detailPrice} active={sortKey === 'price'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} onToggle={() => toggleSort('price')} />
-                              </th>
+                              <SortTh label={ui.detailPrice} active={sortKey === 'price'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} className="px-3 py-2" align="right" onToggle={() => toggleSort('price')}></SortTh>
                             )}
                             {visibleColumns.totalCost && (
-                              <th className="px-3 py-2 whitespace-nowrap font-medium text-right" aria-sort={ariaSortFor('totalCost')}>
-                                <RecordsSortHeader label={ui.detailTotalCost} active={sortKey === 'totalCost'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} onToggle={() => toggleSort('totalCost')} />
-                              </th>
+                              <SortTh label={ui.detailTotalCost} active={sortKey === 'totalCost'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} className="px-3 py-2" align="right" onToggle={() => toggleSort('totalCost')}></SortTh>
                             )}
                             {visibleColumns.marketValue && (
-                              <th className="px-3 py-2 whitespace-nowrap font-medium text-right" aria-sort={ariaSortFor('marketValue')}>
-                                <RecordsSortHeader label={ui.detailMarketValue} active={sortKey === 'marketValue'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} onToggle={() => toggleSort('marketValue')} />
-                              </th>
+                              <SortTh label={ui.detailMarketValue} active={sortKey === 'marketValue'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} className="px-3 py-2" align="right" onToggle={() => toggleSort('marketValue')}></SortTh>
                             )}
                             {visibleColumns.unrealized && (
-                              <th className="px-3 py-2 whitespace-nowrap font-medium text-right" aria-sort={ariaSortFor('unrealized')}>
-                                <RecordsSortHeader label={ui.detailUnrealizedPnl} active={sortKey === 'unrealized'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} onToggle={() => toggleSort('unrealized')} />
-                              </th>
+                              <SortTh label={ui.detailUnrealizedPnl} active={sortKey === 'unrealized'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} className="px-3 py-2" align="right" onToggle={() => toggleSort('unrealized')}></SortTh>
                             )}
                             {visibleColumns.return && (
-                              <th className="px-3 py-2 whitespace-nowrap font-medium text-right" aria-sort={ariaSortFor('returnRate')}>
-                                <RecordsSortHeader label={ui.resultTotalReturn} active={sortKey === 'returnRate'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} onToggle={() => toggleSort('returnRate')} />
-                              </th>
+                              <SortTh label={ui.resultTotalReturn} active={sortKey === 'returnRate'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} className="px-3 py-2" align="right" onToggle={() => toggleSort('returnRate')}></SortTh>
                             )}
                             {showTtmYield && (
-                              <th className="px-3 py-2 whitespace-nowrap font-medium text-right" aria-sort={ariaSortFor('ttmYield')}>
-                                <span className="inline-flex items-center gap-1">
-                                  <RecordsSortHeader label={ui.colYieldTtm} active={sortKey === 'ttmYield'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} onToggle={() => toggleSort('ttmYield')} />
-                                  <FieldHelp text={ui.helpYieldTtm} />
-                                </span>
-                              </th>
+                              <SortTh label={ui.colYieldTtm} active={sortKey === 'ttmYield'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} className="px-3 py-2" align="right" onToggle={() => toggleSort('ttmYield')}><FieldHelp text={ui.helpYieldTtm} /></SortTh>
                             )}
                             {visibleColumns.net && (
-                              <th className="px-3 py-2 whitespace-nowrap font-medium text-right" aria-sort={ariaSortFor('net')}>
-                                <span className="inline-flex items-center gap-1">
-                                  <RecordsSortHeader label={ui.netTitle} active={sortKey === 'net'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} onToggle={() => toggleSort('net')} />
-                                  <FieldHelp text={ui.helpNet} />
-                                </span>
-                              </th>
+                              <SortTh label={ui.netTitle} active={sortKey === 'net'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} className="px-3 py-2" align="right" onToggle={() => toggleSort('net')}><FieldHelp text={ui.helpNet} /></SortTh>
                             )}
                             {visibleColumns.created && (
-                              <th className="px-3 py-2 whitespace-nowrap font-medium" aria-sort={ariaSortFor('created')}>
-                                <RecordsSortHeader label={ui.detailCreatedAt} active={sortKey === 'created'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} onToggle={() => toggleSort('created')} />
-                              </th>
+                              <SortTh label={ui.detailCreatedAt} active={sortKey === 'created'} dir={sortDir} ascLabel={ui.sortAsc} descLabel={ui.sortDesc} className="px-3 py-2" onToggle={() => toggleSort('created')}></SortTh>
                             )}
                           </tr>
                         </thead>
@@ -3375,28 +3359,6 @@ function FieldHelp({ text }: { text: string }) {
           )
         : null}
     </>
-  )
-}
-
-// #28：表格可排序欄頭按鈕（升降冪圖示＋三語 aria-label；排序本身由上層 useMemo 純前端處理）。
-function RecordsSortHeader({ label, active, dir, ascLabel, descLabel, onToggle }: {
-  label: string
-  active: boolean
-  dir: 'asc' | 'desc'
-  ascLabel: string
-  descLabel: string
-  onToggle: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-label={active ? `${label} ${dir === 'asc' ? ascLabel : descLabel}` : label}
-      className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] transition"
-    >
-      {label}
-      {active && (dir === 'asc' ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />)}
-    </button>
   )
 }
 

@@ -16,7 +16,9 @@ import {
 } from 'lucide-react'
 import { WorkspaceBackLink } from '@/components/workspace-back-link'
 import { TableSkeleton } from '@/components/table-skeleton'
-import { HealthVerdictBadge, VERDICT_META } from '@/components/portfolio-health-panel'
+import { HealthVerdictBadge, VERDICT_META, VERDICT_SORT_RANK } from '@/components/portfolio-health-panel'
+import { SortTh } from '@/components/sort-th'
+import { nextSortState, sortRows, type SortDir, type SortValue } from '@/lib/table-sort'
 import { DividendPaybackCard } from '@/components/dividend-payback-card'
 import type { DimensionResult, HoldingHealthResult, PortfolioHealthReport } from '@/lib/portfolio-health'
 import {
@@ -87,8 +89,14 @@ function fmtTwd(n: number | null): string {
   return `${sign}NT$${Math.abs(Math.round(n)).toLocaleString('en-US')}`
 }
 
-type SortKey = 'marketValueUsd' | 'netPnlUsd' | 'netPnlPct' | 'annualDivNet' | 'healthScore' | 'drawdown'
-type SortDir = 'asc' | 'desc'
+type SortKey =
+  | 'symbol' | 'verdict' | 'sharesCost' | 'price'
+  | 'marketValueUsd' | 'netPnlUsd' | 'netPnlPct' | 'annualDivNet' | 'healthScore' | 'drawdown'
+const SORT_DEFAULT_DIR: Record<SortKey, SortDir> = {
+  symbol: 'asc', verdict: 'asc', sharesCost: 'desc', price: 'desc',
+  marketValueUsd: 'desc', netPnlUsd: 'desc', netPnlPct: 'desc',
+  annualDivNet: 'desc', healthScore: 'desc', drawdown: 'desc',
+}
 
 export default function UsPortfolioPage() {
   const { locale } = useI18n()
@@ -241,21 +249,21 @@ export default function UsPortfolioPage() {
     [enrichedRows, effectiveFxRate],
   )
 
+  // 三段式（沿用既有）：預設方向→反向→回原順序。
   const handleSort = (key: SortKey) => {
-    if (sortKey !== key) {
-      setSortKey(key)
-      setSortDir('desc')
-    } else if (sortDir === 'desc') {
-      setSortDir('asc')
-    } else {
-      setSortKey(null)
-    }
+    const next = nextSortState(sortKey ? { key: sortKey, dir: sortDir } : null, key, SORT_DEFAULT_DIR[key], true)
+    setSortKey(next?.key ?? null)
+    if (next) setSortDir(next.dir)
   }
 
   const sortedRows = useMemo(() => {
     if (!sortKey) return enrichedRows
-    const getVal = (x: (typeof enrichedRows)[number]): number | null => {
+    const getVal = (x: (typeof enrichedRows)[number]): SortValue | SortValue[] => {
       switch (sortKey) {
+        case 'symbol': return x.row.symbol
+        case 'verdict': return x.health ? VERDICT_SORT_RANK[x.health.verdict] : null
+        case 'sharesCost': return [x.row.shares, x.row.cost]
+        case 'price': return x.row.current_price
         case 'marketValueUsd': return x.metrics.marketValueUsd
         case 'netPnlUsd': return x.metrics.netPnlUsd
         case 'netPnlPct': return x.metrics.netPnlPct
@@ -264,14 +272,7 @@ export default function UsPortfolioPage() {
         case 'drawdown': return x.health?.drawdownFrom52wHighPct ?? null
       }
     }
-    return [...enrichedRows].sort((a, b) => {
-      const va = getVal(a)
-      const vb = getVal(b)
-      if (va == null && vb == null) return 0
-      if (va == null) return 1
-      if (vb == null) return -1
-      return sortDir === 'asc' ? va - vb : vb - va
-    })
+    return sortRows(enrichedRows, getVal, sortDir)
   }, [enrichedRows, sortKey, sortDir])
 
   const lookupSymbolForSim = useCallback(async (rawSym: string, existing?: UsHoldingRow) => {
@@ -394,28 +395,16 @@ export default function UsPortfolioPage() {
     }
   }
 
-  const renderSortTh = (key: SortKey, label: string) => {
-    const active = sortKey === key
-    const ariaSort: 'ascending' | 'descending' | 'none' = active
-      ? sortDir === 'asc'
-        ? 'ascending'
-        : 'descending'
-      : 'none'
-    return (
-      <th aria-sort={ariaSort} className="py-2.5 px-3 text-right whitespace-nowrap">
-        <button
-          type="button"
-          onClick={() => handleSort(key)}
-          className={`inline-flex items-center gap-1 hover:text-white transition ${active ? 'text-[var(--accent)]' : ''}`}
-        >
-          <span>{label}</span>
-          <span className="text-[10px] leading-none" aria-hidden="true">
-            {active ? (sortDir === 'asc' ? '▲' : '▼') : '▲▼'}
-          </span>
-        </button>
-      </th>
-    )
-  }
+  const renderSortTh = (key: SortKey, label: string, align: 'left' | 'right' = 'right') => (
+    <SortTh
+      label={label}
+      active={sortKey === key}
+      dir={sortDir}
+      align={align}
+      className="py-2.5 px-3"
+      onToggle={() => handleSort(key)}
+    />
+  )
 
   return (
     <div className="w-full max-w-[1600px] mx-auto px-4 lg:px-8 py-8 space-y-6">
@@ -969,10 +958,10 @@ export default function UsPortfolioPage() {
               <table className={tableClass(typo, 'w-full min-w-[960px] border-collapse')}>
                 <thead>
                   <tr className={headTrClass(typo, 'border-b border-white/10 text-[var(--text-secondary)] bg-white/[0.02]')}>
-                    <th className="py-2.5 px-3 text-left whitespace-nowrap">美股標的</th>
-                    <th className="py-2.5 px-3 text-left whitespace-nowrap">基本面體檢</th>
-                    <th className="py-2.5 px-3 text-right whitespace-nowrap">股數 / 均價</th>
-                    <th className="py-2.5 px-3 text-right whitespace-nowrap">現價</th>
+                    {renderSortTh('symbol', '美股標的', 'left')}
+                    {renderSortTh('verdict', '基本面體檢', 'left')}
+                    {renderSortTh('sharesCost', '股數 / 均價')}
+                    {renderSortTh('price', '現價')}
                     {renderSortTh('marketValueUsd', '市值 (US$)')}
                     {renderSortTh('netPnlUsd', '含費淨損益')}
                     {renderSortTh('netPnlPct', '淨報酬%')}
