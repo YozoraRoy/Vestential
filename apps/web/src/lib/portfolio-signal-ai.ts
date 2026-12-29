@@ -171,6 +171,8 @@ function compactPacket(s: HoldingSignal) {
     valuationRange: s.valuationRange
       ? { low: s.valuationRange.low, mid: s.valuationRange.mid, high: s.valuationRange.high }
       : null,
+    // #441：確定性結論納入數據包（單檔 packet 以 spread 帶入，此處補批次 compact 版）
+    conclusion: s.conclusion,
     etfCards: s.etfCards,
   }
 }

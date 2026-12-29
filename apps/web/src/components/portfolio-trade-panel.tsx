@@ -11,6 +11,8 @@ import {
   type TradeSide,
 } from '@/lib/portfolio-trade'
 import { summarizeTransactionsByMarket, type MarketFilter } from '@/lib/portfolio-market-split'
+import { SortTh } from '@/components/sort-th'
+import { nextSortState, sortRows, type SortDir, type SortState, type SortValue } from '@/lib/table-sort'
 
 export interface PortfolioTransactionItem {
   id: number
@@ -809,6 +811,13 @@ const TAB_COPY: Record<
   },
 }
 
+// #443：交易表排序鍵（操作欄不參與；預設維持傳入原順序）。
+type TxSortKey = 'date' | 'side' | 'symbol' | 'shares' | 'price' | 'feeTax' | 'amount' | 'realized' | 'note'
+const TX_SORT_DEFAULT_DIR: Record<TxSortKey, SortDir> = {
+  date: 'desc', side: 'asc', symbol: 'asc', shares: 'desc', price: 'desc',
+  feeTax: 'desc', amount: 'desc', realized: 'desc', note: 'asc',
+}
+
 export function PortfolioTransactionsTab({
   transactions,
   summary: _summary,
@@ -902,11 +911,32 @@ export function PortfolioTransactionsTab({
     }
   }
 
+  const [txSort, setTxSort] = useState<SortState<TxSortKey> | null>(null)
+  const toggleTxSort = (k: TxSortKey) =>
+    setTxSort((cur) => nextSortState(cur, k, TX_SORT_DEFAULT_DIR[k]))
   const byMarket = useMemo(() => summarizeTransactionsByMarket(transactions), [transactions])
   const filteredTx = useMemo(() => {
     if (txMarketFilter === 'all') return transactions
     return transactions.filter((tx) => (tx.market === 'us' ? 'us' : 'tw') === txMarketFilter)
   }, [transactions, txMarketFilter])
+
+  const sortedTx = useMemo(() => {
+    if (!txSort) return filteredTx
+    const getValue = (tx: PortfolioTransactionItem): SortValue | SortValue[] => {
+      switch (txSort.key) {
+        case 'date': return tx.trade_date || null
+        case 'side': return tx.side === 'buy' ? 0 : 1
+        case 'symbol': return [tx.symbol, tx.symbol_name || null]
+        case 'shares': return tx.shares
+        case 'price': return tx.price
+        case 'feeTax': return [tx.fee + tx.tax, tx.fee]
+        case 'amount': return tx.total_amount
+        case 'realized': return tx.realized_pnl
+        case 'note': return tx.note || null
+      }
+    }
+    return sortRows(filteredTx, getValue, txSort.dir)
+  }, [filteredTx, txSort])
 
   const twCount = byMarket.tw.buyCount + byMarket.tw.sellCount
   const usCount = byMarket.us.buyCount + byMarket.us.sellCount
@@ -1023,23 +1053,23 @@ export function PortfolioTransactionsTab({
         </div>
       ) : (
         <div className="rounded-2xl border border-white/10 bg-[var(--bg-card)] overflow-x-auto">
-          <table className="w-full text-xs">
+          <table className="w-full min-w-[860px] text-xs">
             <thead>
               <tr className="border-b border-white/10 text-[var(--text-secondary)]">
-                <th className="px-3 py-2.5 text-left whitespace-nowrap">{t.colDate}</th>
-                <th className="px-3 py-2.5 text-left whitespace-nowrap">{t.colSide}</th>
-                <th className="px-3 py-2.5 text-left whitespace-nowrap">{t.colSymbol}</th>
-                <th className="px-3 py-2.5 text-right whitespace-nowrap">{t.colShares}</th>
-                <th className="px-3 py-2.5 text-right whitespace-nowrap">{t.colPrice}</th>
-                <th className="px-3 py-2.5 text-right whitespace-nowrap">{t.colFeeTax}</th>
-                <th className="px-3 py-2.5 text-right whitespace-nowrap">{t.colAmount}</th>
-                <th className="px-3 py-2.5 text-right whitespace-nowrap">{t.colRealized}</th>
-                <th className="px-3 py-2.5 text-left whitespace-nowrap">{t.colNote}</th>
+                <SortTh label={t.colDate} active={txSort?.key === 'date'} dir={txSort?.dir ?? 'asc'} className="px-3 py-2.5" onToggle={() => toggleTxSort('date')} />
+                <SortTh label={t.colSide} active={txSort?.key === 'side'} dir={txSort?.dir ?? 'asc'} className="px-3 py-2.5" onToggle={() => toggleTxSort('side')} />
+                <SortTh label={t.colSymbol} active={txSort?.key === 'symbol'} dir={txSort?.dir ?? 'asc'} className="px-3 py-2.5" onToggle={() => toggleTxSort('symbol')} />
+                <SortTh label={t.colShares} active={txSort?.key === 'shares'} dir={txSort?.dir ?? 'asc'} className="px-3 py-2.5" align="right" onToggle={() => toggleTxSort('shares')} />
+                <SortTh label={t.colPrice} active={txSort?.key === 'price'} dir={txSort?.dir ?? 'asc'} className="px-3 py-2.5" align="right" onToggle={() => toggleTxSort('price')} />
+                <SortTh label={t.colFeeTax} active={txSort?.key === 'feeTax'} dir={txSort?.dir ?? 'asc'} className="px-3 py-2.5" align="right" onToggle={() => toggleTxSort('feeTax')} />
+                <SortTh label={t.colAmount} active={txSort?.key === 'amount'} dir={txSort?.dir ?? 'asc'} className="px-3 py-2.5" align="right" onToggle={() => toggleTxSort('amount')} />
+                <SortTh label={t.colRealized} active={txSort?.key === 'realized'} dir={txSort?.dir ?? 'asc'} className="px-3 py-2.5" align="right" onToggle={() => toggleTxSort('realized')} />
+                <SortTh label={t.colNote} active={txSort?.key === 'note'} dir={txSort?.dir ?? 'asc'} className="px-3 py-2.5" onToggle={() => toggleTxSort('note')} />
                 <th className="px-3 py-2.5 text-right whitespace-nowrap">{t.colActions}</th>
               </tr>
             </thead>
             <tbody>
-              {filteredTx.map((tx) => {
+              {sortedTx.map((tx) => {
                 const mkt: TradeMarket = tx.market === 'us' ? 'us' : 'tw'
                 return (
                   <tr key={tx.id} className="border-b border-white/5 hover:bg-white/[0.02]">

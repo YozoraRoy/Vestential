@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, RefreshCw, ShieldAlert, Sparkles } from 'lucide-react'
 import { RISK_DISCLAIMER } from '@/lib/portfolio-risk'
 import { ShareCardButton } from '@/components/share-card-button'
+import { SortControlButton, SortTh } from '@/components/sort-th'
+import { nextSortState, sortRows, type SortDir, type SortState, type SortValue } from '@/lib/table-sort'
 
 type PortfolioDict = {
   riskLoading: string
@@ -44,6 +46,23 @@ type PortfolioDict = {
   riskSectorSource: string
   riskGroupTw: string
   riskGroupUs: string
+  colName: string
+  colSymbol: string
+  detailMarketValue: string
+}
+
+// #443：風險面板排序（台／美組各自獨立；預設維持 API 原順序）。
+type WeightSortKey = 'name' | 'symbol' | 'marketValue' | 'weightPct'
+type SectorSortKey = 'sector' | 'weightPct' | 'count'
+type CorrelationSortKey = 'pair' | 'correlation'
+const WEIGHT_SORT_DEFAULT_DIR: Record<WeightSortKey, SortDir> = {
+  name: 'asc', symbol: 'asc', marketValue: 'desc', weightPct: 'desc',
+}
+const SECTOR_SORT_DEFAULT_DIR: Record<SectorSortKey, SortDir> = {
+  sector: 'asc', weightPct: 'desc', count: 'desc',
+}
+const CORRELATION_SORT_DEFAULT_DIR: Record<CorrelationSortKey, SortDir> = {
+  pair: 'asc', correlation: 'desc',
 }
 
 interface WeightRow {
@@ -152,6 +171,9 @@ export default function PortfolioRiskPanel({ ui, isLoggedIn, summary, summarySta
   const [error, setError] = useState<string | null>(null)
   const [summarizing, setSummarizing] = useState(false)
   const [summaryError, setSummaryError] = useState<string | null>(null)
+  const [weightSort, setWeightSort] = useState<Partial<Record<'tw' | 'us', SortState<WeightSortKey>>>>({})
+  const [sectorSort, setSectorSort] = useState<Partial<Record<'tw' | 'us', SortState<SectorSortKey>>>>({})
+  const [correlationSort, setCorrelationSort] = useState<Partial<Record<'tw' | 'us', SortState<CorrelationSortKey>>>>({})
 
   const fetchRisk = useCallback(async () => {
     setLoading(true)
@@ -240,6 +262,40 @@ export default function PortfolioRiskPanel({ ui, isLoggedIn, summary, summarySta
     )
   }
 
+  const sortedWeights = (g: RiskGroup): WeightRow[] => {
+    const sort = weightSort[g.market]
+    if (!sort) return g.weights
+    const getValue = (w: WeightRow): SortValue => {
+      switch (sort.key) {
+        case 'name': return w.symbolName || w.symbol
+        case 'symbol': return w.symbol
+        case 'marketValue': return w.marketValue
+        case 'weightPct': return w.weightPct
+      }
+    }
+    return sortRows(g.weights, getValue, sort.dir)
+  }
+  const sortedSectors = (g: RiskGroup): SectorSlice[] => {
+    const sort = sectorSort[g.market]
+    if (!sort) return g.sectors
+    const getValue = (x: SectorSlice): SortValue => {
+      switch (sort.key) {
+        case 'sector': return x.sector
+        case 'weightPct': return x.weightPct
+        case 'count': return x.count
+      }
+    }
+    return sortRows(g.sectors, getValue, sort.dir)
+  }
+  const sortedHighPairs = (g: RiskGroup): CorrelationPairRow[] => {
+    const pairs = g.correlation?.highPairs ?? []
+    const sort = correlationSort[g.market]
+    if (!sort) return pairs
+    const getValue = (x: CorrelationPairRow): SortValue =>
+      sort.key === 'pair' ? `${x.a} ${x.b}` : x.correlation
+    return sortRows(pairs, getValue, sort.dir)
+  }
+
   const singleHolding = data.holdingsCount === 1
 
   return (
@@ -270,8 +326,35 @@ export default function PortfolioRiskPanel({ ui, isLoggedIn, summary, summarySta
             </p>
             <div className="overflow-x-auto rounded-lg border border-white/10">
               <table className="w-full text-xs min-w-[420px]">
+                <thead>
+                  <tr className="border-b border-white/10 text-[var(--text-secondary)]">
+                    {(
+                      [
+                        ['name', ui.colName, 'left'],
+                        ['symbol', ui.colSymbol, 'left'],
+                        ['marketValue', ui.detailMarketValue, 'right'],
+                        ['weightPct', ui.riskConcentrationTitle, 'right'],
+                      ] as Array<[WeightSortKey, string, 'left' | 'right']>
+                    ).map(([k, label, align]) => (
+                      <SortTh
+                        key={k}
+                        label={label}
+                        active={weightSort[g.market]?.key === k}
+                        dir={weightSort[g.market]?.dir ?? 'asc'}
+                        align={align}
+                        className="px-3 py-2"
+                        onToggle={() =>
+                          setWeightSort((cur) => ({
+                            ...cur,
+                            [g.market]: nextSortState(cur[g.market] ?? null, k, WEIGHT_SORT_DEFAULT_DIR[k]) ?? undefined,
+                          }))
+                        }
+                      />
+                    ))}
+                  </tr>
+                </thead>
                 <tbody>
-                  {g.weights.map((w) => (
+                  {sortedWeights(g).map((w) => (
                     <tr key={w.symbol} className="border-b border-white/5 last:border-0">
                       <td className="px-3 py-2 font-medium">{w.symbolName || w.symbol}</td>
                       <td className="px-3 py-2 text-[var(--text-secondary)]">{w.symbol}</td>
@@ -289,8 +372,30 @@ export default function PortfolioRiskPanel({ ui, isLoggedIn, summary, summarySta
             <p className="text-xs font-medium text-[var(--text-secondary)] mb-2">
               {ui.riskSectorTitle}（{fmtPct(g.sectorWeightSumPct)}）
             </p>
+            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ['sector', ui.riskSectorTitle],
+                  ['weightPct', '%'],
+                  ['count', '×'],
+                ] as Array<[SectorSortKey, string]>
+              ).map(([k, label]) => (
+                <SortControlButton
+                  key={k}
+                  label={label}
+                  active={sectorSort[g.market]?.key === k}
+                  dir={sectorSort[g.market]?.dir ?? 'asc'}
+                  onToggle={() =>
+                    setSectorSort((cur) => ({
+                      ...cur,
+                      [g.market]: nextSortState(cur[g.market] ?? null, k, SECTOR_SORT_DEFAULT_DIR[k]) ?? undefined,
+                    }))
+                  }
+                />
+              ))}
+            </div>
             <div className="space-y-1.5">
-              {g.sectors.map((s) => (
+              {sortedSectors(g).map((s) => (
                 <div key={s.sector} className="flex items-center gap-2 text-xs">
                   <span className="w-28 shrink-0 truncate text-[var(--text-primary)]">{s.sector} ×{s.count}</span>
                   <div className="flex-1 h-2 rounded bg-white/10 overflow-hidden">
@@ -351,8 +456,29 @@ export default function PortfolioRiskPanel({ ui, isLoggedIn, summary, summarySta
               ) : (
                 <>
                   <p className="text-[11px] text-amber-400 mb-1.5">{ui.riskCorrelationHigh}</p>
+                  <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        ['pair', ui.riskCorrelationTitle],
+                        ['correlation', 'r'],
+                      ] as Array<[CorrelationSortKey, string]>
+                    ).map(([k, label]) => (
+                      <SortControlButton
+                        key={k}
+                        label={label}
+                        active={correlationSort[g.market]?.key === k}
+                        dir={correlationSort[g.market]?.dir ?? 'asc'}
+                        onToggle={() =>
+                          setCorrelationSort((cur) => ({
+                            ...cur,
+                            [g.market]: nextSortState(cur[g.market] ?? null, k, CORRELATION_SORT_DEFAULT_DIR[k]) ?? undefined,
+                          }))
+                        }
+                      />
+                    ))}
+                  </div>
                   <ul className="space-y-1">
-                    {(g.correlation.highPairs ?? []).map((p) => (
+                    {sortedHighPairs(g).map((p) => (
                       <li
                         key={`${p.a}-${p.b}`}
                         className="flex items-center justify-between rounded-lg border border-white/10 bg-[var(--bg-secondary)]/50 px-3 py-1.5 text-xs"

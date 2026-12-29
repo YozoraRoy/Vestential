@@ -30,6 +30,27 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: '2026-12-29-portfolio-conclusion-sort',
+    date: '2026-12-29',
+    category: 'improvement',
+    title: 'AI 持股訊號加白話結論，持股表格全面可排序',
+    summary: '每檔持股展開先看一句結論與貴／普通／便宜標籤（附判定依據）；上市台股另顯示估值參考區間（歷史低檔）與距現價，上櫃與美股只給三態不硬湊價格。持股總覽、健檢、訊號、交易、股利排行等表格欄位都可點按排序，空值固定排最後。',
+    href: '/portfolio',
+    ctaLabel: '查看持股訊號',
+    localized: {
+      en: {
+        title: 'Plain-language holding conclusions and sortable portfolio tables',
+        summary: 'Each holding now opens with a one-line conclusion and a cheap/fair/expensive label with its basis. TW listed stocks also show a historical low-valuation reference range; OTC and US stocks show the label only. Portfolio tables are now sortable by column, with blanks always last.',
+        ctaLabel: 'View holding signals',
+      },
+      ja: {
+        title: '保有銘柄の平易な結論と表の並び替え',
+        summary: '各銘柄を開くと一文の結論と割安／普通／割高ラベル（根拠付き）を表示。台湾上場株は過去低位の参考レンジも表示し、店頭・米国株はラベルのみ。保有関連の表は列で並び替えでき、空欄は常に最後です。',
+        ctaLabel: 'シグナルを見る',
+      },
+    },
+  },
+  {
     id: '2026-12-29-portfolio-ai-signals-daily-cache',
     date: '2026-12-29',
     category: 'improvement',

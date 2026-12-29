@@ -14,6 +14,8 @@ import { TableSkeleton } from '@/components/table-skeleton'
 import { DividendPaybackCard } from '@/components/dividend-payback-card'
 import { headTrClass, tableClass } from '@/lib/table-typography'
 import { useTableTypography } from '@/lib/use-table-typography'
+import { SortTh } from '@/components/sort-th'
+import { nextSortState, sortRows, type SortDir, type SortValue } from '@/lib/table-sort'
 
 export const VERDICT_META: Record<
   HealthVerdict,
@@ -100,8 +102,17 @@ export function HealthVerdictBadge({
   )
 }
 
-type SortKey = 'healthScore' | 'drawdown' | 'unrealizedPnlPct' | 'pe' | 'roePct' | 'yieldPct'
-type SortDir = 'asc' | 'desc'
+// #443：體檢狀態排序序（健全折價→健全→轉弱→警戒→資料不足）；美股表共用。
+export const VERDICT_SORT_RANK: Record<HealthVerdict, number> = {
+  discount_healthy: 0, healthy: 1, watch: 2, warning: 3, insufficient: 4,
+}
+type SortKey =
+  | 'symbol' | 'verdict' | 'healthScore' | 'lights' | 'drawdown'
+  | 'unrealizedPnlPct' | 'pe' | 'roePct' | 'yieldPct'
+const SORT_DEFAULT_DIR: Record<SortKey, SortDir> = {
+  symbol: 'asc', verdict: 'asc', healthScore: 'desc', lights: 'desc', drawdown: 'desc',
+  unrealizedPnlPct: 'desc', pe: 'desc', roePct: 'desc', yieldPct: 'desc',
+}
 
 interface Props {
   report: PortfolioHealthReport | null
@@ -152,15 +163,11 @@ export function PortfolioHealthPanel({
     onFocusHandled?.()
   }, [focusKey, onFocusHandled])
 
+  // 三段式（沿用既有）：預設方向→反向→回原順序。
   const handleSort = (key: SortKey) => {
-    if (sortKey !== key) {
-      setSortKey(key)
-      setSortDir('desc')
-    } else if (sortDir === 'desc') {
-      setSortDir('asc')
-    } else {
-      setSortKey(null)
-    }
+    const next = nextSortState(sortKey ? { key: sortKey, dir: sortDir } : null, key, SORT_DEFAULT_DIR[key], true)
+    setSortKey(next?.key ?? null)
+    if (next) setSortDir(next.dir)
   }
 
   const marketHoldings = useMemo(() => {
@@ -172,9 +179,21 @@ export function PortfolioHealthPanel({
     const filtered = filter === 'all' ? marketHoldings : marketHoldings.filter((h) => h.verdict === filter)
     if (!sortKey) return filtered
 
-    const getVal = (h: HoldingHealthResult): number | null => {
+    const getVal = (h: HoldingHealthResult): SortValue => {
       switch (sortKey) {
+        case 'symbol': return h.symbol
+        case 'verdict': return VERDICT_SORT_RANK[h.verdict]
         case 'healthScore': return h.healthScore
+        case 'lights': {
+          // 四維燈號：有分維度之平均分（全無資料＝空值永遠最後）。
+          const scores = [
+            h.dimensions.profitability.score,
+            h.dimensions.financialSafety.score,
+            h.dimensions.valuation.score,
+            h.dimensions.shareholderReturn.score,
+          ].filter((v): v is number => v != null && Number.isFinite(v))
+          return scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null
+        }
         case 'drawdown': return h.drawdownFrom52wHighPct
         case 'unrealizedPnlPct': return h.unrealizedPnlPct
         case 'pe': return h.highlights.pe
@@ -182,44 +201,19 @@ export function PortfolioHealthPanel({
         case 'yieldPct': return h.highlights.dividendYieldPct
       }
     }
-
-    return [...filtered].sort((a, b) => {
-      const va = getVal(a)
-      const vb = getVal(b)
-      if (va == null && vb == null) return 0
-      if (va == null) return 1
-      if (vb == null) return -1
-      return sortDir === 'asc' ? va - vb : vb - va
-    })
+    return sortRows(filtered, getVal, sortDir)
   }, [marketHoldings, filter, sortKey, sortDir])
 
-  const renderSortTh = (key: SortKey, label: string, align: 'left' | 'right' = 'right') => {
-    const active = sortKey === key
-    const ariaSort: 'ascending' | 'descending' | 'none' = active
-      ? sortDir === 'asc'
-        ? 'ascending'
-        : 'descending'
-      : 'none'
-    return (
-      <th
-        aria-sort={ariaSort}
-        className={`py-2.5 px-3 whitespace-nowrap ${align === 'right' ? 'text-right' : 'text-left'}`}
-      >
-        <button
-          type="button"
-          onClick={() => handleSort(key)}
-          className={`inline-flex items-center gap-1 hover:text-white transition ${
-            active ? 'text-[var(--accent)]' : ''
-          }`}
-        >
-          <span>{label}</span>
-          <span className="text-[10px] leading-none" aria-hidden="true">
-            {active ? (sortDir === 'asc' ? '▲' : '▼') : '▲▼'}
-          </span>
-        </button>
-      </th>
-    )
-  }
+  const renderSortTh = (key: SortKey, label: string, align: 'left' | 'right' | 'center' = 'right') => (
+    <SortTh
+      label={label}
+      active={sortKey === key}
+      dir={sortDir}
+      align={align}
+      className="py-2.5 px-3"
+      onToggle={() => handleSort(key)}
+    />
+  )
 
   if (loading && !report) {
     return (
@@ -380,10 +374,10 @@ export function PortfolioHealthPanel({
           <table className={tableClass(typo, 'w-full min-w-[820px] border-collapse')}>
             <thead>
               <tr className={headTrClass(typo, 'border-b border-white/10 text-[var(--text-secondary)] bg-white/[0.02]')}>
-                <th className="py-2.5 px-3 text-left whitespace-nowrap">標的 / 類型</th>
-                <th className="py-2.5 px-3 text-left whitespace-nowrap">體檢狀態</th>
+                {renderSortTh('symbol', '標的 / 類型', 'left')}
+                {renderSortTh('verdict', '體檢狀態', 'left')}
                 {renderSortTh('healthScore', '體質分')}
-                <th className="py-2.5 px-3 text-center whitespace-nowrap">四維燈號</th>
+                {renderSortTh('lights', '四維燈號', 'center')}
                 {renderSortTh('drawdown', '距52週高點')}
                 {renderSortTh('unrealizedPnlPct', '帳面損益')}
                 {renderSortTh('pe', 'PE')}

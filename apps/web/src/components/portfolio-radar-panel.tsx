@@ -1,7 +1,20 @@
 'use client'
 
+import { useState } from 'react'
 import { Target } from 'lucide-react'
 import type { LookThroughRadarResult } from '@/lib/etf-holdings-radar'
+import { SortControlButton } from '@/components/sort-th'
+import { nextSortState, sortRows, type SortDir, type SortState, type SortValue } from '@/lib/table-sort'
+
+// #443：曝險排行／重疊列表排序（預設維持原排行順序；#名次保留原排行）。
+type ExposureSortKey = 'name' | 'symbol' | 'weightPct' | 'value'
+type OverlapSortKey = 'pair' | 'overlapCount'
+const EXPOSURE_SORT_DEFAULT_DIR: Record<ExposureSortKey, SortDir> = {
+  name: 'asc', symbol: 'asc', weightPct: 'desc', value: 'desc',
+}
+const OVERLAP_SORT_DEFAULT_DIR: Record<OverlapSortKey, SortDir> = {
+  pair: 'asc', overlapCount: 'desc',
+}
 
 interface PortfolioRadarPanelProps {
   radar: LookThroughRadarResult
@@ -28,6 +41,8 @@ export function PortfolioRadarPanel({
   formatMoney,
   labels,
 }: PortfolioRadarPanelProps) {
+  const [exposureSort, setExposureSort] = useState<SortState<ExposureSortKey> | null>(null)
+  const [overlapSort, setOverlapSort] = useState<SortState<OverlapSortKey> | null>(null)
   if (loading) {
     return (
       <div className="bg-[var(--bg-card)] rounded-2xl border border-white/5 p-6 space-y-5 animate-pulse">
@@ -86,11 +101,47 @@ export function PortfolioRadarPanel({
 
       {/* 真實 Top 10 個股曝險排行榜 */}
       <div>
-        <h4 className="text-xs font-semibold text-[var(--text-secondary)] mb-3">
-          {labels.topExposures} (總市值 {formatMoney(radar.totalPortfolioValue, 'tw')})
-        </h4>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-xs font-semibold text-[var(--text-secondary)]">
+            {labels.topExposures} (總市值 {formatMoney(radar.totalPortfolioValue, 'tw')})
+          </h4>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ['name', '名稱'],
+                ['symbol', '代號'],
+                ['weightPct', '權重'],
+                ['value', '金額'],
+              ] as Array<[ExposureSortKey, string]>
+            ).map(([k, label]) => (
+              <SortControlButton
+                key={k}
+                label={label}
+                active={exposureSort?.key === k}
+                dir={exposureSort?.dir ?? 'asc'}
+                onToggle={() =>
+                  setExposureSort((cur) => nextSortState(cur, k, EXPOSURE_SORT_DEFAULT_DIR[k]))
+                }
+              />
+            ))}
+          </div>
+        </div>
         <div className="space-y-3">
-          {radar.topExposures.map((exp, idx) => (
+          {(exposureSort
+            ? sortRows(
+                radar.topExposures.map((exp, idx) => ({ exp, idx })),
+                ({ exp }): SortValue => {
+                  switch (exposureSort.key) {
+                    case 'name': return exp.name
+                    case 'symbol': return exp.symbol
+                    case 'weightPct': return exp.weightPct
+                    case 'value': return exp.totalExposedValue
+                  }
+                },
+                exposureSort.dir,
+              )
+            : radar.topExposures.map((exp, idx) => ({ exp, idx }))
+          ).map(({ exp, idx }) => (
             <div key={exp.symbol} className="bg-white/[0.02] border border-white/5 rounded-xl p-3">
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <div className="flex items-center gap-2">
@@ -148,8 +199,34 @@ export function PortfolioRadarPanel({
             {labels.overlapTitle}
           </h4>
           <p className="text-xs text-[var(--text-secondary)] mb-3">{labels.overlapDesc}</p>
+          <div className="mb-3 flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ['pair', '配對'],
+                ['overlapCount', '重疊檔數'],
+              ] as Array<[OverlapSortKey, string]>
+            ).map(([k, label]) => (
+              <SortControlButton
+                key={k}
+                label={label}
+                active={overlapSort?.key === k}
+                dir={overlapSort?.dir ?? 'asc'}
+                onToggle={() =>
+                  setOverlapSort((cur) => nextSortState(cur, k, OVERLAP_SORT_DEFAULT_DIR[k]))
+                }
+              />
+            ))}
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {radar.overlaps.map((pair, idx) => (
+            {(overlapSort
+              ? sortRows(
+                  radar.overlaps,
+                  (pair): SortValue =>
+                    overlapSort.key === 'pair' ? `${pair.etfA} ${pair.etfB}` : pair.overlapCount,
+                  overlapSort.dir,
+                )
+              : radar.overlaps
+            ).map((pair, idx) => (
               <div key={idx} className="bg-white/[0.02] border border-white/5 rounded-xl p-3 text-xs">
                 <div className="flex items-center justify-between font-medium mb-1.5 text-[var(--text-primary)]">
                   <span>{pair.etfA} × {pair.etfB}</span>

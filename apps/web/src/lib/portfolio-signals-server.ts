@@ -109,16 +109,25 @@ async function buildSignal(row: HoldingRow, weightPct: number | null): Promise<H
   })
 
   let band: Parameters<typeof evaluateHoldingSignal>[0]['band'] = null
+  // #441：一般股 PE、金融股 PB；band 帶最新樣本日期供新鮮度（<=14 日曆日）判定
+  const preferredBasis = health.assetCategory === 'financial' ? 'PB' : 'PE'
   if (row.market === 'tw' && health.assetCategory !== 'etf') {
-    const data = await getValuationBandData(clean(row.symbol)).catch(() => null)
+    const data = await getValuationBandData(clean(row.symbol), preferredBasis).catch(() => null)
     if (data?.kind === 'ok') {
       band = {
         basis: data.band.basis, sampleCount: data.band.sampleCount,
         percentilePct: data.band.percentilePct,
         p20Price: data.band.p20Price, p50Price: data.band.p50Price, p80Price: data.band.p80Price,
+        currentDate: data.band.currentDate,
       }
     }
   }
+  const listing: Parameters<typeof evaluateHoldingSignal>[0]['listing'] =
+    row.market === 'us' ? 'us'
+      : /\.TWO$/i.test(row.symbol) ? 'tpex'
+        : /\.TW$/i.test(row.symbol) || (band != null && band.basis !== 'PRICE') ? 'twse'
+          : 'unknown'
+  const referenceDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' })
 
   const yieldPct = fundamentals?.trailingAnnualDividendYield != null
     ? fundamentals.trailingAnnualDividendYield * 100
@@ -141,6 +150,8 @@ async function buildSignal(row: HoldingRow, weightPct: number | null): Promise<H
     fiftyTwoWeekHigh: fundamentals?.fiftyTwoWeekHigh ?? null,
     fiftyTwoWeekLow: fundamentals?.fiftyTwoWeekLow ?? null,
     band,
+    listing,
+    referenceDate,
   })
 }
 

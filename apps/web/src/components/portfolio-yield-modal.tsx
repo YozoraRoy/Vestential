@@ -14,11 +14,23 @@
  * 免責：`yieldDetailFormula`（公式）＋ `yieldDetailSource`（來源／限制）置底。
  */
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X, TrendingUp } from 'lucide-react'
 import { computeCurrentYearYield, type YieldBreakdown } from '@/lib/portfolio-yield'
 import { headTrClass, tableClass } from '@/lib/table-typography'
 import { useTableTypography } from '@/lib/use-table-typography'
+import { SortTh } from '@/components/sort-th'
+import { nextSortState, sortRows, type SortDir, type SortState, type SortValue } from '@/lib/table-sort'
+
+// #443：逐年／逐筆兩表各自排序（預設維持原順序：年度遞增、事件原序）。
+type YearlySortKey = 'year' | 'times' | 'total' | 'yieldOnPrice' | 'yieldOnExPrice'
+type EventSortKey = 'exDate' | 'cash' | 'eventYield'
+const YEARLY_SORT_DEFAULT_DIR: Record<YearlySortKey, SortDir> = {
+  year: 'desc', times: 'desc', total: 'desc', yieldOnPrice: 'desc', yieldOnExPrice: 'desc',
+}
+const EVENT_SORT_DEFAULT_DIR: Record<EventSortKey, SortDir> = {
+  exDate: 'desc', cash: 'desc', eventYield: 'desc',
+}
 
 /** 本 modal 用到的三語鍵（逐字對齊 Issue #100 文案表；#101 新增 4 鍵同表定稿）。 */
 export type YieldModalDict = {
@@ -103,7 +115,37 @@ export function PortfolioYieldModal({ symbol, name, price, breakdown, dict, onCl
   const yearly = breakdown?.yearly ?? []
   const events = breakdown?.events ?? []
   // #101：逐年已實現殖利率（依年度索引；逐年表「÷除息日價」欄）。
-  const realizedByYear = new Map((avg5Realized?.years ?? []).map((y) => [y.year, y]))
+  const realizedByYear = useMemo(
+    () => new Map((avg5Realized?.years ?? []).map((y) => [y.year, y])),
+    [avg5Realized],
+  )
+  const [yearlySort, setYearlySort] = useState<SortState<YearlySortKey> | null>(null)
+  const [eventSort, setEventSort] = useState<SortState<EventSortKey> | null>(null)
+  const sortedYearly = useMemo(() => {
+    if (!yearlySort) return yearly
+    const getValue = (y: (typeof yearly)[number]): SortValue => {
+      const empty = y.count === 0
+      switch (yearlySort.key) {
+        case 'year': return y.year
+        case 'times': return y.count
+        case 'total': return empty ? null : y.perShareTotal
+        case 'yieldOnPrice': return empty ? null : computeCurrentYearYield(y.perShareTotal, price)
+        case 'yieldOnExPrice': return empty ? null : (realizedByYear.get(y.year)?.value ?? null)
+      }
+    }
+    return sortRows(yearly, getValue, yearlySort.dir)
+  }, [yearly, yearlySort, price, realizedByYear])
+  const sortedEvents = useMemo(() => {
+    if (!eventSort) return events
+    const getValue = (e: (typeof events)[number]): SortValue => {
+      switch (eventSort.key) {
+        case 'exDate': return e.exDate || null
+        case 'cash': return e.cash
+        case 'eventYield': return e.yieldOnPrice
+      }
+    }
+    return sortRows(events, getValue, eventSort.dir)
+  }, [events, eventSort])
   const title = `${symbol}${name ? ` ${name}` : ''}`
 
   const card = (label: string, value: string, notes: string[] = []) => (
@@ -185,11 +227,25 @@ export function PortfolioYieldModal({ symbol, name, price, breakdown, dict, onCl
             <table className={tableClass(typo, 'w-full min-w-[460px]')}>
               <thead>
                 <tr className={headTrClass(typo, 'text-left text-[var(--text-secondary)] border-b border-white/10')}>
-                  <th className={`${cell} font-medium`}>{dict.yieldColYear}</th>
-                  <th className={`${numCell} font-medium`}>{dict.yieldColTimes}</th>
-                  <th className={`${numCell} font-medium`}>{dict.yieldColYearTotal}</th>
-                  <th className={`${numCell} font-medium`}>{dict.yieldColYieldOnPrice}</th>
-                  <th className={`${numCell} font-medium`}>{dict.yieldColYieldOnExPrice}</th>
+                  {(
+                    [
+                      ['year', dict.yieldColYear, 'left'],
+                      ['times', dict.yieldColTimes, 'right'],
+                      ['total', dict.yieldColYearTotal, 'right'],
+                      ['yieldOnPrice', dict.yieldColYieldOnPrice, 'right'],
+                      ['yieldOnExPrice', dict.yieldColYieldOnExPrice, 'right'],
+                    ] as Array<[YearlySortKey, string, 'left' | 'right']>
+                  ).map(([k, label, align]) => (
+                    <SortTh
+                      key={k}
+                      label={label}
+                      active={yearlySort?.key === k}
+                      dir={yearlySort?.dir ?? 'asc'}
+                      align={align}
+                      className={cell}
+                      onToggle={() => setYearlySort((cur) => nextSortState(cur, k, YEARLY_SORT_DEFAULT_DIR[k]))}
+                    />
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -200,7 +256,7 @@ export function PortfolioYieldModal({ symbol, name, price, breakdown, dict, onCl
                     </td>
                   </tr>
                 ) : (
-                  yearly.map((y) => {
+                  sortedYearly.map((y) => {
                     // 缺年（整年 0 筆快取）不補 0：合計／殖利率皆顯示「—」＋註「年份不全」。
                     const empty = y.count === 0
                     const realized = realizedByYear.get(y.year)
@@ -232,9 +288,23 @@ export function PortfolioYieldModal({ symbol, name, price, breakdown, dict, onCl
             <table className={tableClass(typo, 'w-full min-w-[420px]')}>
               <thead>
                 <tr className={headTrClass(typo, 'text-left text-[var(--text-secondary)] border-b border-white/10')}>
-                  <th className={`${cell} font-medium`}>{dict.yieldColExDate}</th>
-                  <th className={`${numCell} font-medium`}>{dict.yieldColCash}</th>
-                  <th className={`${numCell} font-medium`}>{dict.yieldColEventYield}</th>
+                  {(
+                    [
+                      ['exDate', dict.yieldColExDate, 'left'],
+                      ['cash', dict.yieldColCash, 'right'],
+                      ['eventYield', dict.yieldColEventYield, 'right'],
+                    ] as Array<[EventSortKey, string, 'left' | 'right']>
+                  ).map(([k, label, align]) => (
+                    <SortTh
+                      key={k}
+                      label={label}
+                      active={eventSort?.key === k}
+                      dir={eventSort?.dir ?? 'asc'}
+                      align={align}
+                      className={cell}
+                      onToggle={() => setEventSort((cur) => nextSortState(cur, k, EVENT_SORT_DEFAULT_DIR[k]))}
+                    />
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -245,7 +315,7 @@ export function PortfolioYieldModal({ symbol, name, price, breakdown, dict, onCl
                     </td>
                   </tr>
                 ) : (
-                  events.map((e) => (
+                  sortedEvents.map((e) => (
                     <tr key={e.exDate} className="border-b border-white/5 last:border-b-0">
                       <td className={cell}>{e.exDate}</td>
                       <td className={numCell}>{fmtCash(e.cash)}</td>

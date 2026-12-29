@@ -12,6 +12,14 @@ import {
   type CalendarHoldingInput,
   type EstimateLookbackYears,
 } from '@/lib/dividend-calendar'
+import { SortControlButton } from '@/components/sort-th'
+import { nextSortState, sortRows, type SortDir, type SortState, type SortValue } from '@/lib/table-sort'
+
+// #443：年度股利貢獻排行排序（預設金額↓＝原排行順序）。
+type RankingSortKey = 'amount' | 'share' | 'symbol' | 'paid' | 'pending' | 'payouts' | 'costYield'
+const RANKING_SORT_DEFAULT_DIR: Record<RankingSortKey, SortDir> = {
+  amount: 'desc', share: 'desc', symbol: 'asc', paid: 'desc', pending: 'desc', payouts: 'desc', costYield: 'desc',
+}
 
 const ESTIMATE_YEARS_STORAGE_KEY = 'vestential.portfolio.estimateYears'
 const RANKING_OPEN_STORAGE_KEY = 'vestential.portfolio.rankingOpen'
@@ -69,6 +77,9 @@ const COPY: Record<
     rankingShowAll: string
     rankingCollapse: string
     rankingFootnote: string
+    rankingSortAmount: string
+    rankingSortShare: string
+    rankingSortSymbol: string
     payDateLabel: string
   }
 > = {
@@ -112,6 +123,9 @@ const COPY: Record<
     rankingShowAll: '展開全部',
     rankingCollapse: '收合',
     rankingFootnote: '以目前持股股數試算全年，年中增減持股未逐筆還原；實心＝已領息，斜紋＝待發放／推估。',
+    rankingSortAmount: '金額',
+    rankingSortShare: '占比',
+    rankingSortSymbol: '代號',
     payDateLabel: '發放日',
     disclaimerTitle: '試算口徑與免責聲明',
     disclaimer1: '1. 未來推估配息已還原已知股票分割（如 0050 2025/06 1拆4）；推估發放日遇週六／週日將順延至次一營業日，實際日期與金額以投信及公司公告為準。',
@@ -158,6 +172,9 @@ const COPY: Record<
     rankingShowAll: 'Show all',
     rankingCollapse: 'Collapse',
     rankingFootnote: 'Based on current share counts for the full year; mid-year trades are not reconstructed. Solid = paid, hatched = pending / estimated.',
+    rankingSortAmount: 'Amount',
+    rankingSortShare: 'Share',
+    rankingSortSymbol: 'Symbol',
     payDateLabel: 'Pay date',
     disclaimerTitle: 'Methodology & Disclaimer',
     disclaimer1: '1. Unannounced payout dates are marked "Pending" and never fabricated; actual payouts follow official company announcements.',
@@ -204,6 +221,9 @@ const COPY: Record<
     rankingShowAll: 'すべて表示',
     rankingCollapse: '閉じる',
     rankingFootnote: '現在の保有株数で年間を試算しており、年中の売買は反映していません。実線＝受取済、斜線＝支払待ち／予想。',
+    rankingSortAmount: '金額',
+    rankingSortShare: '割合',
+    rankingSortSymbol: '銘柄コード',
     payDateLabel: '支払日',
     disclaimerTitle: '試算基準・免責事項',
     disclaimer1: '1. 未公表の支払日は「未公表」と表示し、推測日付は作成しません。実際の支払日は各社の公式発表に準じます。',
@@ -235,6 +255,7 @@ export function PortfolioDividendCalendar({
   const [expandedSymbol, setExpandedSymbol] = useState<string | null>(null)
   const [showAllRanking, setShowAllRanking] = useState(false)
   const [rankingOpen, setRankingOpen] = useState(false)
+  const [rankingSort, setRankingSort] = useState<SortState<RankingSortKey>>({ key: 'amount', dir: 'desc' })
 
   useEffect(() => {
     try {
@@ -282,13 +303,21 @@ export function PortfolioDividendCalendar({
     () => aggregateBySymbol(calendar.months, holdings, { minShares: excludeOddLots ? 1000 : 0 }),
     [calendar.months, holdings, excludeOddLots],
   )
-  const rankingRows = useMemo(
-    () =>
-      [...ranking.rows].sort((a, b) =>
-        taxMode === 'pre' ? b.grossAmount - a.grossAmount : b.netAmount - a.netAmount,
-      ),
-    [ranking.rows, taxMode],
-  )
+  const rankingRows = useMemo(() => {
+    const getValue = (row: (typeof ranking.rows)[number]): SortValue => {
+      const pre = taxMode === 'pre'
+      switch (rankingSort.key) {
+        case 'amount': return pre ? row.grossAmount : row.netAmount
+        case 'share': return pre ? row.shareGrossPct : row.shareNetPct
+        case 'symbol': return row.symbol
+        case 'paid': return pre ? row.paidGrossAmount : row.paidNetAmount
+        case 'pending': return pre ? row.pendingGrossAmount : row.pendingNetAmount
+        case 'payouts': return row.eventCount
+        case 'costYield': return pre ? row.grossCostYieldPct : row.netCostYieldPct
+      }
+    }
+    return sortRows(ranking.rows, getValue, rankingSort.dir)
+  }, [ranking.rows, taxMode, rankingSort])
   const rankingMax = rankingRows.reduce(
     (max, r) => Math.max(max, taxMode === 'pre' ? r.grossAmount : r.netAmount),
     0,
@@ -528,6 +557,29 @@ export function PortfolioDividendCalendar({
           </button>
           {rankingOpen ? (
           <>
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ['amount', t.rankingSortAmount],
+                ['share', t.rankingSortShare],
+                ['symbol', t.rankingSortSymbol],
+                ['paid', t.rankingPaid],
+                ['pending', t.rankingPending],
+                ['payouts', t.rankingPayouts],
+                ['costYield', t.costYield],
+              ] as Array<[RankingSortKey, string]>
+            ).map(([k, label]) => (
+              <SortControlButton
+                key={k}
+                label={label}
+                active={rankingSort.key === k}
+                dir={rankingSort.dir}
+                onToggle={() =>
+                  setRankingSort((cur) => nextSortState(cur, k, RANKING_SORT_DEFAULT_DIR[k]) ?? cur)
+                }
+              />
+            ))}
+          </div>
           <div className="mt-3 space-y-1">
             {rankingRows.map((row, idx) => {
               const amount = taxMode === 'pre' ? row.grossAmount : row.netAmount

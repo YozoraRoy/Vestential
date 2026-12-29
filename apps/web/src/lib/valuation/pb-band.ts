@@ -70,7 +70,20 @@ function computePercentileRank(sorted: number[], value: number): number {
  * 依歷史序列計算 PB / PE / 股價分位帶（P20 / P50 / P80）與隱含預期報酬。
  * 資料不足 3 筆有效點時回傳 null。
  */
-export function computeValuationBand(points: ValuationHistoryPoint[]): ValuationBandResult | null {
+export interface ComputeValuationBandOptions {
+  /**
+   * #441：指定優先估值基準。一般股傳 'PE'、金融股傳 'PB'，
+   * 避免非金融股因 PB 樣本較多而被優先選用。
+   * 指定後僅使用該基準（樣本不足時降級 PRICE，不改用另一基準）；
+   * 未指定時維持既有行為（PB 優先、其次 PE），不影響個股頁河流圖。
+   */
+  preferredBasis?: 'PE' | 'PB'
+}
+
+export function computeValuationBand(
+  points: ValuationHistoryPoint[],
+  options?: ComputeValuationBandOptions,
+): ValuationBandResult | null {
   const validClose = (points ?? [])
     .filter((p) => p && typeof p.close === 'number' && Number.isFinite(p.close) && p.close > 0)
     .sort((a, b) => a.date.localeCompare(b.date))
@@ -83,12 +96,15 @@ export function computeValuationBand(points: ValuationHistoryPoint[]): Valuation
   let basis: ValuationBasis = 'PRICE'
   let activePoints = validClose
 
-  if (pbPoints.length >= MIN_RATIO_SAMPLES && typeof validClose[validClose.length - 1]!.pb === 'number' && validClose[validClose.length - 1]!.pb! > 0) {
-    basis = 'PB'
-    activePoints = pbPoints
-  } else if (pePoints.length >= MIN_RATIO_SAMPLES && typeof validClose[validClose.length - 1]!.pe === 'number' && validClose[validClose.length - 1]!.pe! > 0) {
-    basis = 'PE'
-    activePoints = pePoints
+  const lastClose = validClose[validClose.length - 1]!
+  const pbUsable = pbPoints.length >= MIN_RATIO_SAMPLES && typeof lastClose.pb === 'number' && lastClose.pb > 0
+  const peUsable = pePoints.length >= MIN_RATIO_SAMPLES && typeof lastClose.pe === 'number' && lastClose.pe > 0
+  const order: Array<'PB' | 'PE'> = options?.preferredBasis
+    ? [options.preferredBasis]
+    : ['PB', 'PE']
+  for (const candidate of order) {
+    if (candidate === 'PB' && pbUsable) { basis = 'PB'; activePoints = pbPoints; break }
+    if (candidate === 'PE' && peUsable) { basis = 'PE'; activePoints = pePoints; break }
   }
 
   const getRatio = (p: ValuationHistoryPoint): number => {
@@ -124,9 +140,10 @@ export function computeValuationBand(points: ValuationHistoryPoint[]): Valuation
   const lastBand = series[series.length - 1]!
   const percentilePct = computePercentileRank(sorted, currentRatio)
 
+  // #441 三態邊界與持股訊號一致：百分位 <=20 便宜、20–80 普通、>80 貴
   let zone: ValuationZone = 'fair'
-  if (currentRatio < p20Ratio) zone = 'cheap'
-  else if (currentRatio > p80Ratio) zone = 'expensive'
+  if (percentilePct <= 20) zone = 'cheap'
+  else if (percentilePct > 80) zone = 'expensive'
 
   const impliedAnnualReturnPct =
     currentPrice > 0 && lastBand.p50Price > 0

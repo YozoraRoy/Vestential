@@ -62,3 +62,39 @@ describe('computeValuationBand (Issue #214 PB/PE 河流圖)', () => {
     ).toBeNull()
   })
 })
+
+describe('computeValuationBand preferredBasis (#441)', () => {
+  const both: ValuationHistoryPoint[] = Array.from({ length: 12 }, (_, i) => ({
+    date: `2026-04-${String(i + 1).padStart(2, '0')}`,
+    close: 100 + i,
+    pb: 1 + i * 0.1,
+    pe: 10 + i,
+  }))
+
+  it('未指定維持既有 PB 優先（個股頁河流圖不變）', () => {
+    expect(computeValuationBand(both)?.basis).toBe('PB')
+  })
+
+  it('一般股 preferredBasis=PE 時不優先 PB', () => {
+    expect(computeValuationBand(both, { preferredBasis: 'PE' })?.basis).toBe('PE')
+  })
+
+  it('金融股 preferredBasis=PB 時用 PB', () => {
+    expect(computeValuationBand(both, { preferredBasis: 'PB' })?.basis).toBe('PB')
+  })
+
+  it('指定基準樣本不足時降級 PRICE，不改用另一基準', () => {
+    const peScarce = both.map((pt, i) => ({ ...pt, pe: i < 3 ? pt.pe : null }))
+    // 最後一筆 PE 缺漏 → PE 不可用；即使 PB 充足也不改用
+    expect(computeValuationBand(peScarce, { preferredBasis: 'PE' })?.basis).toBe('PRICE')
+    const pbScarce = both.map((pt, i) => ({ ...pt, pb: i < 3 ? pt.pb : null }))
+    expect(computeValuationBand(pbScarce, { preferredBasis: 'PB' })?.basis).toBe('PRICE')
+  })
+
+  it('zone 邊界與三態一致：百分位 <=20 cheap、>80 expensive', () => {
+    const pbs = Array.from({ length: 10 }, (_, i) => 1 + i * 0.1) // 最後一筆最高 → 100 百分位
+    expect(computeValuationBand(makePbPoints(pbs))?.zone).toBe('expensive')
+    const lowLast = [...pbs.slice(1), 1.0] // 最後一筆最低 → 10 百分位
+    expect(computeValuationBand(makePbPoints(lowLast))?.zone).toBe('cheap')
+  })
+})
