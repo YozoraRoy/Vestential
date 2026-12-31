@@ -28,15 +28,6 @@ const AZURE_RETRY_COOLDOWN_MS = 30_000
 // 斷線重連時跳過，避免 DB 剛恢復就被 DDL 拖到查詢逾時、放大故障窗口。
 let _azureSchemaInitialized = false
 
-/** Issue #461：Azure pool 參數明確化，避免閒置回收後冷啟動成本與無上限等待。 */
-export function buildAzurePoolConfig(connectionString: string) {
-  const config = sql.ConnectionPool.parseConnectionString(connectionString)
-  config.pool = { ...config.pool, max: 10, min: 2, idleTimeoutMillis: 30_000 }
-  config.connectionTimeout = config.connectionTimeout || 15_000
-  config.requestTimeout = config.requestTimeout || 30_000
-  return config
-}
-
 // ─── Shared state ────────────────────────────────────────────────
 let _giftsSeeded = false
 let _oddLotSeeded = false
@@ -948,7 +939,7 @@ async function getAzurePool(): Promise<sql.ConnectionPool | null> {
 
   _poolConnectPromise = (async () => {
     try {
-      const pool = await new sql.ConnectionPool(buildAzurePoolConfig(DATABASE_URL)).connect()
+      const pool = await sql.connect(DATABASE_URL)
       pool.on('error', (err) => {
         console.error('[AzureSQL] Pool error (resetting pool for reconnect):', err)
         if (_pool === pool) _pool = null
