@@ -30,6 +30,19 @@ export const CHANGELOG_READ_EVENT = 'vestential:changelog:read'
  */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: '2026-12-31-etf-position-band',
+    date: '2026-12-31',
+    category: 'improvement',
+    title: 'ETF 位階改年線中位帶，不再出現遙不可及的歷史低檔',
+    summary: 'AI 持股訊號的 ETF 價格位階改以年線（MA240）中位帶判低／中／高位階，依債券／高息／指數分類微調上緣，槓桿型改看 52 週回撤；台股 ETF 與美股債券／槓桿型本益比改顯示 —，避免誤植數字。',
+    href: '/portfolio',
+    ctaLabel: '查看持股訊號',
+    localized: {
+      en: { title: 'ETF position now uses a moving-average band', summary: 'ETF price position in holding signals now reads low/mid/high against the MA240 band (adjusted by bond/income/index class; leveraged ETFs use 52-week drawdown). P/E is hidden for TW ETFs and US bond/leveraged ETFs.', ctaLabel: 'View holding signals' },
+      ja: { title: 'ETF位置を移動平均バンド判定に変更', summary: '保有シグナルのETF価格位置はMA240バンドで低／中／高を判定し（債券／高配当／指数で上端調整、レバレッジ型は52週下落率）、台湾ETFと米国債券／レバレッジ型のPERは—表示にしました。', ctaLabel: 'シグナルを見る' },
+    },
+  },
+  {
     id: '2026-12-29-portfolio-valuation-range-coverage',
     date: '2026-12-29',
     category: 'fix',

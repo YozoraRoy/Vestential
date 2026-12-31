@@ -32,7 +32,7 @@ const COPY = {
       '體質（25%）：沿用持股健檢的獲利能力、財務安全、股東回報三維（刻意排除估值維度，避免與估值 40% 重複計分）。',
       '狀態標籤：≥50 偏多（強）、20～49 偏多、-19～19 中性、-49～-20 偏空、≤-50 偏空（強）。這是客觀狀態描述，不是買賣指令。單檔權重 ≥30% 另標集中警示，與分數分開、不扣分。',
       '資料不足：有效權重覆蓋 <60% 不給總分、標「資料不足」，不硬湊。ETF 不套本益比、不給總分，改趨勢／配息殖利率／52 週回撤三卡。',
-      '估值三態與低檔區間：有可靠歷史 band 時以百分位判讀（<=20 偏便宜、20–80 普通、>80 偏貴），無 band 改用綜合估值分數（>=20 偏便宜、<=-20 偏貴、其間普通），依據明示於結論卡；兩者方向相反時另加估值分歧提醒。估值參考區間（歷史低檔）＝每股盈餘（或淨值）× 歷史 PE（或 PB）的 P20–P50，僅上市台股（一般股 PE、金融股 PB）且樣本 ≥60、最新樣本 <=14 日曆日才產出；ETF／資料不足、Trailing PE <=0 或 >100、PB <=0 或 >20、Forward/Trailing 落差逾 2 倍、區間上下緣異常時不產出，上櫃與美股只給三態。它非買進價位、非分析師目標價、非投資建議。',
+      '估值三態與低檔區間：有可靠歷史 band 時以百分位判讀（<=20 偏便宜、20–80 普通、>80 偏貴），無 band 改用綜合估值分數（>=20 偏便宜、<=-20 偏貴、其間普通），依據明示於結論卡；兩者方向相反時另加估值分歧提醒。估值參考區間（歷史低檔）＝每股盈餘（或淨值）× 歷史 PE（或 PB）的 P20–P50，僅上市台股（一般股 PE、金融股 PB）且樣本 ≥60、最新樣本 <=14 日曆日才產出；ETF 改年線中位帶位階（槓桿型不產區間）；資料不足、Trailing PE <=0 或 >100、PB <=0 或 >20、Forward/Trailing 落差逾 2 倍、區間上下緣異常時不產出，上櫃與美股只給三態。它非買進價位、非分析師目標價、非投資建議。',
       '數據來源：持股與成本來自你的持股紀錄；基本面與歷史價來自 Yahoo Finance；歷史 PE/PB 來自證交所 BWIBBU。展開任一列可看該檔覆蓋率、各維度分數與判斷註記、公式與樣本數。',
       'AI 的角色：AI 只解讀程式算好的數據包，不得引入包外數字（系統會做數字白名單檢查，超出容差就重試，仍失敗改給確定性摘要）。',
       '額度怎麼扣：確定性訊號與圖表免費、免登入可看。AI 解讀需登入，一般帳號全站共用每日 1 次、管理者無限（用量照常記錄）。單檔解讀扣 1 次；一鍵全分析是一次合併呼叫解讀目前頁籤全部持股（上限 20 檔、依權重取前段），固定扣 1 次、不按檔數計——所以一般帳號每天也能用一次全分析看完整組合，逐檔深入再用單檔解讀。同一檔（或同一全分析範圍）同一天只送一次 AI：同日重按只回保存結果、不重送、不扣額度，價格或持股變動也不例外，新加入的持股可改用單檔解讀。隔日結果標過期，按重新分析才再扣。AI 失敗降級的確定性摘要不鎖定、額度自動返還，可同日重試。',
@@ -59,7 +59,7 @@ const COPY = {
       'Quality (25%): profitability, financial safety and shareholder return from the holding health check, excluding its valuation dimension to avoid double counting.',
       'Labels: ≥50 strongly bullish, 20–49 bullish, -19–19 neutral, -49–-20 bearish, ≤-50 strongly bearish. Objective states, not trade instructions. Weight ≥30% adds a separate concentration warning without changing the score.',
       'Insufficient data: coverage below 60% of total weight means no score. ETFs get trend/yield/drawdown cards instead of a P/E score.',
-      'Valuation state and low range: with a reliable historical band, percentile decides (<=20 cheap, 20-80 fair, >80 expensive); otherwise the composite valuation score decides (>=20 cheap, <=-20 expensive, otherwise fair), with the basis stated on the conclusion card and a divergence note when the two disagree in direction. The valuation range (historical low) is EPS (or book value) × historical P/E (or P/B) P20-P50, only for TW-listed stocks (P/E generally, P/B for financials) with >=60 samples and the latest sample within 14 calendar days; suppressed for ETFs/insufficient data, trailing P/E <=0 or >100, P/B <=0 or >20, forward/trailing gap >2x, or abnormal range edges. OTC/US show the state only. It is not a buying price, not an analyst target price, and not investment advice.',
+      'Valuation state and low range: with a reliable historical band, percentile decides (<=20 cheap, 20-80 fair, >80 expensive); otherwise the composite valuation score decides (>=20 cheap, <=-20 expensive, otherwise fair), with the basis stated on the conclusion card and a divergence note when the two disagree in direction. The valuation range (historical low) is EPS (or book value) × historical P/E (or P/B) P20-P50, only for TW-listed stocks (P/E generally, P/B for financials) with >=60 samples and the latest sample within 14 calendar days; ETFs use a moving-average band position (leveraged: no range); suppressed for insufficient data, trailing P/E <=0 or >100, P/B <=0 or >20, forward/trailing gap >2x, or abnormal range edges. OTC/US show the state only. It is not a buying price, not an analyst target price, and not investment advice.',
       'Sources: your holding records; Yahoo Finance fundamentals and price history; TWSE BWIBBU for historical multiples. Expand any row for coverage, dimension scores, formula and sample size.',
       'AI role: interprets the computed packet only; numbers are whitelist-checked, with retry then a deterministic fallback summary.',
       'Quota: signals and charts are free. AI reads need sign-in: regular accounts share 1/day site-wide, admins are unlimited (usage still recorded). A single-holding read costs 1. Analyze-all is one combined call for the whole tab (max 20 holdings by weight) and also costs exactly 1, not per holding. Each holding (or analyze-all scope) is sent to AI at most once per day: same-day re-press returns the saved result without resending or using quota, even if prices or holdings changed; newly added holdings can use a single-holding read. Next-day results are marked stale and only cost again when re-run. Deterministic fallback summaries are not locked, are refunded, and can be retried the same day.',
@@ -86,7 +86,7 @@ const COPY = {
       '体質（25%）：収益力・財務安全性・株主還元（バリュエーション次元は二重計上回避のため除外）。',
       'ラベル：50以上 強気（強）、20〜49 強気、-19〜19 中立、-49〜-20 弱気、-50以下 弱気（強）。売買指示ではありません。比率30%以上は集中警告を別途表示。',
       'データ不足：カバー率60%未満はスコアなし。ETFはPERで採点せずトレンド/利回り/下落率の3カード。',
-      '評価三態と低位レンジ：信頼できる過去bandがある場合はパーセンタイル（<=20 割安、20–80 普通、>80 割高）、なければ総合バリュエーションスコア（>=20 割安、<=-20 割高、その間は普通）で判定し、根拠を結論カードに明示、方向が逆の場合は乖離注意を表示。参考レンジ（過去低位）はEPS（またはBPS）×過去PER（PBR）のP20–P50で、台湾上場株（一般株PER、金融株PBR）かつサンプル60以上・最新サンプル14暦日以内のみ。ETF／データ不足、実績PER<=0・100超、PBR<=0・20超、予想/実績PER差2倍超、レンジ端異常では非表示。店頭・米国株は三態のみ。買い付け価格ではなく、アナリスト目標株価でも投資助言でもありません。',
+      '評価三態と低位レンジ：信頼できる過去bandがある場合はパーセンタイル（<=20 割安、20–80 普通、>80 割高）、なければ総合バリュエーションスコア（>=20 割安、<=-20 割高、その間は普通）で判定し、根拠を結論カードに明示、方向が逆の場合は乖離注意を表示。参考レンジ（過去低位）はEPS（またはBPS）×過去PER（PBR）のP20–P50で、台湾上場株（一般株PER、金融株PBR）かつサンプル60以上・最新サンプル14暦日以内のみ。ETFは移動平均バンド位置（レバレッジ型はレンジなし）；データ不足、実績PER<=0・100超、PBR<=0・20超、予想/実績PER差2倍超、レンジ端異常では非表示。店頭・米国株は三態のみ。買い付け価格ではなく、アナリスト目標株価でも投資助言でもありません。',
       'データ源：保有記録、Yahoo Finance、TWSE BWIBBU。各行を展開するとカバー率・次元別スコア・式・サンプル数を確認できます。',
       'AIの役割：計算済みデータの解釈のみ。数値はホワイトリスト照合し、失敗時は再試行のうえ確定性サマリーに降格します。',
       '枠：シグナルとチャートは無料。AI解釈はログイン必須で一般は全サイト共通1日1回、管理者は無制限（利用記録あり）。個別解釈は1回分。一括AI分析はタブ全体を1回で解釈（上限20銘柄）し、銘柄数によらず1回分のみ。同一銘柄（または同一一括範囲）のAI送信は1日1回まで：同日の再押下は保存済み結果のみ表示し、価格・保有変動があっても再送・消費しません。新規追加銘柄は個別解釈を利用できます。翌日の結果は古いものとして表示され、再分析時のみ消費します。AI失敗時の確定性サマリーは固定されず、返還のうえ同日再試行できます。',
@@ -109,7 +109,8 @@ const CONCLUSION_COPY = {
       `依據：歷史${basis}百分位 ${pct}（樣本 ${n}，資料日 ${date}）；<=20 偏便宜、20–80 普通、>80 偏貴`,
     basisScore: (score: number) => `依據：無可靠歷史 band，改用綜合估值分數 ${score}；>=20 偏便宜、-20–20 普通、<=-20 偏貴`,
     basisInsufficient: '依據：無可靠歷史 band 且綜合估值分數資料不足，不硬貼三態',
-    basisEtf: '依據：ETF 價格位階描述（52 週位置與回撤），不產估值三態；區間為歷史價格 P20–P50',
+    basisEtf: '依據：ETF 年線中位帶位階（rawClose MA240，120–239 天 MA120 暫代，<120 天樣本不足；指數+15%/高息+10%/債券+8%；槓桿型以 52 週回撤判位階不產區間），不套估值三態',
+    etfLow: '低位階', etfMid: '中位階', etfHigh: '高位階', etfInsufficient: '歷史樣本不足', pricePosition: '價格位階', yieldLabel: '殖利率',
     divergence: (v: string, score: number | null, sv: string) =>
       `估值分歧提醒：歷史百分位判${v}，但綜合估值分數 ${score} 判${sv}，兩者方向相反`,
     rangeDisclaimer: '非買進價位、非分析師目標價、非投資建議',
@@ -160,7 +161,8 @@ const CONCLUSION_COPY = {
       `Basis: historical ${basis} percentile ${pct} (n=${n}, data ${date}); <=20 cheap, 20-80 fair, >80 expensive`,
     basisScore: (score: number) => `Basis: no reliable historical band; composite valuation score ${score}; >=20 cheap, -20 to 20 fair, <=-20 expensive`,
     basisInsufficient: 'Basis: no reliable historical band and no composite valuation score; no state assigned',
-    basisEtf: 'Basis: ETF price-position description (52-week position and drawdown); no valuation state; range is historical price P20-P50',
+    basisEtf: 'Basis: ETF moving-average band position (rawClose MA240, MA120 for 120-239 days, insufficient below 120; index +15%/income +10%/bond +8%; leveraged by 52-week drawdown, no range); no valuation state',
+    etfLow: 'low position', etfMid: 'mid position', etfHigh: 'high position', etfInsufficient: 'insufficient history', pricePosition: 'price position', yieldLabel: 'yield',
     divergence: (v: string, score: number | null, sv: string) =>
       `Valuation divergence: the historical percentile reads ${v}, but the composite valuation score ${score} reads ${sv}; the two point in opposite directions`,
     rangeDisclaimer: 'Not a buying price, not an analyst target price, not investment advice',
@@ -211,7 +213,8 @@ const CONCLUSION_COPY = {
       `根拠：過去${basis}パーセンタイル ${pct}（サンプル ${n}、データ日 ${date}）；<=20 割安、20–80 普通、>80 割高`,
     basisScore: (score: number) => `根拠：信頼できる過去bandなし、総合バリュエーションスコア ${score} を使用；>=20 割安、-20–20 普通、<=-20 割高`,
     basisInsufficient: '根拠：信頼できる過去bandも総合スコアもなく、三態は付けません',
-    basisEtf: '根拠：ETF価格位置の記述（52週位置と下落率）；評価三態は出さず、レンジは過去価格P20–P50',
+    basisEtf: '根拠：ETF移動平均バンド位置（rawClose MA240、120–239日はMA120、120日未満はサンプル不足；指数+15%/高配当+10%/債券+8%；レバレッジ型は52週下落率で判定しレンジなし）；評価三態なし',
+    etfLow: '低位置', etfMid: '中位置', etfHigh: '高位置', etfInsufficient: '履歴サンプル不足', pricePosition: '価格位置', yieldLabel: '利回り',
     divergence: (v: string, score: number | null, sv: string) =>
       `評価乖離の注意：過去パーセンタイルは${v}ですが、総合スコア ${score} は${sv}で、方向が逆です`,
     rangeDisclaimer: '買い付け価格ではなく、アナリスト目標株価でも投資助言でもありません',
@@ -254,6 +257,9 @@ const CONCLUSION_COPY = {
 type ConclusionCopy = (typeof CONCLUSION_COPY)[Locale]
 
 function valuationStateLabel(c: ConclusionCopy, s: HoldingSignal): string {
+  if (s.etfAssessment) {
+    return { low: c.etfLow, mid: c.etfMid, high: c.etfHigh, insufficient: c.etfInsufficient }[s.etfAssessment.positionState]
+  }
   return c[s.conclusion.valuationState]
 }
 function trendStateLabel(c: ConclusionCopy, s: HoldingSignal): string {
@@ -557,6 +563,12 @@ export function PortfolioSignalsPanel({ locale }: { locale: Locale }) {
                           ? <span className="ml-1 text-xs text-[var(--text-secondary)]">{s.conclusion.valuationScore}</span>
                           : null}
                       {s.conclusion.divergence && <span className="ml-1 text-xs text-amber-400">!</span>}
+                      {s.etfAssessment && (
+                        <span className="block text-xs text-[var(--text-secondary)]">
+                          {s.etfAssessment.subtitle === 'yield' && s.metrics.dividendYieldPct != null
+                            ? `${cc.yieldLabel} ${fmt(s.metrics.dividendYieldPct)}%` : cc.pricePosition}
+                        </span>
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right">
                       {s.valuationRange

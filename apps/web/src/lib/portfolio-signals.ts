@@ -22,6 +22,19 @@ export interface SignalDimension {
 export type ValuationState = 'cheap' | 'fair' | 'expensive' | 'insufficient' | 'etf'
 /** #441 趨勢三態：偏強／中性／偏弱；資料不足明示。 */
 export type TrendState = 'strong' | 'neutral' | 'weak' | 'insufficient'
+export type EtfClass = 'BOND' | 'SPECULATIVE' | 'INCOME' | 'EQUITY_INDEX'
+export type EtfPositionState = 'low' | 'mid' | 'high' | 'insufficient'
+export interface EtfAssessment {
+  etfClass: EtfClass
+  positionState: EtfPositionState
+  maPeriod: 240 | 120 | null
+  maValue: number | null
+  bandUpperPct: number | null
+  deviationPct: number | null
+  drawdownFrom52wHighPct: number | null
+  subtitle: 'yield' | 'price_position'
+  sampleCount: number
+}
 export type ValuationStateBasis =
   | 'historical_percentile' | 'valuation_score' | 'insufficient' | 'etf_price_position'
 
@@ -127,6 +140,7 @@ export interface HoldingSignal {
   conclusion: SignalConclusion
   /** ETF 三卡（非 ETF 為 null） */
   etfCards: { trendScore: number | null; dividendYieldPct: number | null; drawdownFrom52wHighPct: number | null } | null
+  etfAssessment: EtfAssessment | null
   history: Array<{ date: string; close: number }>
   dataNotes: string[]
 }
@@ -150,7 +164,9 @@ export interface SignalInput {
   /** 體質維度（不含 valuation，避免重複計分） */
   qualityDimensions?: Array<Pick<DimensionResult, 'key' | 'score'>>
   /** 日收盤序列（舊→新） */
-  closes?: Array<{ date: string; close: number }>
+  closes?: Array<{ date: string; close: number; rawClose?: number }>
+  /** Yahoo ETF category（可得時；分類雙保險） */
+  etfCategory?: string | null
   fiftyTwoWeekHigh?: number | null
   fiftyTwoWeekLow?: number | null
   band?: {
@@ -378,6 +394,49 @@ export function reliableBand(input: SignalInput): { ok: boolean; code: RangeNote
   return { ok: true, code: null, note: null }
 }
 
+const ETF_BAND_UPPER: Record<EtfClass, number> = { EQUITY_INDEX: 15, INCOME: 10, BOND: 8, SPECULATIVE: 0 }
+
+/** #464 ETF 四分類（依序 BOND→SPECULATIVE→INCOME→EQUITY_INDEX，台美雙保險）。 */
+export function classifyEtf(input: SignalInput): EtfClass {
+  const sym = input.symbol.trim().toUpperCase().replace(/\.(TW|TWO)$/, '')
+  const name = `${input.symbolName ?? ''} ${input.etfCategory ?? ''}`
+  const tw = input.market === 'tw'
+  if ((tw && (/B$/.test(sym) || name.includes('債'))) ||
+      (!tw && /bond|treasury/i.test(name))) return 'BOND'
+  if ((tw && (/[LR]$/.test(sym) || /正2|反1/.test(name))) ||
+      (!tw && /bitcoin|crypto|ultrapro|\b[23]x\b/i.test(name))) return 'SPECULATIVE'
+  const y = fin(input.dividendYieldPct)
+  if (/income|dividend|高股息|高息/i.test(name) || (y != null && y >= 5)) return 'INCOME'
+  return 'EQUITY_INDEX'
+}
+
+/** #464 ETF 位階：rawClose（還原分割、未還原配息）MA240 中位帶；SPECULATIVE 用 52 週回撤。 */
+export function assessEtf(input: SignalInput): EtfAssessment {
+  const etfClass = classifyEtf(input)
+  const raw = (input.closes ?? []).map((c) => c.rawClose ?? c.close).filter((v) => v > 0)
+  const price = fin(input.currentPrice)
+  const hi = fin(input.fiftyTwoWeekHigh)
+  const dd = price != null && price > 0 && hi != null && hi > 0
+    ? round1(Math.min(0, ((price - hi) / hi) * 100)) : null
+  const y = fin(input.dividendYieldPct)
+  const subtitle = (etfClass === 'INCOME' || etfClass === 'BOND') && y != null ? 'yield' as const : 'price_position' as const
+  const baseA = { etfClass, drawdownFrom52wHighPct: dd, subtitle, sampleCount: raw.length }
+  if (raw.length < 120 || price == null || !(price > 0)) {
+    return { ...baseA, positionState: 'insufficient', maPeriod: null, maValue: null, bandUpperPct: null, deviationPct: null }
+  }
+  if (etfClass === 'SPECULATIVE') {
+    if (dd == null) return { ...baseA, positionState: 'insufficient', maPeriod: null, maValue: null, bandUpperPct: null, deviationPct: null }
+    return { ...baseA, positionState: dd <= -15 ? 'low' : dd < -5 ? 'mid' : 'high',
+      maPeriod: null, maValue: null, bandUpperPct: null, deviationPct: null }
+  }
+  const maPeriod = raw.length >= 240 ? 240 as const : 120 as const
+  const ma = movingAverage(raw, maPeriod)!
+  const upper = ETF_BAND_UPPER[etfClass]
+  return { ...baseA, maPeriod, maValue: ma, bandUpperPct: upper,
+    deviationPct: round1(((price - ma) / ma) * 100),
+    positionState: price <= ma ? 'low' : price <= ma * (1 + upper / 100) ? 'mid' : 'high' }
+}
+
 /**
  * 估值參考區間（歷史低檔）= 歷史 P20–P50 參考價。
  * 僅上市台股有可靠 TWSE BWIBBU band 者（一般股 PE、金融股 PB）；
@@ -395,26 +454,26 @@ export function historicalValuationRange(input: SignalInput): {
   const fpe = fin(input.forwardPe)
   const pb = fin(input.pb)
   if (input.assetCategory === 'etf') {
-    // #452：ETF 不套 PE/PB，改給歷史價格位階區間（P20–P50，明示非估值）
-    const closes = (input.closes ?? []).filter((c) => c.close > 0)
+    // #464：年線中位帶（MA～MA+分類%）取代多年絕對價格 P20–P50；SPECULATIVE 不產區間
+    const a = assessEtf(input)
     const price = fin(input.currentPrice)
-    if (closes.length < 60 || price == null || !(price > 0)) {
-      return fail('etf', 'ETF 不套 PE/PB 估值區間，沿用趨勢／殖利率／回撤三卡')
+    if (a.etfClass === 'SPECULATIVE') {
+      return fail('etf', '槓桿／反向／加密型 ETF 以 52 週回撤判位階，不產價格區間')
     }
-    const sorted = closes.map((c) => c.close).sort((a, b) => a - b)
-    const q = (f: number) => sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * f))]!
-    const low = q(0.2); const high = q(0.5)
-    if (!(low > 0) || low >= high) return fail('abnormal_edges', '區間上下緣異常（P20 須為正且低於 P50），不產價格區間')
-    const pct = Math.round((sorted.filter((v) => v <= price).length / sorted.length) * 1000) / 10
+    if (a.positionState === 'insufficient' || a.maValue == null || a.maPeriod == null || price == null || !(price > 0)) {
+      return fail('sample_insufficient', `歷史樣本不足（${a.sampleCount} < 120 交易日），不判位階、不產價格區間`)
+    }
+    const low = a.maValue; const high = round2(low * (1 + (a.bandUpperPct ?? 15) / 100))
+    const closes = (input.closes ?? []).filter((c) => c.close > 0)
     return { range: {
-      basis: 'PRICE', sampleCount: closes.length, sampleNote: '歷史收盤價',
-      low: round2(low), mid: round2(high), high: round2(high),
-      p20Price: round2(low), p50Price: round2(high), percentilePct: pct,
-      dataDate: closes[closes.length - 1]!.date,
+      basis: 'PRICE', sampleCount: a.sampleCount, sampleNote: `MA${a.maPeriod} 年線中位帶`,
+      low: round2(low), mid: high, high,
+      p20Price: round2(low), p50Price: high, percentilePct: a.deviationPct ?? 0,
+      dataDate: closes[closes.length - 1]?.date ?? '',
       gapLowPct: round1(((low - price) / price) * 100),
       gapHighPct: round1(((high - price) / price) * 100),
       upsideToMidPct: round1(((high - price) / price) * 100),
-      formula: '歷史價格 P20–P50（價格位階，非估值）',
+      formula: `MA${a.maPeriod} 年線中位帶（年線～年線+${a.bandUpperPct}%，價格位階，非估值）`,
     }, note: null, noteCode: null }
   }
   // #452：極端值只擋實際使用的基準；PE 極端但 band 為 PB 時照產 PB 區間
@@ -494,14 +553,14 @@ export function buildSignalConclusion(
       ? `價格位於 52 週區間 ${round1(pos)}% 位置${dd != null ? `、距 52 週高點 ${round1(dd)}%` : ''}`
       : '52 週價格位置資料不足'
     conditions.push({ code: 'etf_drawdown', threshold: dd })
-    watchConditions.push('ETF 以趨勢／殖利率／52 週回撤三卡判讀，不套 PE 三態；區間為歷史價格位階')
+    watchConditions.push('ETF 以趨勢／殖利率／52 週回撤三卡判讀，不套 PE 三態；位階為年線中位帶（槓桿型用 52 週回撤）')
     return {
       valuationState: 'etf', trendState, valuationBasis: 'etf_price_position',
       percentilePct: null, bandBasis: null, bandSampleCount: null, bandDataDate: null,
       valuationScore: valScore, trendScore: trendScoreValue,
       divergence: false,
       summary: `ETF 不套本益比估值，${posText}，${TREND_STATE_ZH[trendState]}。`,
-      basisText: '依據：ETF 價格位階描述（52 週位置與回撤），不產估值三態；區間為歷史價格 P20–P50',
+      basisText: '依據：ETF 價格位階（rawClose 年線 MA240 中位帶，120–239 天以 MA120 暫代，<120 天樣本不足；槓桿／反向／加密型以 52 週回撤判位階不產區間），不產估值三態',
       range: rangeInfo.range, rangeNote: rangeInfo.note, rangeNoteCode: rangeInfo.noteCode,
       watchConditions, conditions,
     }
@@ -610,6 +669,8 @@ export function evaluateHoldingSignal(input: SignalInput): HoldingSignal {
   const history = closes.filter((_, i) => i % step === 0 || i === closes.length - 1)
     .map((c) => ({ date: c.date, close: round2(c.close) }))
 
+  const etfAssessment = isEtf ? assessEtf(input) : null
+  const hidePe = isEtf && (input.market === 'tw' || etfAssessment!.etfClass === 'BOND' || etfAssessment!.etfClass === 'SPECULATIVE')
   return {
     market: input.market,
     symbol: input.symbol,
@@ -627,8 +688,8 @@ export function evaluateHoldingSignal(input: SignalInput): HoldingSignal {
     coveragePct,
     dimensions,
     metrics: {
-      pe: fin(input.pe) != null ? round1(input.pe as number) : null,
-      forwardPe: fin(input.forwardPe) != null ? round1(input.forwardPe as number) : null,
+      pe: !hidePe && fin(input.pe) != null ? round1(input.pe as number) : null,
+      forwardPe: !hidePe && fin(input.forwardPe) != null ? round1(input.forwardPe as number) : null,
       peg: fin(input.peg) != null ? round2(input.peg as number) : null,
       pb: fin(input.pb) != null ? round2(input.pb as number) : null,
       dividendYieldPct: fin(input.dividendYieldPct) != null ? round2(input.dividendYieldPct as number) : null,
@@ -655,6 +716,7 @@ export function evaluateHoldingSignal(input: SignalInput): HoldingSignal {
             price > 0 && hi != null && hi > 0 ? round1(Math.min(0, ((price - hi) / hi) * 100)) : null,
         }
       : null,
+    etfAssessment,
     history,
     dataNotes: [
       ...(input.market === 'us' ? ['美股無歷史 PE band，估值為靜態對照'] : []),
@@ -680,8 +742,8 @@ function signalSortValue(s: HoldingSignal, key: SignalSortKey): number | string 
     case 'valuation':
       // 百分位越低越便宜，取負號與估值分數（越高越便宜）同向可比；ETF/資料不足空值最後
       if (s.conclusion.percentilePct != null) return -s.conclusion.percentilePct
-      return s.conclusion.valuationState === 'etf' || s.conclusion.valuationState === 'insufficient'
-        ? null : s.conclusion.valuationScore
+      if (s.etfAssessment) return { low: 20, mid: 0, high: -20, insufficient: null }[s.etfAssessment.positionState]
+      return s.conclusion.valuationState === 'insufficient' ? null : s.conclusion.valuationScore
     case 'range': return s.valuationRange ? s.valuationRange.gapHighPct : null
     case 'pe': return s.metrics.pe
   }
