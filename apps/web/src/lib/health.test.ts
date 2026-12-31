@@ -242,3 +242,12 @@ describe('planOddLotRepairDates（#302 repair 逐日回補缺失交易日）', (
     expect(planOddLotRepairDates(report, twMs(2026, 12, 4, 21, 0))).toEqual([])
   })
 })
+
+describe('Issue #461｜health 查詢平行化守衛', () => {
+  it('runHealthChecks 以 Promise.allSettled 平行預取，不串行逐查', async () => {
+    const fs = await import('node:fs')
+    const path = await import('node:path')
+    const src = fs.readFileSync(path.join(process.cwd(), 'src/lib/health.ts'), 'utf8')
+    expect(src).toContain('Promise.allSettled')
+  })
+})

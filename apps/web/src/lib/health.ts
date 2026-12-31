@@ -145,13 +145,32 @@ export async function runHealthChecks(): Promise<HealthReport> {
   const now = Date.now()
   const checks: Record<string, any> = {}
 
+  // Issue #461：各檢查查詢互不相依，先平行預取，避免 DB 變慢時串行線性放大 health 耗時。
+  // allSettled 保留逐項錯誤，各區塊仍依原順序判定與記錄 issue。
+  const [mfCountR, mfLatestR, mfNullR, mfMetaR, cycleMetaR, oddLotR, dbR, mfLogsTotalR, aiEngineR] =
+    await Promise.allSettled([
+      dbQueryFirst<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM market_focus'),
+      dbQueryFirst<{ d: string | null }>('SELECT MAX(published_at) AS d FROM market_focus'),
+      dbQueryFirst<{ cnt: number }>(
+        "SELECT COUNT(*) AS cnt FROM market_focus WHERE content IS NULL OR content = ''",
+      ),
+      getMarketFocusMeta(),
+      getLatestCycleEntryMeta(),
+      dbQueryFirst<{ d: string | null }>('SELECT MAX(date) AS d FROM odd_lot_trades'),
+      dbQueryFirst<{ ok: number }>('SELECT 1 AS ok'),
+      dbQueryFirst<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM market_focus_logs'),
+      import('@stock/ai-engine'),
+    ])
+  const unwrap = <T,>(r: PromiseSettledResult<T>): T => {
+    if (r.status === 'rejected') throw r.reason
+    return r.value
+  }
+
   // ── market_focus 資料 ──────────────────────────────────────────
   try {
-    const count = await dbQueryFirst<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM market_focus')
-    const latest = await dbQueryFirst<{ d: string | null }>('SELECT MAX(published_at) AS d FROM market_focus')
-    const nullContent = await dbQueryFirst<{ cnt: number }>(
-      "SELECT COUNT(*) AS cnt FROM market_focus WHERE content IS NULL OR content = ''",
-    )
+    const count = unwrap(mfCountR)
+    const latest = unwrap(mfLatestR)
+    const nullContent = unwrap(mfNullR)
     checks.marketFocus = {
       count: count?.cnt ?? 0,
       latestPublishedAt: latest?.d ?? null,
@@ -173,7 +192,7 @@ export async function runHealthChecks(): Promise<HealthReport> {
 
   // ── market_focus_meta 鮮度 ─────────────────────────────────────
   try {
-    const meta = await getMarketFocusMeta()
+    const meta = unwrap(mfMetaR)
     checks.marketFocusMeta = {
       exists: !!meta?.summary,
       generatedAt: meta?.generated_at ?? null,
@@ -197,7 +216,7 @@ export async function runHealthChecks(): Promise<HealthReport> {
 
   // ── cycle_entry 資料鮮度 ────────────────────────────────────────
   try {
-    const meta = await getLatestCycleEntryMeta()
+    const meta = unwrap(cycleMetaR)
     checks.cycleEntry = {
       exists: !!meta?.editionDate,
       editionDate: meta?.editionDate ?? null,
@@ -222,7 +241,7 @@ export async function runHealthChecks(): Promise<HealthReport> {
   try {
     const lastTradingDay = getLastMarketTradingDay()
     const expected = toCompact(lastTradingDay)
-    const row = await dbQueryFirst<{ d: string | null }>('SELECT MAX(date) AS d FROM odd_lot_trades')
+    const row = unwrap(oddLotR)
     checks.oddLot = { latestDate: row?.d ?? null, expectedDate: expected, expectedIso: formatDateIso(lastTradingDay) }
     if (!row?.d) {
       const pending = beforeOddLotSyncDeadline(now, expected)
@@ -256,7 +275,7 @@ export async function runHealthChecks(): Promise<HealthReport> {
 
   // ── 資料庫連線 ─────────────────────────────────────────────────
   try {
-    const dbRow = await dbQueryFirst<{ ok: number }>('SELECT 1 AS ok')
+    const dbRow = unwrap(dbR)
     if (dbRow?.ok !== 1 || !hasDb()) {
       throw new Error('資料庫查詢未回傳預期結果（可能已退回記憶體兜底）')
     }
@@ -269,7 +288,7 @@ export async function runHealthChecks(): Promise<HealthReport> {
   // ── market_focus_logs 維護（保留最新 7 天）──────────────────────
   // 由現有 health 排程（每 4 小時＋每日完整覆盤）代跑，超過 7 天的日誌定期刪除。
   try {
-    const total = (await dbQueryFirst<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM market_focus_logs'))?.cnt ?? 0
+    const total = unwrap(mfLogsTotalR)?.cnt ?? 0
     const pruned = await cleanupMarketFocusLogs(7)
     const remaining = Math.max(0, total - pruned)
     checks.marketFocusLogs = { total, pruned, remaining, retentionDays: 7 }
@@ -282,7 +301,7 @@ export async function runHealthChecks(): Promise<HealthReport> {
 
   // ── 核心套件 import ────────────────────────────────────────────
   try {
-    await import('@stock/ai-engine')
+    unwrap(aiEngineR)
     checks.imports = { aiEngine: true }
   } catch (e: any) {
     checks.imports = { aiEngine: false, error: e.message }

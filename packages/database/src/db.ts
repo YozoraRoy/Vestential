@@ -24,6 +24,18 @@ let _pool: sql.ConnectionPool | null = null
 let _poolConnectPromise: Promise<sql.ConnectionPool | null> | null = null
 let _poolRetryAfter = 0
 const AZURE_RETRY_COOLDOWN_MS = 30_000
+// Issue #461：schema 初始化（28 段建表／補欄 DDL）每程序只跑一次。
+// 斷線重連時跳過，避免 DB 剛恢復就被 DDL 拖到查詢逾時、放大故障窗口。
+let _azureSchemaInitialized = false
+
+/** Issue #461：Azure pool 參數明確化，避免閒置回收後冷啟動成本與無上限等待。 */
+export function buildAzurePoolConfig(connectionString: string) {
+  const config = sql.ConnectionPool.parseConnectionString(connectionString)
+  config.pool = { ...config.pool, max: 10, min: 2, idleTimeoutMillis: 30_000 }
+  config.connectionTimeout = config.connectionTimeout || 15_000
+  config.requestTimeout = config.requestTimeout || 30_000
+  return config
+}
 
 // ─── Shared state ────────────────────────────────────────────────
 let _giftsSeeded = false
@@ -936,7 +948,7 @@ async function getAzurePool(): Promise<sql.ConnectionPool | null> {
 
   _poolConnectPromise = (async () => {
     try {
-      const pool = await sql.connect(DATABASE_URL)
+      const pool = await new sql.ConnectionPool(buildAzurePoolConfig(DATABASE_URL)).connect()
       pool.on('error', (err) => {
         console.error('[AzureSQL] Pool error (resetting pool for reconnect):', err)
         if (_pool === pool) _pool = null
@@ -944,6 +956,8 @@ async function getAzurePool(): Promise<sql.ConnectionPool | null> {
       _pool = pool
       _poolRetryAfter = 0
       console.log('[AzureSQL] Connected successfully')
+      // Issue #461：重連跳過已完成的 schema 初始化，直接回傳 pool 供查詢。
+      if (_azureSchemaInitialized) return _pool
 
     await _pool.request().query(`
       IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'odd_lot_trades')
@@ -2010,6 +2024,7 @@ async function getAzurePool(): Promise<sql.ConnectionPool | null> {
       END
     `)
 
+      _azureSchemaInitialized = true
       return _pool
     } catch (err) {
       console.error(`[AzureSQL] Failed to connect (retry after ${AZURE_RETRY_COOLDOWN_MS / 1000}s):`, err)
