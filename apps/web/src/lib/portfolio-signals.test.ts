@@ -245,8 +245,8 @@ describe('portfolio-signals #441 第一期結論卡', () => {
       expect(typeof compareHoldingSignals(rich, etf, key, 'asc')).toBe('number')
       expect(typeof compareHoldingSignals(rich, etf, key, 'desc')).toBe('number')
     }
-    // ETF 的 score/weight/valuation/range/pe 為空值，兩種方向都排最後
-    for (const key of ['weight', 'score', 'label', 'valuation', 'pe'] as SignalSortKey[]) {
+    // ETF 的 score/weight/label/pe 為空值排最後；valuation 自 #464 以位階排序不再空值
+    for (const key of ['weight', 'score', 'label', 'pe'] as SignalSortKey[]) {
       expect([rich, etf].sort((a, b) => compareHoldingSignals(a, b, key, 'asc'))[1]?.symbol).toBe('0056')
       expect([etf, rich].sort((a, b) => compareHoldingSignals(a, b, key, 'desc'))[1]?.symbol).toBe('0056')
     }
@@ -298,5 +298,49 @@ describe('#452 區間覆蓋修復', () => {
     expect(s.valuationRange?.basis).toBe('PRICE')
     expect(s.valuationRange!.low).toBeLessThan(s.valuationRange!.high)
     expect(s.conclusion.range?.basis).toBe('PRICE')
+  })
+})
+
+describe('portfolio-signals #464 ETF 分流與 MA 位階', () => {
+  const etf = (over: Partial<SignalInput>) => evaluateHoldingSignal({
+    ...base, assetCategory: 'etf', band: null, closes: closes(300, 80, 0), currentPrice: 90,
+    fiftyTwoWeekHigh: 100, fiftyTwoWeekLow: 70, ...over,
+  })
+  it('分類：債券/槓桿/高息/指數，台美雙保險', () => {
+    expect(etf({ symbol: '00679B', symbolName: '元大美債20年' }).etfAssessment?.etfClass).toBe('BOND')
+    expect(etf({ market: 'us', symbol: 'TLT', symbolName: 'iShares 20+ Year Treasury Bond' }).etfAssessment?.etfClass).toBe('BOND')
+    expect(etf({ symbol: '00631L', symbolName: '元大台灣50正2' }).etfAssessment?.etfClass).toBe('SPECULATIVE')
+    expect(etf({ market: 'us', symbol: 'TQQQ', symbolName: 'ProShares UltraPro QQQ' }).etfAssessment?.etfClass).toBe('SPECULATIVE')
+    expect(etf({ symbol: '0056', symbolName: '元大高股息', dividendYieldPct: 6 }).etfAssessment?.etfClass).toBe('INCOME')
+    expect(etf({ symbol: '0050', symbolName: '元大台灣50', dividendYieldPct: 2 }).etfAssessment?.etfClass).toBe('EQUITY_INDEX')
+  })
+  it('本益比防呆：台股ETF全—，美股債券/槓桿—，美股指數保留', () => {
+    expect(etf({ symbol: '0050', pe: 23.8, forwardPe: 20 }).metrics.pe).toBeNull()
+    expect(etf({ market: 'us', symbol: 'TLT', symbolName: 'Treasury Bond', pe: -5 }).metrics.pe).toBeNull()
+    expect(etf({ market: 'us', symbol: 'TQQQ', symbolName: 'UltraPro QQQ', pe: 30 }).metrics.pe).toBeNull()
+    expect(etf({ market: 'us', symbol: 'SPY', symbolName: 'SPDR S&P 500', pe: 25 }).metrics.pe).toBe(25)
+  })
+  it('MA240 中位帶分類微調：指數+15/高息+10/債券+8，位階三態', () => {
+    const idx = etf({ symbol: '0050', symbolName: '元大台灣50', dividendYieldPct: 2 })
+    expect(idx.valuationRange?.low).toBe(80); expect(idx.valuationRange?.high).toBe(92)
+    expect(idx.etfAssessment?.positionState).toBe('mid')
+    expect(etf({ symbol: '0056', symbolName: '高股息', dividendYieldPct: 6 }).valuationRange?.high).toBe(88)
+    expect(etf({ symbol: '00679B', symbolName: '美債', dividendYieldPct: 4 }).valuationRange?.high).toBe(86.4)
+    expect(etf({ symbol: '0050', currentPrice: 79 }).etfAssessment?.positionState).toBe('low')
+    expect(etf({ symbol: '0050', currentPrice: 93 }).etfAssessment?.positionState).toBe('high')
+  })
+  it('樣本：<120不足、120-239 MA120暫代；SPECULATIVE 52週回撤不產區間', () => {
+    expect(etf({ symbol: '0050', closes: closes(119, 80, 0) }).etfAssessment?.positionState).toBe('insufficient')
+    const m120 = etf({ symbol: '0050', closes: closes(150, 80, 0) })
+    expect(m120.etfAssessment?.maPeriod).toBe(120); expect(m120.valuationRange?.low).toBe(80)
+    const spec = etf({ market: 'us', symbol: 'TQQQ', symbolName: 'UltraPro QQQ', currentPrice: 80, fiftyTwoWeekHigh: 100 })
+    expect(spec.valuationRange).toBeNull(); expect(spec.etfAssessment?.positionState).toBe('low')
+    expect(etf({ market: 'us', symbol: 'TQQQ', symbolName: 'UltraPro', currentPrice: 97, fiftyTwoWeekHigh: 100 }).etfAssessment?.positionState).toBe('high')
+  })
+  it('rawClose 優先於 adjclose 計 MA；副標殖利率/價格位階', () => {
+    const raw = closes(300, 30, 0).map((c) => ({ ...c, rawClose: 80 }))
+    const s = etf({ symbol: '0050', symbolName: '元大台灣50', closes: raw, dividendYieldPct: 2 })
+    expect(s.valuationRange?.low).toBe(80); expect(s.etfAssessment?.subtitle).toBe('price_position')
+    expect(etf({ symbol: '0056', symbolName: '高股息', dividendYieldPct: 6.25 }).etfAssessment?.subtitle).toBe('yield')
   })
 })

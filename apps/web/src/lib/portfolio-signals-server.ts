@@ -65,7 +65,7 @@ async function buildSignal(row: HoldingRow, weightPct: number | null): Promise<H
   let fundamentals: Fundamentals | null = null
   let quoteType: string | null = null
   let sector: string | null = null
-  let closes: Array<{ date: string; close: number }> = []
+  let closes: Array<{ date: string; close: number; rawClose?: number }> = []
 
   for (const cand of candidates) {
     const [f, p, h] = await Promise.all([
@@ -80,11 +80,13 @@ async function buildSignal(row: HoldingRow, weightPct: number | null): Promise<H
       if (!quoteType && f.quoteType) quoteType = f.quoteType
     }
     if (h.length > 0) {
-      const map = new Map<string, number>()
+      const map = new Map<string, { close: number; rawClose?: number }>()
       for (const bar of h) {
-        if (bar.close > 0) map.set(new Date(bar.timestamp).toISOString().slice(0, 10), bar.close)
+        // #464：rawClose（還原分割、未還原配息）供 ETF 年線位階，避免 adjclose 壓低歷史價
+        if (bar.close > 0) map.set(new Date(bar.timestamp).toISOString().slice(0, 10),
+          { close: bar.close, rawClose: bar.rawClose != null && bar.rawClose > 0 ? bar.rawClose : undefined })
       }
-      closes = [...map.entries()].map(([date, close]) => ({ date, close }))
+      closes = [...map.entries()].map(([date, v]) => ({ date, ...v }))
         .sort((a, b) => a.date.localeCompare(b.date))
     }
     if (fundamentals && closes.length > 0) break
