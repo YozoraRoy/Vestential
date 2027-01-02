@@ -116,11 +116,13 @@ describe('TAIWAN_MARKET_HOLIDAYS｜2027 休市表與官方一致', () => {
 })
 
 describe('TAIWAN_MARKET_HOLIDAYS｜覆蓋範圍防呆', () => {
-  it('休市表必須涵蓋今年與明年（台北時區），年底未補次年時 CI 紅燈', () => {
-    const taipeiYear = Number(
-      new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Taipei', year: 'numeric' }).format(new Date()),
-    )
-    for (const year of [taipeiYear, taipeiYear + 1]) {
+  it('休市表必須涵蓋今年，10 月起並涵蓋明年（台北時區），年底未補次年時 CI 紅燈', () => {
+    // TWSE 次年休市表約年底才公布；年初要求明年會全年誤紅。10 月起要求，留 3 個月補齊。
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric' }).formatToParts(new Date())
+    const taipeiYear = Number(parts.find((x) => x.type === 'year')?.value)
+    const taipeiMonth = Number(parts.find((x) => x.type === 'month')?.value)
+    const years = taipeiMonth >= 10 ? [taipeiYear, taipeiYear + 1] : [taipeiYear]
+    for (const year of years) {
       const count = [...TAIWAN_MARKET_HOLIDAYS].filter((iso) => iso.startsWith(`${year}-`)).length
       // 全年平日休市約 19 天；門檻 15 可擋下「只補元旦」這類半套清單。
       expect(count, `${year} 年休市日僅 ${count} 天，請對照 TWSE holidaySchedule 補齊`).toBeGreaterThanOrEqual(15)
