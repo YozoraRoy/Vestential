@@ -27,6 +27,7 @@ import {
 } from '../../../../lib/twse-dividends'
 import { measureStage, withStageDeadline } from '../../../../lib/sync-stage'
 import { refreshExDividendSnapshot } from '../../../../lib/ex-dividend-cache'
+import { parseSyncMarket, shouldRunTwStages } from '../../../../lib/portfolio-sync-scope'
 
 /**
  * Issue #240：各階段時限（ms）。Cloudflare 回應上限約 100 秒，價格同步之後的
@@ -112,7 +113,9 @@ export async function POST(req: Request) {
     // ── 分支 1：排程（SYNC_TOKEN）全掃：登入戶＋訪客（guest_uid）皆含 ──
     if (authorizeSync(req)) {
       const today = taipeiTodayStr()
-      if (!isTwseTradingDay(today)) {
+      // #466：美股專用同步（body market=us）不受台股休市擋、只掃美股、不跑台股階段。
+      const syncMarket = parseSyncMarket(await req.json().catch(() => null))
+      if (syncMarket === 'all' && !isTwseTradingDay(today)) {
         return NextResponse.json({
           success: true,
           scope: 'schedule',
@@ -127,6 +130,7 @@ export async function POST(req: Request) {
         const page = await listPortfolioRecordsForSync(PAGE, offset)
         if (page.length === 0) break
         for (const t of page) {
+          if (syncMarket === 'us' && t.market !== 'us') continue
           targets.push({
             id: t.id,
             market: t.market === 'us' ? 'us' : 'tw',
@@ -170,25 +174,30 @@ export async function POST(req: Request) {
       // #35：排程順帶更新當年除息快取（缺檔才抓；best-effort，不擋現價同步主流程）。
       // #44／#95：順帶觸發殖利率歷史回填（6 年窗、月粒度、每輪封頂 6 個月，best-effort）。
       // Issue #240：兩階段皆設時限＋量測，回應新增 timings（additive，既有欄位不變）。
-      const divStage = await measureStage(() =>
-        withStageDeadline(
-          ensureTodayDividends(today, { deadlineMs: DIVIDENDS_STAGE_DEADLINE_MS }),
-          DIVIDENDS_STAGE_DEADLINE_MS,
-          DIVIDENDS_DEADLINE_FALLBACK,
-          () => console.warn('[PortfolioSync/schedule] dividends stage deadline exceeded'),
-        ),
-      )
-      const backfillStage = await measureStage(() =>
-        withStageDeadline(
-          ensureYieldHistoryBackfill(today, {
-            officialTimeoutMs: BACKFILL_OFFICIAL_TIMEOUT_MS,
-            deadlineMs: BACKFILL_WORK_DEADLINE_MS,
-          }),
-          BACKFILL_STAGE_DEADLINE_MS,
-          BACKFILL_DEADLINE_FALLBACK,
-          () => console.warn('[PortfolioSync/schedule] yield backfill stage deadline exceeded'),
-        ),
-      )
+      const runTw = shouldRunTwStages(syncMarket)
+      const divStage = runTw
+        ? await measureStage(() =>
+            withStageDeadline(
+              ensureTodayDividends(today, { deadlineMs: DIVIDENDS_STAGE_DEADLINE_MS }),
+              DIVIDENDS_STAGE_DEADLINE_MS,
+              DIVIDENDS_DEADLINE_FALLBACK,
+              () => console.warn('[PortfolioSync/schedule] dividends stage deadline exceeded'),
+            ),
+          )
+        : { ms: 0, value: { value: { status: 'skipped', fetched: 0, written: 0, skippedParse: 0, reason: 'us-only' } as unknown as EnsureDividendsResult } }
+      const backfillStage = runTw
+        ? await measureStage(() =>
+            withStageDeadline(
+              ensureYieldHistoryBackfill(today, {
+                officialTimeoutMs: BACKFILL_OFFICIAL_TIMEOUT_MS,
+                deadlineMs: BACKFILL_WORK_DEADLINE_MS,
+              }),
+              BACKFILL_STAGE_DEADLINE_MS,
+              BACKFILL_DEADLINE_FALLBACK,
+              () => console.warn('[PortfolioSync/schedule] yield backfill stage deadline exceeded'),
+            ),
+          )
+        : { ms: 0, value: { value: { ...BACKFILL_DEADLINE_FALLBACK, reason: 'us-only' } } }
       // #336：若除息資料剛更新，主動預熱並翻新 /api/ex-dividend 快照（best-effort，受 15s 時限保護）
       if (divStage.value.value.status === 'updated') {
         await withStageDeadline(
@@ -203,6 +212,7 @@ export async function POST(req: Request) {
       return NextResponse.json({
         success: true,
         scope: 'schedule',
+        market: syncMarket,
         scanned: targets.length,
         updated: written,
         failed,

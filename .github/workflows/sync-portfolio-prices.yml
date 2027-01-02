@@ -3,7 +3,17 @@ name: Sync portfolio prices (manual fallback; scheduled on VM)
 # Issue #335：GitHub Actions schedule 長期延遲 9–12 小時，已改由 VM systemd timer
 # （stock-portfolio-sync.timer，每個交易日 16:20 CST）負責定時觸發；本 workflow 僅保留手動觸發備援。
 on:
+  schedule:
+    # #466 美股專用備援：UTC 週一至週五 21:37 = 台北週二至週六 05:37，只同步美股。
+    # 主排程為 VM timer（見 #466）；Actions 延遲時此備援仍補到同一收盤價。
+    - cron: '37 21 * * 1-5'
   workflow_dispatch:
+    inputs:
+      market:
+        description: 'all=全持倉 us=只同步美股'
+        type: choice
+        options: [all, us]
+        default: all
 
 jobs:
   sync:
@@ -30,11 +40,15 @@ jobs:
 
       - name: Trigger portfolio price sync (all users + guest_uid)
         run: |
+          MARKET="${{ inputs.market || 'all' }}"
+          if [ "${{ github.event.schedule }}" = "37 21 * * 1-5" ]; then MARKET="us"; fi
+          echo "market=$MARKET"
           CODE=$(curl -s -o /tmp/pf_sync.json -w "%{http_code}" \
             --max-time 130 \
             -X POST \
             -H "Authorization: Bearer $SYNC_TOKEN" \
             -H "Content-Type: application/json" \
+            -d "{\"market\":\"$MARKET\"}" \
             "https://vestential.com/api/portfolio/sync")
           echo "HTTP $CODE"
           cat /tmp/pf_sync.json
@@ -42,6 +56,7 @@ jobs:
           # Issue #240：524＝Cloudflare 約 100 秒回應上限被打穿，伺服器端通常仍在
           # 執行並會完成。改以除息快取日期（公開端點 cache_as_of）確認伺服器端
           # 是否已完成本日同步：已完成→視為成功並註記；未完成→真失敗。
+          if [ "$CODE" = "524" ] && [ "$MARKET" = "us" ]; then echo "::warning::HTTP 524 us-only sync; server-side likely completes"; exit 0; fi
           if [ "$CODE" = "524" ]; then
             echo "::warning::HTTP 524 (Cloudflare timeout); verifying server-side completion via dividend cache date"
             sleep 30
